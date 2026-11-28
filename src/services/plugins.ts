@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { getDesktopBridge } from './desktopBridge.js'
 import { type PluginConfig, type PluginEntry } from './pluginConfig.js'
+import { describeResearchTool, type ResearchQuery } from './researchTools.js'
 export type { PluginConfig } from './pluginConfig.js'
 
 export type Schema = {
@@ -13,7 +14,14 @@ export type Schema = {
   required?: string[]
   [key: string]: unknown
 }
-export type PluginTool = { name: string; title?: string; description?: string; inputSchema: Schema }
+export type PluginTool = {
+  name: string
+  title?: string
+  description?: string
+  inputSchema: Schema
+  readOnly?: boolean | null
+  destructive?: boolean | null
+}
 export type PluginSource = {
   id: string
   plugin: string
@@ -21,6 +29,7 @@ export type PluginSource = {
   at: number
   title?: string
   url?: string
+  automatic?: boolean
 }
 export type PluginResult = PluginSource & { text: string }
 type Issue = { code: string; detail?: string }
@@ -136,19 +145,32 @@ export function savePlugin(
   setCredentials({ config, token, environment })
   persist(
     configs.some((p) => p.id === config.id)
-      ? configs.map((p) => (p.id === config.id ? config : p))
+      ? configs.map((p) =>
+          p.id === config.id ? { ...config, researchEnabled: p.researchEnabled } : p
+        )
       : [...configs, config]
   )
   update(config.id, offline)
 }
 
-function rpc<T>(id: string, action: string, payload: object): Promise<T> {
+function rpc<T>(id: string, action: string, payload: object, signal?: AbortSignal): Promise<T> {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason)
+  }
   const bridge = getDesktopBridge()
   if (!bridge) {
     return Promise.reject({ code: 'offline' })
   }
   return new Promise((resolve, reject) => {
-    const cleanup = () => bridge.removeEventListener('message', receive)
+    const cleanup = () => {
+      bridge.removeEventListener('message', receive)
+      signal?.removeEventListener('abort', abort)
+    }
+    const abort = () => {
+      cleanup()
+      void rpc(crypto.randomUUID(), 'cancel', { request: id }).catch(() => {})
+      reject(signal?.reason)
+    }
     const receive = ({ data }: MessageEvent) => {
       if (data?.id !== id || data.channel !== channel) {
         return
@@ -161,6 +183,7 @@ function rpc<T>(id: string, action: string, payload: object): Promise<T> {
       }
     }
     bridge.addEventListener('message', receive)
+    signal?.addEventListener('abort', abort, { once: true })
     try {
       bridge.postMessage({
         Type: channel,
@@ -180,33 +203,135 @@ const issue = (e: unknown): Issue =>
     ? (e as Issue)
     : { code: 'failed' }
 
-export async function connectPlugin(config: PluginConfig) {
-  if (runtime(config.id).status !== 'offline') {
-    return
-  }
+function connectionPayload(config: PluginConfig, pluginId: string) {
   const environment = environments.get(config.id)
   if (
     config.kind === 'stdio' &&
     config.envKeys?.some((key) => !environment || !Object.hasOwn(environment, key))
   ) {
-    update(config.id, { ...offline, issue: { code: 'environment' } })
+    throw { code: 'environment' }
+  }
+  return {
+    ...(config.kind === 'http'
+      ? { kind: config.kind, endpoint: config.endpoint, token: tokens.get(config.id) }
+      : { kind: config.kind, command: config.command, args: config.args, environment }),
+    pluginId,
+  }
+}
+
+export function enablePluginResearch(id: string, enabled: boolean) {
+  persist(
+    usePlugins
+      .getState()
+      .configs.map((config) =>
+        config.id === id ? { ...config, researchEnabled: enabled } : config
+      )
+  )
+}
+
+export async function connectPlugin(config: PluginConfig) {
+  if (runtime(config.id).status !== 'offline') {
     return
   }
   const request = crypto.randomUUID()
   update(config.id, { ...offline, status: 'connecting', request })
   try {
-    const data = await rpc<{ tools: PluginTool[] }>(request, 'connect', {
-      ...config,
-      pluginId: config.id,
-      token: tokens.get(config.id),
-      environment,
-    })
+    const data = await rpc<{ tools: PluginTool[] }>(
+      request,
+      'connect',
+      connectionPayload(config, config.id)
+    )
     if (runtime(config.id).request === request) {
+      const researchTools = data.tools.flatMap((tool) => describeResearchTool(config, tool) ?? [])
+      persist(
+        usePlugins.getState().configs.map((p) => (p.id === config.id ? { ...p, researchTools } : p))
+      )
       update(config.id, { status: 'online', tools: data.tools })
     }
   } catch (e) {
     if (runtime(config.id).request === request) {
       update(config.id, { ...offline, issue: issue(e) })
+    }
+  }
+}
+
+function currentResearchConfig(expected: PluginConfig) {
+  const config = usePlugins.getState().configs.find((p) => p.id === expected.id)
+  const same =
+    config?.kind === 'http' && expected.kind === 'http'
+      ? config.endpoint === expected.endpoint
+      : config?.kind === 'stdio' &&
+        expected.kind === 'stdio' &&
+        config.command === expected.command &&
+        JSON.stringify(config.args) === JSON.stringify(expected.args) &&
+        JSON.stringify(config.envKeys) === JSON.stringify(expected.envKeys)
+  if (!config || !same || config.researchEnabled === false) {
+    throw { code: 'offline' }
+  }
+  return config
+}
+
+export async function queryResearchPlugin(
+  plan: ResearchQuery,
+  signal: AbortSignal
+): Promise<PluginResult> {
+  const config = currentResearchConfig(plan.candidate.config)
+  const live = runtime(config.id)
+  if (live.status === 'connecting' || live.status === 'closing' || live.status === 'calling') {
+    throw { code: 'busy' }
+  }
+  // A background lookup owns its temporary session. Manual sessions and their previews stay usable.
+  const temporary = live.status === 'offline'
+  const pluginId = temporary ? crypto.randomUUID() : config.id
+  const request = crypto.randomUUID()
+  try {
+    const tools = temporary
+      ? (
+          await rpc<{ tools: PluginTool[] }>(
+            crypto.randomUUID(),
+            'connect',
+            connectionPayload(config, pluginId),
+            signal
+          )
+        ).tools
+      : live.tools
+    currentResearchConfig(config)
+    const tool = tools.find((item) => item.name === plan.candidate.tool.name)
+    const spec = tool && describeResearchTool(config, tool)
+    if (
+      !spec ||
+      spec.queryParam !== plan.candidate.tool.queryParam ||
+      spec.repository !== plan.candidate.tool.repository
+    ) {
+      throw { code: 'unavailable' }
+    }
+    const args: Record<string, string> = {}
+    if (spec.queryParam && plan.query) {
+      args[spec.queryParam] = plan.query
+    }
+    if (spec.repository && plan.repository) {
+      args.repoName = plan.repository
+    }
+    const { text } = await rpc<{ text: string }>(
+      request,
+      'call',
+      { pluginId, tool: spec.name, arguments: args },
+      signal
+    )
+    return {
+      id: request,
+      plugin: config.name,
+      tool: spec.name,
+      at: Date.now(),
+      text,
+      automatic: true,
+      ...(spec.repository && plan.repository
+        ? { url: 'https://deepwiki.com/' + plan.repository }
+        : {}),
+    }
+  } finally {
+    if (temporary) {
+      await rpc(crypto.randomUUID(), 'disconnect', { pluginId }).catch(() => {})
     }
   }
 }

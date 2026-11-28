@@ -46,19 +46,34 @@ class Model(BaseHTTPRequestHandler):
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         prompt = json.loads(request['messages'][-1]['content'])
-        sources = {item['name']: item['content'] for item in prompt['sources']}
         assert self.path == '/v1/chat/completions' and request['model'] == 'workspace-ci'
         assert self.headers['Authorization'] == 'Bearer local-test-only'
-        assert '负责人是周宁' in sources['会议.docx'] and 'B2=7350' in sources['预算.xlsx'], sources
-        assert set(sources) == {'会议.docx', '预算.xlsx', '项目交付'}, sources.keys()
-        assert json.loads(sources['项目交付'])['referenceId'] == 'record-42'
-        assert 'KM-42' in sources['项目交付'] and 'EXCLUDED-984' not in request['messages'][-1]['content']
+        if 'catalog' in prompt:
+            assert set(prompt) == {'objective', 'catalog'}
+            payload = json.dumps(prompt, ensure_ascii=False)
+            assert all(s not in payload for s in ['7350', '周宁', '会议.docx', 'value-for-this-session', 'count_notes'])
+            tool = next(t for t in prompt['catalog'] if t['plugin'] == '验收资料库' and t['tool'] == 'find_minutes')
+            output = json.dumps({'queries':[{'tool':tool['id'], 'query':'auto-delivery'}]})
+        else:
+            sources = {item['name']: item['content'] for item in prompt['sources']}
+            assert '负责人是周宁' in sources['会议.docx'] and 'B2=7350' in sources['预算.xlsx'], sources
+            if '交付日程' in sources:
+                assert set(sources) == {'会议.docx', '预算.xlsx', '交付日程'} and 'KM-AUTO-42' in sources['交付日程']
+                ids = {s['name']: s['id'] for s in prompt['sources']}
+                assert set(ids.values()) == {'S1','S2','S3'}
+                output = f"# 交付摘要\n\n负责人周宁 [{ids['会议.docx']}]，预算 7350 元 [{ids['预算.xlsx']}]。交付日程已确认 [{ids['交付日程']}]。\n"
+                self.server.auto_output = output
+            else:
+                assert set(sources) == {'会议.docx', '预算.xlsx', '项目交付'}, sources.keys()
+                assert json.loads(sources['项目交付'])['referenceId'] == 'record-42'
+                assert 'KM-42' in sources['项目交付'] and 'EXCLUDED-984' not in request['messages'][-1]['content']
+                output = REPORT
         self.server.requests += 1
         self.send_response(200)
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Content-Type', 'text/event-stream')
         self.end_headers()
-        for content in (REPORT[:9], REPORT[9:]):
+        for content in (output[:9], output[9:]):
             frame = {'choices': [{'delta': {'content': content}}]}
             self.wfile.write(('data: ' + json.dumps(frame) + '\n\n').encode())
             self.wfile.flush()
@@ -136,10 +151,14 @@ def verify(dmg):
                     print('Accepted test folders:', [grant.read_text() for grant in grants], flush=True)
                     raise
                 finally: server.shutdown()
-                assert server.requests == 1
+                assert server.requests == 3
             docs = list((inputs/'工作台成果').glob('*.md'))
             expected = REPORT + '\n## 插件资料来源\n\n- [项目交付](<https://example.org/delivery>)\n'
-            assert len(docs) == 1 and docs[0].read_text(encoding='utf-8') == expected
+            contents = [doc.read_text(encoding='utf-8') for doc in docs]
+            assert len(contents) == 2 and expected in contents
+            automatic = next(doc for doc in contents if doc.startswith(server.auto_output))
+            assert '\n## 资料来源\n' in automatic and '[交付日程](<https://example.org/confirmed>)' in automatic
+            assert all(s in automatic for s in ['会议.docx', '预算.xlsx', '验收资料库 / find', '**[S1]**', '**[S2]**', '**[S3]**'])
             print('PASS mounted DMG, arm64 signatures, shipping app launch and exact Markdown contents', flush=True)
         finally:
             run('hdiutil', 'detach', '-quiet', mount)

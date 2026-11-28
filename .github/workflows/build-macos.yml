@@ -31,6 +31,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm type
           pnpm lint
+          node tests/plugins/research.mjs
       - name: Build the Apple silicon disk image
         run: pnpm macos:build
       - name: Mount the DMG and exercise the workspace

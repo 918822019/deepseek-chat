@@ -1,8 +1,16 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
 import { PROVIDER_PRESETS } from '../../services/api/providers.js'
-import { pickFolder, setDraft, startTask, useTaskStore } from '../../services/tasks/store.js'
+import {
+  pickFolder,
+  researchEnabled,
+  setDraft,
+  startTask,
+  useTaskStore,
+} from '../../services/tasks/store.js'
+import { usePlugins } from '../../services/plugins.js'
+import { researchCatalog } from '../../services/researchTools.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
 import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
@@ -30,6 +38,9 @@ export function TaskComposer() {
   const ready = useTaskStore((s) => s.ready)
   const message = useTaskStore((s) => s.folderMessage)
   const provider = useSettings((s) => s.provider)
+  const configs = usePlugins((s) => s.configs)
+  const catalog = useMemo(() => researchCatalog(configs), [configs])
+  const research = researchEnabled(draft, catalog.length > 0)
   const [query, setQuery] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
   const selected = new Set(draft.files)
@@ -108,6 +119,26 @@ export function TaskComposer() {
               ))}
             </div>
           ) : null}
+          <div className={styles.research}>
+            <label>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={research}
+                disabled={!ready || (!research && !catalog.length)}
+                aria-describedby="task-research-hint"
+                onChange={(e) => setDraft({ research: e.currentTarget.checked })}
+              />
+              {t('researchEnable')}
+            </label>
+            <p className={styles.note} id="task-research-hint">
+              {catalog.length
+                ? t('researchCandidates', {
+                    names: [...new Set(catalog.map((c) => c.config.name))].join(' · '),
+                  })
+                : t('researchNoTools')}
+            </p>
+          </div>
           <div className={styles.composeFooter}>
             <p className={styles.note}>
               {t(draft.basedOn ? 'taskRevisionNotice' : 'taskDataNotice', {
@@ -120,7 +151,10 @@ export function TaskComposer() {
                 !ready ||
                 picking ||
                 !workspace ||
-                (!selected.size && !draft.basedOn && !draft.pluginSources?.length) ||
+                (!selected.size &&
+                  !draft.basedOn &&
+                  !draft.pluginSources?.some((s) => !research || !s.automatic) &&
+                  !(research && catalog.length)) ||
                 !draft.objective.trim()
               }
             >
@@ -273,7 +307,7 @@ export function TaskComposer() {
                 }
               />
             ) : null}
-            {draft.pluginSources?.some((s) => s.url) && (
+            {!research && !draft.citeSources && draft.pluginSources?.some((s) => s.url) && (
               <label className={styles.includeLinks}>
                 <input
                   type="checkbox"
@@ -283,7 +317,7 @@ export function TaskComposer() {
                 {t('pluginIncludeLinks')}
               </label>
             )}
-            {draft.pluginSources?.length && !workspace ? (
+            {(draft.pluginSources?.length || research) && !workspace ? (
               <p className={styles.note}>{t('pluginOutputFolder')}</p>
             ) : null}
           </div>

@@ -120,6 +120,11 @@ export function TaskDetail({ run }: { run: TaskRun }) {
           {t(run.error.key, run.error.params)}
         </p>
       ) : null}
+      {run.researchWarnings && run.hasMarkdown ? (
+        <p className={styles.notice} role="status">
+          {t('researchPartial', { count: run.researchWarnings })}
+        </p>
+      ) : null}
       {live ? (
         <div className={styles.liveStatus} role="status">
           <i />

@@ -5,6 +5,7 @@ import {
   cancelPlugin,
   connectPlugin,
   disconnectPlugin,
+  enablePluginResearch,
   offline,
   removePlugin,
   savePlugin,
@@ -13,6 +14,7 @@ import {
   type PluginConfig,
 } from '../../services/plugins.js'
 import { Button } from '../base/Button.js'
+import { catalogFor } from '../../services/researchTools.js'
 import { TaskIcon } from '../tasks/TaskIcon.js'
 import { PluginEditor } from './PluginEditor.js'
 import { PluginImport } from './PluginImport.js'
@@ -183,6 +185,17 @@ function Connection({
         <p className={styles.address}>
           {config.kind === 'http' ? config.endpoint : [config.command, ...config.args].join(' ')}
         </p>
+        {catalogFor({ ...config, researchEnabled: true }).length > 0 && (
+          <label className={styles.researchToggle}>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={config.researchEnabled !== false}
+              onChange={(e) => enablePluginResearch(config.id, e.currentTarget.checked)}
+            />
+            {t('researchAllowPlugin')}
+          </label>
+        )}
         <div className={styles.inline}>
           {live.status === 'offline' ? (
             <>

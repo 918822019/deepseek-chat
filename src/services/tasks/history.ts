@@ -15,6 +15,10 @@ export type TaskRun = {
   files: string[]
   pluginSources?: PluginSource[]
   includePluginLinks?: boolean
+  research?: boolean
+  citeSources?: boolean
+  researchDone?: boolean
+  researchWarnings?: number
   model: string
   createdAt: number
   updatedAt: number
@@ -56,9 +60,9 @@ export async function savePluginSources(results: PluginResult[]) {
   await Promise.all([...results.map((result) => tx.store.put(result.text, result.id)), tx.done])
 }
 
-export async function saveRun(run: TaskRun, markdown?: string) {
+export async function saveRun(run: TaskRun, markdown?: string, snapshots: PluginResult[] = []) {
   const db = await database()
-  const tx = db.transaction(['runs', 'markdown'], 'readwrite')
+  const tx = db.transaction(['runs', 'markdown', 'pluginSources'], 'readwrite')
   const runs = tx.objectStore('runs')
   const current = await runs.get(run.id)
   if (current && current.updatedAt > run.updatedAt) {
@@ -66,6 +70,7 @@ export async function saveRun(run: TaskRun, markdown?: string) {
     return current
   }
   await Promise.all([
+    ...snapshots.map((s) => tx.objectStore('pluginSources').put(s.text, s.id)),
     runs.put(run),
     markdown !== undefined && tx.objectStore('markdown').put(markdown, run.id),
     tx.done,

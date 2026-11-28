@@ -1,6 +1,9 @@
-export type PluginConfig =
+import type { ResearchTool } from './researchTools.js'
+
+export type PluginConfig = (
   | { id: string; name: string; kind: 'http'; endpoint: string }
   | { id: string; name: string; kind: 'stdio'; command: string; args: string[]; envKeys?: string[] }
+) & { researchEnabled?: boolean; researchTools?: ResearchTool[] }
 export type PluginEntry = {
   config: PluginConfig
   token: string

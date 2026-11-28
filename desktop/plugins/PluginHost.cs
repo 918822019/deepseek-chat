@@ -156,7 +156,7 @@ internal sealed class PluginHost
         else throw new Failure("invalid");
 
         session.Client = await McpClient.CreateAsync(transport, new McpClientOptions {
-            ClientInfo = new Implementation { Name = "desktop-workspace", Version = "0.4.0" }
+            ClientInfo = new Implementation { Name = "desktop-workspace", Version = "0.5.0" }
         }, cancellationToken: token).ConfigureAwait(false);
         var list = new JsonArray();
         if (session.Client.ServerCapabilities?.Tools != null)
@@ -167,6 +167,7 @@ internal sealed class PluginHost
                 var tool = item.ProtocolTool;
                 if (!session.Tools.Add(tool.Name)) continue;
                 list.Add((JsonNode)new JsonObject { ["name"] = tool.Name, ["title"] = tool.Title, ["description"] = tool.Description,
+                    ["readOnly"] = tool.Annotations?.ReadOnlyHint, ["destructive"] = tool.Annotations?.DestructiveHint,
                     ["inputSchema"] = JsonNode.Parse(tool.InputSchema.GetRawText()) });
             }
         }

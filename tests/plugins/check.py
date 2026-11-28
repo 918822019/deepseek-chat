@@ -35,6 +35,9 @@ def check(executable, assets):
                     plugin = str(uuid.uuid4())
                     hello = rpc('connect', plugin, **config)
                     assert {t['name'] for t in hello.get('value', {}).get('tools', [])} == {'find_minutes','count_notes'}, hello
+                    tools = {t['name']: t for t in hello['value']['tools']}
+                    assert tools['find_minutes']['readOnly'] is True and tools['find_minutes']['destructive'] is False
+                    assert tools['count_notes']['readOnly'] is not True
                     # A reloaded WebView can explicitly reconnect to the same native host.
                     assert 'tools' in rpc('connect', plugin, **config)['value']
                     result = rpc('call',plugin,tool='find_minutes',arguments={'query':'交付日期'})

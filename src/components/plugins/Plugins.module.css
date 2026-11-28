@@ -119,6 +119,16 @@
   font-size: 13px;
   padding: 4px 0;
 }
+.researchToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.researchToggle input {
+  accent-color: var(--accent);
+}
 .description,
 .address,
 .error {

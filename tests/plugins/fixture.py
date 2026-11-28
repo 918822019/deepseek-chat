@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 QUERY_TOOL = {
     'name': 'find_minutes', 'title': '检索会议纪要', 'description': '按关键词查询测试资料。',
+    'annotations': {'readOnlyHint': True, 'destructiveHint': False},
     'inputSchema': {'type': 'object', 'required': ['query'], 'properties': {
         'query': {'type': 'string', 'title': '关键词'}}, 'additionalProperties': False},
 }
@@ -32,6 +33,10 @@ def respond(message):
             query = params['arguments']['query']
             if query == 'error':
                 result = {'isError': True, 'content': [{'type': 'text', 'text': 'fixture rejected the query'}]}
+            elif query == 'auto-delivery':
+                result = {'content': [], 'structuredContent': {'results': [
+                    {'title': '交付日程', 'content': 'KM-AUTO-42 已确认交付日程。', 'url': 'https://example.org/confirmed'}
+                ]}}
             elif query == 'sources':
                 result = {'content': [], 'structuredContent': {'results': [
                     {'title': '项目交付', 'content': 'KM-42 交付记录', 'contentUrl': 'https://example.org/delivery',
