@@ -157,6 +157,41 @@
   cursor: pointer;
   color: var(--muted);
 }
+.results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  max-height: 330px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.results li {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.results a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.results small {
+  color: var(--muted);
+}
+.results p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
 @container (max-width: 620px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);

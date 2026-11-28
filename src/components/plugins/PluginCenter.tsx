@@ -19,6 +19,7 @@ import { Button } from '../base/Button.js'
 import { TaskIcon } from '../tasks/TaskIcon.js'
 import { PluginEditor } from './PluginEditor.js'
 import { PluginImport } from './PluginImport.js'
+import { PluginOutput } from './PluginOutput.js'
 import { ToolArguments } from './ToolArguments.js'
 import styles from './Plugins.module.css'
 
@@ -215,9 +216,7 @@ function Connection({ config, edit }: { config: PluginConfig; edit: () => void }
           <p className={styles.address}>
             {result.plugin} / {result.tool}
           </p>
-          <pre className={styles.output} tabIndex={0}>
-            {result.text}
-          </pre>
+          <PluginOutput key={result.id} text={result.text} />
           <div className={styles.inline}>
             <Button
               size="m"
