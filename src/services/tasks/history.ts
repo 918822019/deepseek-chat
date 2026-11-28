@@ -1,7 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { TranslationMessage } from '../../i18n/index.js'
 import type { TaskDocument } from './workspace.js'
-import type { PluginSource } from '../plugins.js'
+import type { PluginResult, PluginSource } from '../plugins.js'
 
 export type TaskStatus = 'running' | 'completed' | 'failed' | 'stopped' | 'interrupted' | 'unsaved'
 export type TaskEvent = { at: number; message: TranslationMessage }
@@ -14,6 +14,7 @@ export type TaskRun = {
   workspacePath: string
   files: string[]
   pluginSources?: PluginSource[]
+  includePluginLinks?: boolean
   model: string
   createdAt: number
   updatedAt: number
@@ -50,8 +51,10 @@ export const loadRuns = async () => (await database()).getAll('runs')
 export const loadRun = async (id: string) => (await database()).get('runs', id)
 export const loadMarkdown = async (id: string) => (await database()).get('markdown', id)
 export const loadPluginSource = async (id: string) => (await database()).get('pluginSources', id)
-export const savePluginSource = async (id: string, text: string) =>
-  (await database()).put('pluginSources', text, id)
+export async function savePluginSources(results: PluginResult[]) {
+  const tx = (await database()).transaction('pluginSources', 'readwrite')
+  await Promise.all([...results.map((result) => tx.store.put(result.text, result.id)), tx.done])
+}
 
 export async function saveRun(run: TaskRun, markdown?: string) {
   const db = await database()

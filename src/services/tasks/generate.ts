@@ -39,8 +39,8 @@ async function requestMarkdown({
       ...(notes ? { max_tokens: 1800 } : {}),
       system:
         (notes
-          ? 'Extract concise evidence for the objective from this batch, in under 1000 words. Keep source filenames, exact figures, decisions, dates, conflicts and any facts needed in the final document. '
-          : 'Create a complete, directly usable Markdown document for the user’s objective. Start with a short descriptive level-one heading. Reference the filenames supporting important findings. ') +
+          ? 'Extract concise evidence for the objective from this batch, in under 1000 words. Keep source filenames or titles, source URLs, exact figures, decisions, dates and conflicts. '
+          : 'Create a complete, directly usable Markdown document for the user’s objective. Start with a short descriptive level-one heading. Reference the filenames or source titles supporting important findings. ') +
         (priorTitle
           ? 'Revise the indicated prior document according to the objective, preserving unaffected content and source attribution. '
           : '') +
@@ -150,6 +150,7 @@ function batches(sources: TaskSource[]): TaskSource[][] {
 export async function generateTaskMarkdown(
   options: GenerationOptions & {
     sources: TaskSource[]
+    references?: string
     onBatch: (index: number, total: number, round: number) => Promise<void> | void
     onText: (markdown: string) => void
   }
@@ -173,5 +174,10 @@ export async function generateTaskMarkdown(
   }
   options.signal.throwIfAborted()
   options.onText('')
-  return requestMarkdown({ ...options, sources: groups[0] ?? [] })
+  const document = await requestMarkdown({ ...options, sources: groups[0] ?? [] })
+  const markdown = document + (options.references ?? '')
+  if (markdown.length > maxDocumentLength) {
+    throw new ApiError('protocol', { key: 'taskOutputTooLong' })
+  }
+  return markdown
 }

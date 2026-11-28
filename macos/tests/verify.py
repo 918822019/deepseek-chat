@@ -50,7 +50,9 @@ class Model(BaseHTTPRequestHandler):
         assert self.path == '/v1/chat/completions' and request['model'] == 'workspace-ci'
         assert self.headers['Authorization'] == 'Bearer local-test-only'
         assert '负责人是周宁' in sources['会议.docx'] and 'B2=7350' in sources['预算.xlsx'], sources
-        assert 'KM-42' in sources['验收资料库 / find_minutes'], sources.keys()
+        assert set(sources) == {'会议.docx', '预算.xlsx', '项目交付'}, sources.keys()
+        assert json.loads(sources['项目交付'])['referenceId'] == 'record-42'
+        assert 'KM-42' in sources['项目交付'] and 'EXCLUDED-984' not in request['messages'][-1]['content']
         self.server.requests += 1
         self.send_response(200)
         self.send_header('Access-Control-Allow-Origin', '*')
@@ -136,7 +138,8 @@ def verify(dmg):
                 finally: server.shutdown()
                 assert server.requests == 1
             docs = list((inputs/'工作台成果').glob('*.md'))
-            assert len(docs) == 1 and docs[0].read_text(encoding='utf-8') == REPORT
+            expected = REPORT + '\n## 插件资料来源\n\n- [项目交付](<https://example.org/delivery>)\n'
+            assert len(docs) == 1 and docs[0].read_text(encoding='utf-8') == expected
             print('PASS mounted DMG, arm64 signatures, shipping app launch and exact Markdown contents', flush=True)
         finally:
             run('hdiutil', 'detach', '-quiet', mount)

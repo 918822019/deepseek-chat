@@ -1,7 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
-import { getDraft, setDraftText } from '../../services/chat/drafts.js'
-import { newChat } from '../../services/chat/store.js'
 import {
   callPlugin,
   cancelPlugin,
@@ -14,12 +12,11 @@ import {
   usePlugins,
   type PluginConfig,
 } from '../../services/plugins.js'
-import { attachPluginResult, goToChat } from '../../services/tasks/store.js'
 import { Button } from '../base/Button.js'
 import { TaskIcon } from '../tasks/TaskIcon.js'
 import { PluginEditor } from './PluginEditor.js'
 import { PluginImport } from './PluginImport.js'
-import { PluginOutput } from './PluginOutput.js'
+import { PluginResultPanel } from './PluginResultPanel.js'
 import { ToolArguments } from './ToolArguments.js'
 import styles from './Plugins.module.css'
 
@@ -42,7 +39,7 @@ const statuses = {
   closing: 'pluginClosing',
 } as const
 
-export function PluginCenter() {
+export function PluginCenter({ onAttached }: { onAttached?: () => void }) {
   const t = useTranslate()
   const configs = usePlugins((s) => s.configs)
   const live = usePlugins((s) => s.live)
@@ -52,8 +49,29 @@ export function PluginCenter() {
   const current = configs.find((p) => p.id === selected) ?? configs[0]
   return (
     <>
-      <div className={styles.heading}>
-        <h1>{t('plugins')}</h1>
+      <div className={onAttached ? styles.pickerToolbar : styles.heading}>
+        {onAttached ? (
+          <label className={styles.field}>
+            {t('pluginChooseConnection')}
+            <select
+              disabled={!configs.length}
+              value={current?.id ?? ''}
+              onChange={(e) => {
+                selectPlugin(e.target.value)
+                setEditor(null)
+              }}
+            >
+              {!configs.length && <option value="">{t('pluginNoConnections')}</option>}
+              {configs.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <h1>{t('plugins')}</h1>
+        )}
         <div className={styles.inline}>
           <Button size="m" variant="outlined" onClick={() => setEditor('import')}>
             {t('pluginImport')}
@@ -68,32 +86,34 @@ export function PluginCenter() {
           {t('pluginStorageError')}
         </p>
       )}
-      <div className={styles.layout}>
-        <section className={styles.panel}>
-          <h2>{t('pluginConnections')}</h2>
-          {configs.map((p) => (
-            <button
-              key={p.id}
-              className={styles.item}
-              type="button"
-              aria-pressed={current?.id === p.id && (!editor || editor === 'edit')}
-              onClick={() => {
-                selectPlugin(p.id)
-                setEditor(null)
-              }}
-            >
-              <TaskIcon name="plugin" size={19} />
-              <span>
-                <strong>{p.name}</strong>
-                <small>
-                  {t(statuses[live[p.id]?.status ?? 'offline'])} ·{' '}
-                  {p.kind === 'http' ? 'HTTP' : 'stdio'}
-                </small>
-              </span>
-            </button>
-          ))}
-          {!configs.length && <p className={styles.description}>{t('pluginEmpty')}</p>}
-        </section>
+      <div className={onAttached ? styles.column : styles.layout}>
+        {!onAttached && (
+          <section className={styles.panel}>
+            <h2>{t('pluginConnections')}</h2>
+            {configs.map((p) => (
+              <button
+                key={p.id}
+                className={styles.item}
+                type="button"
+                aria-pressed={current?.id === p.id && (!editor || editor === 'edit')}
+                onClick={() => {
+                  selectPlugin(p.id)
+                  setEditor(null)
+                }}
+              >
+                <TaskIcon name="plugin" size={19} />
+                <span>
+                  <strong>{p.name}</strong>
+                  <small>
+                    {t(statuses[live[p.id]?.status ?? 'offline'])} ·{' '}
+                    {p.kind === 'http' ? 'HTTP' : 'stdio'}
+                  </small>
+                </span>
+              </button>
+            ))}
+            {!configs.length && <p className={styles.description}>{t('pluginEmpty')}</p>}
+          </section>
+        )}
         {editor === 'import' ? (
           <PluginImport
             cancel={() => setEditor(null)}
@@ -115,22 +135,42 @@ export function PluginCenter() {
             }}
           />
         ) : (
-          <Connection key={current.id} config={current} edit={() => setEditor('edit')} />
+          <Connection
+            key={current.id}
+            config={current}
+            edit={() => setEditor('edit')}
+            onAttached={onAttached}
+          />
         )}
       </div>
     </>
   )
 }
 
-function Connection({ config, edit }: { config: PluginConfig; edit: () => void }) {
+function Connection({
+  config,
+  edit,
+  onAttached,
+}: {
+  config: PluginConfig
+  edit: () => void
+  onAttached?: () => void
+}) {
   const t = useTranslate()
   const live = usePlugins((s) => s.live[config.id] ?? offline)
   const [chosen, setChosen] = useState(live.result?.tool ?? '')
-  const [adding, setAdding] = useState(false)
-  const [sourceError, setSourceError] = useState(false)
   const tool = live.tools.find((item) => item.name === chosen) ?? live.tools[0]
   const result = live.result
   const busy = live.status === 'calling'
+  const resultArea = useRef<HTMLDivElement>(null)
+  const ranHere = useRef(false)
+  useEffect(() => {
+    if (result && ranHere.current) {
+      ranHere.current = false
+      resultArea.current?.focus({ preventScroll: true })
+      resultArea.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [result])
   return (
     <div className={styles.column}>
       <section className={styles.panel}>
@@ -201,7 +241,10 @@ function Connection({ config, edit }: { config: PluginConfig; edit: () => void }
                 key={tool.name}
                 tool={tool}
                 busy={busy}
-                run={(args) => void callPlugin(config, tool, args)}
+                run={(args) => {
+                  ranHere.current = true
+                  void callPlugin(config, tool, args)
+                }}
                 cancel={() => cancelPlugin(config.id)}
               />
             </>
@@ -211,50 +254,9 @@ function Connection({ config, edit }: { config: PluginConfig; edit: () => void }
         </section>
       )}
       {result && (
-        <section className={styles.panel}>
-          <h2>{t('pluginResult')}</h2>
-          <p className={styles.address}>
-            {result.plugin} / {result.tool}
-          </p>
-          <PluginOutput key={result.id} text={result.text} />
-          <div className={styles.inline}>
-            <Button
-              size="m"
-              disabled={adding}
-              onClick={async () => {
-                setAdding(true)
-                setSourceError(false)
-                try {
-                  await attachPluginResult(result)
-                } catch {
-                  setSourceError(true)
-                } finally {
-                  setAdding(false)
-                }
-              }}
-            >
-              {t('pluginUseTask')}
-            </Button>
-            <Button
-              size="m"
-              variant="outlined"
-              onClick={() => {
-                newChat()
-                const prior = getDraft(null).text
-                const source = result.plugin + ' / ' + result.tool + '\n' + result.text
-                setDraftText(null, [prior, source].filter(Boolean).join('\n\n'))
-                goToChat()
-              }}
-            >
-              {t('pluginUseChat')}
-            </Button>
-          </div>
-          {sourceError && (
-            <p className={styles.error} role="alert">
-              {t('pluginStorageError')}
-            </p>
-          )}
-        </section>
+        <div ref={resultArea} role="region" aria-label={t('pluginResult')} tabIndex={-1}>
+          <PluginResultPanel key={result.id} result={result} onAttached={onAttached} />
+        </div>
       )}
     </div>
   )

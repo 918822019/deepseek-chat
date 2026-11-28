@@ -1,62 +1,24 @@
 import { useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
+import { previewPluginResult, type PluginPreview } from '../../services/pluginResults.js'
 import styles from './Plugins.module.css'
 
-type Hit = { title: string; content: string; url?: URL }
-const record = (v: unknown): v is Record<string, unknown> =>
-  !!v && typeof v === 'object' && !Array.isArray(v)
-
-function preview(text: string): { json?: string; hits?: Hit[] } {
-  try {
-    const data: unknown = JSON.parse(text)
-    if (!record(data) && !Array.isArray(data)) {
-      return {}
-    }
-    const json = JSON.stringify(data, null, 2)
-    const rows: unknown = Array.isArray(data) ? data : data.results
-    if (!Array.isArray(rows) || !rows.length) {
-      return { json }
-    }
-    const hits: Hit[] = []
-    for (const row of rows) {
-      if (!record(row) || typeof row.title !== 'string' || !row.title.trim()) {
-        return { json }
-      }
-      const content = row.content ?? row.snippet ?? row.description
-      const address = row.contentUrl ?? row.url
-      if (typeof content !== 'string' && typeof address !== 'string') {
-        return { json }
-      }
-      let url: URL | undefined
-      if (typeof address === 'string' && URL.canParse(address)) {
-        const candidate = new URL(address)
-        if (
-          ['https:', 'http:'].includes(candidate.protocol) &&
-          !candidate.username &&
-          !candidate.password
-        ) {
-          url = candidate
-        }
-      }
-      const heading = '# ' + row.title + '\n'
-      const body = typeof content === 'string' ? content.trim() : ''
-      hits.push({
-        title: row.title,
-        content: (body.startsWith(heading) ? body.slice(heading.length) : body).trim(),
-        url,
-      })
-    }
-    return { json, hits }
-  } catch {
-    return {}
-  }
-}
-
-export function PluginOutput({ text }: { text: string }) {
+export function PluginOutput({
+  text,
+  preview,
+  selection,
+}: {
+  text: string
+  preview?: PluginPreview
+  selection?: { indices: Set<number>; toggle: (index: number) => void }
+}) {
   const t = useTranslate()
-  const { json, hits } = useMemo(() => preview(text), [text])
+  const { json, hits, single } = useMemo(
+    () => preview ?? previewPluginResult(text),
+    [preview, text]
+  )
   const [limit, setLimit] = useState(5)
-  if (!hits) {
+  if (!hits && !single) {
     return (
       <pre className={styles.output} tabIndex={0}>
         {json ?? text}
@@ -65,16 +27,41 @@ export function PluginOutput({ text }: { text: string }) {
   }
   return (
     <>
-      <ul className={styles.results} aria-label={t('pluginSearchResults', { count: hits.length })}>
-        {hits.slice(0, limit).map((hit, index) => (
-          <li key={index}>
-            {hit.url ? <a href={hit.url.href}>{hit.title}</a> : <strong>{hit.title}</strong>}
-            {hit.url && <small>{hit.url.hostname}</small>}
-            {hit.content && <p>{hit.content}</p>}
-          </li>
-        ))}
-      </ul>
-      {limit < hits.length && (
+      {single && (
+        <div className={styles.singleHit}>
+          {single.url ? (
+            <a href={single.url.href}>{single.title}</a>
+          ) : (
+            <strong>{single.title}</strong>
+          )}
+          {single.content && <div>{single.content}</div>}
+        </div>
+      )}
+      {hits && (
+        <ul
+          className={styles.results}
+          aria-label={t('pluginSearchResults', { count: hits.length })}
+        >
+          {hits.slice(0, limit).map((hit, index) => (
+            <li key={index} className={selection ? styles.selectableHit : undefined}>
+              {selection && (
+                <input
+                  type="checkbox"
+                  aria-label={t('pluginSelectHit', { index: index + 1, title: hit.title })}
+                  checked={selection.indices.has(index)}
+                  onChange={() => selection.toggle(index)}
+                />
+              )}
+              <div className={styles.hitText}>
+                {hit.url ? <a href={hit.url.href}>{hit.title}</a> : <strong>{hit.title}</strong>}
+                {hit.url && <small>{hit.url.hostname}</small>}
+                {hit.content && <p>{hit.content}</p>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {hits && limit < hits.length && (
         <button type="button" className={styles.link} onClick={() => setLimit(limit + 5)}>
           {t('pluginMoreResults', { count: Math.min(5, hits.length - limit) })}
         </button>

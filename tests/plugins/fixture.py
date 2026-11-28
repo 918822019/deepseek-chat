@@ -33,9 +33,12 @@ def respond(message):
             if query == 'error':
                 result = {'isError': True, 'content': [{'type': 'text', 'text': 'fixture rejected the query'}]}
             elif query == 'sources':
-                result = {'content': [], 'structuredContent': {'results': [{
-                    'title': '项目交付', 'content': 'KM-42 交付记录', 'contentUrl': 'https://example.org/delivery'
-                }]}}
+                result = {'content': [], 'structuredContent': {'results': [
+                    {'title': '项目交付', 'content': 'KM-42 交付记录', 'contentUrl': 'https://example.org/delivery',
+                     'referenceId': 'record-42'},
+                    {'title': '未定稿', 'content': 'EXCLUDED-984', 'url': 'https://example.org/draft'},
+                    {'title': '项目交付补充', 'content': 'KM-43 交付补充', 'url': 'https://example.org/delivery'}
+                ]}}
             else:
                 result = {'content': [{'type': 'text', 'text': 'KM-42：' + query + '已确认。'}],
                           'structuredContent': {'record': 'KM-42'}}

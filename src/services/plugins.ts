@@ -14,7 +14,14 @@ export type Schema = {
   [key: string]: unknown
 }
 export type PluginTool = { name: string; title?: string; description?: string; inputSchema: Schema }
-export type PluginSource = { id: string; plugin: string; tool: string; at: number }
+export type PluginSource = {
+  id: string
+  plugin: string
+  tool: string
+  at: number
+  title?: string
+  url?: string
+}
 export type PluginResult = PluginSource & { text: string }
 type Issue = { code: string; detail?: string }
 type Runtime = {

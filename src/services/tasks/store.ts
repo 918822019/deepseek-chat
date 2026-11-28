@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { TranslationKey, TranslationMessage } from '../../i18n/index.js'
+import { sourceLabel, sourceReferences } from '../pluginResults.js'
 import { ApiError } from '../api/client.js'
 import { resolveProvider } from '../api/providers.js'
 import { DEFAULT_CHAT_MODEL } from '../api/types.js'
@@ -9,7 +10,7 @@ import { generateTaskMarkdown, type TaskSource } from './generate.js'
 import {
   loadMarkdown,
   loadPluginSource,
-  savePluginSource,
+  savePluginSources,
   loadRun,
   loadRuns,
   saveRun,
@@ -31,6 +32,7 @@ type Draft = {
   path?: string
   files: string[]
   pluginSources?: PluginSource[]
+  includePluginLinks?: boolean
   basedOn?: PriorDocument
 }
 type Page = 'compose' | 'history' | 'detail' | 'chat' | 'plugins'
@@ -183,13 +185,16 @@ export function initTasks() {
             workspaceId: saved.workspaceId,
             path: saved.path,
             basedOn: saved.basedOn,
+            includePluginLinks: saved.includePluginLinks !== false,
             pluginSources: Array.isArray(saved.pluginSources)
               ? saved.pluginSources.filter(
                   (s) =>
                     s &&
                     typeof s.id === 'string' &&
                     typeof s.plugin === 'string' &&
-                    typeof s.tool === 'string'
+                    typeof s.tool === 'string' &&
+                    (s.title === undefined || typeof s.title === 'string') &&
+                    (s.url === undefined || typeof s.url === 'string')
                 )
               : undefined,
           }
@@ -227,14 +232,14 @@ export function setDraft(values: Partial<Draft>) {
 
 export const goToChat = () => set({ page: 'chat' })
 export const goToPlugins = () => set({ page: 'plugins' })
-export async function attachPluginResult(result: PluginResult) {
-  const { text, ...source } = result
-  await savePluginSource(source.id, text)
+export async function attachPluginResults(results: PluginResult[]) {
+  await savePluginSources(results)
   const list = get().draft.pluginSources ?? []
-  if (!list.some((p) => p.id === source.id)) {
-    setDraft({ pluginSources: [...list, source] })
+  const unique = new Map(list.map((source) => [source.id, source]))
+  for (const { id, plugin, tool, at, title, url } of results) {
+    unique.set(id, { id, plugin, tool, at, title, url })
   }
-  goToTasks()
+  setDraft({ pluginSources: [...unique.values()] })
 }
 export const goToTasks = () => set({ page: 'compose' })
 export const goToHistory = () => set({ page: 'history' })
@@ -286,6 +291,7 @@ export async function reuseTask(run: TaskRun, retry = false) {
     path: run.workspacePath,
     files: run.files,
     pluginSources: run.pluginSources,
+    includePluginLinks: run.includePluginLinks !== false,
     basedOn: run.basedOn,
   })
   await pickFolder(run.workspaceId, run.files)
@@ -311,6 +317,7 @@ export function reviseTask(run: TaskRun) {
     files: [],
     basedOn: { id: run.id, title: run.title },
     pluginSources: undefined,
+    includePluginLinks: undefined,
   })
   void pickFolder(run.workspaceId, [])
 }
@@ -423,6 +430,7 @@ export function startTask() {
     workspacePath: workspace.path,
     files,
     pluginSources: draft.pluginSources?.length ? draft.pluginSources : undefined,
+    includePluginLinks: draft.includePluginLinks,
     basedOn: draft.basedOn,
     model: endpoint?.model ?? DEFAULT_CHAT_MODEL,
     createdAt: now,
@@ -435,7 +443,12 @@ export function startTask() {
   controllers.set(id, controller)
   mergeRun(run)
   viewTask(id)
-  setDraft({ objective: '', basedOn: undefined, pluginSources: undefined })
+  setDraft({
+    objective: '',
+    basedOn: undefined,
+    pluginSources: undefined,
+    includePluginLinks: undefined,
+  })
   void withTaskLock(id, async () => {
     let failure: TranslationMessage = { key: 'taskGenerateFailed' }
     try {
@@ -455,7 +468,7 @@ export function startTask() {
       let read = 0
       for (const source of run.pluginSources ?? []) {
         signal.throwIfAborted()
-        const name = source.plugin + ' / ' + source.tool
+        const name = sourceLabel(source)
         failure = { key: 'pluginSourceMissing', params: { name } }
         const content = await loadPluginSource(source.id)
         if (!content) {
@@ -502,6 +515,13 @@ export function startTask() {
         sources,
         signal,
         priorTitle: run.basedOn?.title,
+        references:
+          run.includePluginLinks === false
+            ? ''
+            : sourceReferences(
+                run.pluginSources ?? [],
+                locale === 'zh-CN' ? '插件资料来源' : 'Plugin sources'
+              ),
         async onBatch(index, total, round) {
           const message: TranslationMessage = { key: 'taskBatch', params: { index, total, round } }
           run = event(run, message)

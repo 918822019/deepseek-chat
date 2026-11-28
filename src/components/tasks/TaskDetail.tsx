@@ -19,6 +19,7 @@ import { Markdown } from '../markdown/Markdown.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
 import { TaskStatus } from './TaskHistory.js'
 import { TaskIcon } from './TaskIcon.js'
+import { PluginSourceList } from './PluginSourceList.js'
 import styles from './Workbench.module.css'
 
 export function TaskDetail({ run }: { run: TaskRun }) {
@@ -212,13 +213,7 @@ export function TaskDetail({ run }: { run: TaskRun }) {
           {run.pluginSources?.length ? (
             <>
               <h2>{t('pluginSources')}</h2>
-              <ul>
-                {run.pluginSources.map((source) => (
-                  <li key={source.id}>
-                    {source.plugin} / {source.tool}
-                  </li>
-                ))}
-              </ul>
+              <PluginSourceList sources={run.pluginSources} />
             </>
           ) : null}
           {run.document ? (

@@ -2,17 +2,14 @@ import { useState } from 'react'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
 import { PROVIDER_PRESETS } from '../../services/api/providers.js'
-import {
-  goToPlugins,
-  pickFolder,
-  setDraft,
-  startTask,
-  useTaskStore,
-} from '../../services/tasks/store.js'
+import { pickFolder, setDraft, startTask, useTaskStore } from '../../services/tasks/store.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
 import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
 import { IconRefreshOutline16, IconSearchOutline16 } from '../base/icons.js'
+import { PluginCenter } from '../plugins/PluginCenter.js'
+import { PluginSourceList } from './PluginSourceList.js'
+import { TaskSourceDialog } from './TaskSourceDialog.js'
 import { TaskIcon } from './TaskIcon.js'
 import styles from './Workbench.module.css'
 
@@ -34,6 +31,7 @@ export function TaskComposer() {
   const message = useTaskStore((s) => s.folderMessage)
   const provider = useSettings((s) => s.provider)
   const [query, setQuery] = useState('')
+  const [pickerOpen, setPickerOpen] = useState(false)
   const selected = new Set(draft.files)
   const visible =
     workspace?.files.filter((f) =>
@@ -258,34 +256,44 @@ export function TaskComposer() {
           <div className={styles.pluginSources}>
             <div className={styles.cardTitle}>
               <h2>{t('pluginSources')}</h2>
-              <button type="button" className={styles.textButton} onClick={goToPlugins}>
+              <button
+                type="button"
+                className={styles.textButton}
+                disabled={!ready}
+                onClick={() => setPickerOpen(true)}
+              >
                 {t('pluginAddSource')}
               </button>
             </div>
-            {draft.pluginSources?.map((source) => (
-              <div key={source.id} className={styles.sourceRow}>
-                <span>
-                  {source.plugin} / {source.tool}
-                </span>
-                <button
-                  className={styles.textButton}
-                  type="button"
-                  onClick={() =>
-                    setDraft({
-                      pluginSources: draft.pluginSources?.filter((p) => p.id !== source.id),
-                    })
-                  }
-                >
-                  {t('pluginRemoveSource')}
-                </button>
-              </div>
-            ))}
+            {draft.pluginSources?.length ? (
+              <PluginSourceList
+                sources={draft.pluginSources}
+                onRemove={(id) =>
+                  setDraft({ pluginSources: draft.pluginSources?.filter((p) => p.id !== id) })
+                }
+              />
+            ) : null}
+            {draft.pluginSources?.some((s) => s.url) && (
+              <label className={styles.includeLinks}>
+                <input
+                  type="checkbox"
+                  checked={draft.includePluginLinks !== false}
+                  onChange={(e) => setDraft({ includePluginLinks: e.currentTarget.checked })}
+                />
+                {t('pluginIncludeLinks')}
+              </label>
+            )}
             {draft.pluginSources?.length && !workspace ? (
               <p className={styles.note}>{t('pluginOutputFolder')}</p>
             ) : null}
           </div>
         </section>
       </div>
+      {pickerOpen && (
+        <TaskSourceDialog title={t('pluginAddSource')} onClose={() => setPickerOpen(false)}>
+          <PluginCenter onAttached={() => setPickerOpen(false)} />
+        </TaskSourceDialog>
+      )}
     </>
   )
 }
