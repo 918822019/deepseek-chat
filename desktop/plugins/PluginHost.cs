@@ -166,7 +166,7 @@ internal sealed class PluginHost
             {
                 var tool = item.ProtocolTool;
                 if (!session.Tools.Add(tool.Name)) continue;
-                list.Add(new JsonObject { ["name"] = tool.Name, ["title"] = tool.Title, ["description"] = tool.Description,
+                list.Add((JsonNode)new JsonObject { ["name"] = tool.Name, ["title"] = tool.Title, ["description"] = tool.Description,
                     ["inputSchema"] = JsonNode.Parse(tool.InputSchema.GetRawText()) });
             }
         }

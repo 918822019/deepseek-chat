@@ -93,7 +93,7 @@ internal sealed class WorkspaceCommands(string profile)
             scanned[id] = workspace;
             var list = new JsonArray();
             foreach (var source in workspace.Sources)
-                list.Add(new JsonObject { ["name"] = source.name, ["bytes"] = source.bytes });
+                list.Add((JsonNode)new JsonObject { ["name"] = source.name, ["bytes"] = source.bytes });
             return new JsonObject { ["id"] = id, ["path"] = workspace.Root, ["files"] = list,
                 ["limited"] = workspace.Limited, ["skipped"] = workspace.Skipped, ["inputLimit"] = TaskWorkspace.InputLimit };
         }
