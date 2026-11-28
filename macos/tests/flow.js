@@ -23,7 +23,9 @@ const field = async (label, value) => {
 }
 const goal = '汇总负责人和预算，标明资料文件名。'
 await field('任务目标', goal)
-await click('添加插件资料')
+const addSources = await until(() => button('添加插件资料'), 'Add plugin sources')
+addSources.focus()
+addSources.click()
 await until(() => main().querySelector('dialog[open]'), 'Task plugin picker')
 await click('导入配置')
 await field('mcpServers 配置', JSON.stringify({mcpServers: {
@@ -40,6 +42,7 @@ await click('加入所选（1）')
 await until(() => !main().querySelector('dialog[open]') &&
   main().querySelector('button[aria-label="预览资料「项目交付」"]'), 'Selected source in task')
 if (main().querySelector('#task-objective').value !== goal) throw Error('Task draft changed in picker')
+if (document.activeElement !== addSources) throw Error('Focus did not return to the task')
 ;(await until(() => button('开始任务'), 'Start')).click()
 const open = await until(() => button('打开文档'), 'Task completion')
 await until(() => main().innerText.includes('周宁') && main().innerText.includes('7350'), 'Markdown preview')
