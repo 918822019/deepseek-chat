@@ -14,6 +14,7 @@ ditto dist "$contents/Resources/dist"
 cp macos/Info.plist "$contents/Info.plist"
 ditto macos/zh-Hans.lproj "$contents/Resources/zh-Hans.lproj"
 cp macos/Workspace.icns "$contents/Resources/Workspace.icns"
+cp desktop/plugins/MCP-LICENSE.txt "$contents/Resources/MCP-LICENSE.txt"
 plutil -replace CFBundleShortVersionString -string "$version" "$contents/Info.plist"
 plutil -replace CFBundleVersion -string "$version" "$contents/Info.plist"
 dotnet publish macos/Helper/WorkspaceHost.csproj -c Release -r osx-arm64 \

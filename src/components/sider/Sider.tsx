@@ -16,6 +16,7 @@ import { SessionItem } from './SessionItem.js'
 import {
   goToChat,
   goToHistory,
+  goToPlugins,
   taskLabels,
   useTaskStore,
   viewTask,
@@ -118,6 +119,20 @@ export const Sider = ({
           <TaskIcon name="history" size={17} />
           {t('taskHistory')}
           {running ? <small>{t('taskActiveCount', { count: running })}</small> : null}
+        </button>
+      ) : null}
+      {onNewTask ? (
+        <button
+          type="button"
+          className={styles.historyNav}
+          aria-current={page === 'plugins' ? 'page' : undefined}
+          onClick={() => {
+            goToPlugins()
+            closeMobileSider()
+          }}
+        >
+          <TaskIcon name="plugin" size={17} />
+          {t('plugins')}
         </button>
       ) : null}
       <div className={styles.listWrap}>

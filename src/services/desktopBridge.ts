@@ -21,7 +21,8 @@ const macBridge: DesktopBridge = {
     }
     const send = (data: unknown) => events.dispatchEvent(new MessageEvent('message', { data }))
     void handler.postMessage(message).then(send, () => {
-      send({ id: (message as { Id?: string }).Id, channel: 'task-workspace', error: 'failed' })
+      const request = message as { Id?: string; Type?: string }
+      send({ id: request.Id, channel: request.Type, error: 'failed' })
     })
   },
   addEventListener: (type, listener) => events.addEventListener(type, listener as EventListener),

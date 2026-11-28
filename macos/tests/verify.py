@@ -50,6 +50,7 @@ class Model(BaseHTTPRequestHandler):
         assert self.path == '/v1/chat/completions' and request['model'] == 'workspace-ci'
         assert self.headers['Authorization'] == 'Bearer local-test-only'
         assert '负责人是周宁' in sources['会议.docx'] and 'B2=7350' in sources['预算.xlsx'], sources
+        assert 'KM-42' in sources['验收资料库 / find_minutes'], sources.keys()
         self.server.requests += 1
         self.send_response(200)
         self.send_header('Access-Control-Allow-Origin', '*')
@@ -106,6 +107,7 @@ def verify(dmg):
             for name in ('MacOS/Workspace', 'Helpers/WorkspaceHost'):
                 assert subprocess.check_output(['lipo','-archs',bundle/'Contents'/name], text=True).strip() == 'arm64'
             check_office_helper(bundle, inputs, base / 'helper-profile')
+            run(sys.executable, ROOT/'tests/plugins/check.py', bundle/'Contents/Helpers/WorkspaceHost', bundle/'Contents/Resources/dist')
             # Launch the actual executable directly from the read-only mounted bundle.
             with subprocess.Popen([bundle/'Contents/MacOS/Workspace']) as app:
                 try:
@@ -125,7 +127,8 @@ def verify(dmg):
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 try:
                     model = 'http://127.0.0.1:' + str(server.server_port) + '/v1'
-                    run(binary, bundle, base / 'profile', inputs, model, ROOT/'macos/tests/flow.js')
+                    run(binary, bundle, base / 'profile', inputs, model, ROOT/'macos/tests/flow.js',
+                        sys.executable, ROOT/'tests/plugins/fixture.py')
                 except subprocess.CalledProcessError:
                     grants = (base / 'profile' / 'TaskWorkspaces').glob('*')
                     print('Accepted test folders:', [grant.read_text() for grant in grants], flush=True)

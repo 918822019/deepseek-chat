@@ -7,6 +7,8 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.0" />
+    <Compile Include="../../desktop/plugins/*.cs" />
     <Compile Include="../../desktop/TaskWorkspace.cs" />
     <Compile Include="../../desktop/OfficeTextReader.cs" />
     <Compile Include="../../desktop/WorkspaceCatalog.cs" />

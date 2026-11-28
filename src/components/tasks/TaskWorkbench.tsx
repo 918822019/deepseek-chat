@@ -10,6 +10,7 @@ import { TaskComposer } from './TaskComposer.js'
 import { TaskDetail } from './TaskDetail.js'
 import { TaskHistory } from './TaskHistory.js'
 import { TaskIcon } from './TaskIcon.js'
+import { PluginCenter } from '../plugins/PluginCenter.js'
 import styles from './Workbench.module.css'
 
 export function TaskWorkbench({ collapsed }: { collapsed: boolean }) {
@@ -59,6 +60,8 @@ export function TaskWorkbench({ collapsed }: { collapsed: boolean }) {
               <TaskComposer />
               <TaskHistory recent />
             </>
+          ) : page === 'plugins' ? (
+            <PluginCenter />
           ) : page === 'detail' && run ? (
             <TaskDetail key={run.id} run={run} />
           ) : (

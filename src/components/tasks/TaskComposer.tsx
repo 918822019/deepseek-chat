@@ -2,7 +2,13 @@ import { useState } from 'react'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
 import { PROVIDER_PRESETS } from '../../services/api/providers.js'
-import { pickFolder, setDraft, startTask, useTaskStore } from '../../services/tasks/store.js'
+import {
+  goToPlugins,
+  pickFolder,
+  setDraft,
+  startTask,
+  useTaskStore,
+} from '../../services/tasks/store.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
 import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
@@ -116,7 +122,7 @@ export function TaskComposer() {
                 !ready ||
                 picking ||
                 !workspace ||
-                (!selected.size && !draft.basedOn) ||
+                (!selected.size && !draft.basedOn && !draft.pluginSources?.length) ||
                 !draft.objective.trim()
               }
             >
@@ -249,6 +255,35 @@ export function TaskComposer() {
               ))}
             </div>
           ) : null}
+          <div className={styles.pluginSources}>
+            <div className={styles.cardTitle}>
+              <h2>{t('pluginSources')}</h2>
+              <button type="button" className={styles.textButton} onClick={goToPlugins}>
+                {t('pluginAddSource')}
+              </button>
+            </div>
+            {draft.pluginSources?.map((source) => (
+              <div key={source.id} className={styles.sourceRow}>
+                <span>
+                  {source.plugin} / {source.tool}
+                </span>
+                <button
+                  className={styles.textButton}
+                  type="button"
+                  onClick={() =>
+                    setDraft({
+                      pluginSources: draft.pluginSources?.filter((p) => p.id !== source.id),
+                    })
+                  }
+                >
+                  {t('pluginRemoveSource')}
+                </button>
+              </div>
+            ))}
+            {draft.pluginSources?.length && !workspace ? (
+              <p className={styles.note}>{t('pluginOutputFolder')}</p>
+            ) : null}
+          </div>
         </section>
       </div>
     </>

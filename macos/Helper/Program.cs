@@ -16,6 +16,8 @@ internal static class Program
             Console.OutputEncoding = new UTF8Encoding(false);
             Directory.CreateDirectory(args[1]);
             var files = new WorkspaceCommands(args[1]);
+            var plugins = new PluginHost();
+            var pending = new List<Task>();
             await using var server = await AssetServer.Start(args[0], args[1]);
             Send(new JsonObject { ["origin"] = server.Urls.Single().TrimEnd('/') });
             while (await Console.In.ReadLineAsync() is { } line)
@@ -24,7 +26,14 @@ internal static class Program
                 using var request = JsonDocument.Parse(line);
                 var command = request.RootElement;
                 var id = command.GetProperty("Id").GetString();
-                if (!Guid.TryParseExact(id, "D", out _)) continue;
+                if (!Guid.TryParseExact(id, "D", out var requestId)) continue;
+                if (command.TryGetProperty("Type", out var type) && type.GetString() == PluginHost.Channel)
+                {
+                    pending.RemoveAll(task => task.IsCompleted);
+                    pending.Add(ReplyToPlugin(plugins, requestId, command.GetProperty("Action").GetString()!,
+                        command.GetProperty("Payload").GetString()!));
+                    continue;
+                }
                 var reply = new JsonObject { ["id"] = id, ["channel"] = "task-workspace" };
                 try
                 {
@@ -38,6 +47,8 @@ internal static class Program
                 }
                 Send(reply);
             }
+            await plugins.ShutdownAsync();
+            await Task.WhenAll(pending);
             await server.StopAsync();
             return 0;
         }
@@ -46,6 +57,12 @@ internal static class Program
             Console.Error.WriteLine(error.Message);
             return 1;
         }
+    }
+
+    private static async Task ReplyToPlugin(PluginHost plugins, Guid id, string action, string payload)
+    {
+        Console.WriteLine(await plugins.HandleAsync(id, action, payload));
+        Console.Out.Flush();
     }
 
     private static void Send(JsonObject message)

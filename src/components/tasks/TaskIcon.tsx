@@ -4,6 +4,7 @@ const paths = {
   tasks:
     'M7 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M8 9l1 1 2-2 M13 9h4 M8 15l1 1 2-2 M13 15h4',
   history: 'M3 11a9 9 0 1 1 2.6 7 M3 5v6h6 M12 7v5l3 2',
+  plugin: 'M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-12 0V8Zm6 9v4',
   arrow: 'M5 12h14 M14 7l5 5-5 5',
   add: 'M12 5v14 M5 12h14',
 } as const

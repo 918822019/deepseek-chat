@@ -6,7 +6,7 @@ func fail(_ detail: String) -> Never {
     exit(1)
 }
 let args = CommandLine.arguments
-guard args.count == 6 else { fail("Expected bundle, profile, input folder, model URL and UI script") }
+guard args.count == 8 else { fail("Expected bundle, profile, input folder, model URL, UI script and plugin fixture") }
 let bundle = URL(fileURLWithPath: args[1])
 let profile = URL(fileURLWithPath: args[2])
 let folder = URL(fileURLWithPath: args[3], isDirectory: true).resolvingSymlinksInPath()
@@ -68,7 +68,7 @@ shell.opened = { url, reveal in
 }
 shell.loaded = { web in
     print("Loaded WKWebView on Apple silicon")
-    web.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+    web.callAsyncJavaScript(script, arguments: ["pluginExecutable": args[6], "pluginScript": args[7]], in: nil, in: .page) { result in
         switch result {
         case .success: finished = true; checkCompletion()
         case .failure(let error): fail("\((error as NSError).userInfo)")

@@ -80,9 +80,17 @@ final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame, let entry, message.webView?.url == entry,
               message.frameInfo.request.url == entry,
-              let body = message.body as? [String: Any], body["Type"] as? String == "task-workspace",
+              let body = message.body as? [String: Any], let channel = body["Type"] as? String,
               let id = body["Id"] as? String, UUID(uuidString: id) != nil,
               let action = body["Action"] as? String else { replyHandler(nil, "Invalid workspace message"); return }
+        if channel == "workspace-plugins", ["connect", "call", "cancel", "disconnect"].contains(action),
+           let payload = body["Payload"] as? String, payload.utf8.count <= 512 * 1024 {
+            service.send(["Type": channel, "Id": id, "Action": action, "Payload": payload]) { response in
+                replyHandler(response, response == nil ? "Plugin service unavailable" : nil)
+            }
+            return
+        }
+        guard channel == "task-workspace" else { replyHandler(nil, "Unknown workspace channel"); return }
         let empty: [String: Any] = ["id": id, "channel": "task-workspace", "value": NSNull()]
         let error: [String: Any] = ["id": id, "channel": "task-workspace", "error": "failed"]
         if action == "select" {

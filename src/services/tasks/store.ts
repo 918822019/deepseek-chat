@@ -4,9 +4,12 @@ import { ApiError } from '../api/client.js'
 import { resolveProvider } from '../api/providers.js'
 import { DEFAULT_CHAT_MODEL } from '../api/types.js'
 import { useSettings } from '../settings.js'
+import type { PluginSource, PluginResult } from '../plugins.js'
 import { generateTaskMarkdown, type TaskSource } from './generate.js'
 import {
   loadMarkdown,
+  loadPluginSource,
+  savePluginSource,
   loadRun,
   loadRuns,
   saveRun,
@@ -27,9 +30,10 @@ type Draft = {
   workspaceId?: string
   path?: string
   files: string[]
+  pluginSources?: PluginSource[]
   basedOn?: PriorDocument
 }
-type Page = 'compose' | 'history' | 'detail' | 'chat'
+type Page = 'compose' | 'history' | 'detail' | 'chat' | 'plugins'
 export type LiveTask = {
   phase: 'reading' | 'batch' | 'writing' | 'saving'
   message: TranslationMessage
@@ -179,6 +183,15 @@ export function initTasks() {
             workspaceId: saved.workspaceId,
             path: saved.path,
             basedOn: saved.basedOn,
+            pluginSources: Array.isArray(saved.pluginSources)
+              ? saved.pluginSources.filter(
+                  (s) =>
+                    s &&
+                    typeof s.id === 'string' &&
+                    typeof s.plugin === 'string' &&
+                    typeof s.tool === 'string'
+                )
+              : undefined,
           }
         }
       } catch {
@@ -213,6 +226,16 @@ export function setDraft(values: Partial<Draft>) {
 }
 
 export const goToChat = () => set({ page: 'chat' })
+export const goToPlugins = () => set({ page: 'plugins' })
+export async function attachPluginResult(result: PluginResult) {
+  const { text, ...source } = result
+  await savePluginSource(source.id, text)
+  const list = get().draft.pluginSources ?? []
+  if (!list.some((p) => p.id === source.id)) {
+    setDraft({ pluginSources: [...list, source] })
+  }
+  goToTasks()
+}
 export const goToTasks = () => set({ page: 'compose' })
 export const goToHistory = () => set({ page: 'history' })
 export const viewTask = (id: string) => set({ page: 'detail', selectedId: id })
@@ -233,7 +256,7 @@ export async function pickFolder(savedId?: string, previousFiles?: string[]) {
       previousFiles ?? (get().draft.workspaceId === workspace.id ? get().draft.files : undefined)
     const files = previous
       ? previous.filter((name) => allowed.has(name))
-      : names.length <= 12
+      : !get().draft.pluginSources?.length && names.length <= 12
         ? names
         : []
     set({
@@ -262,6 +285,7 @@ export async function reuseTask(run: TaskRun, retry = false) {
     workspaceId: run.workspaceId,
     path: run.workspacePath,
     files: run.files,
+    pluginSources: run.pluginSources,
     basedOn: run.basedOn,
   })
   await pickFolder(run.workspaceId, run.files)
@@ -286,6 +310,7 @@ export function reviseTask(run: TaskRun) {
     path: run.workspacePath,
     files: [],
     basedOn: { id: run.id, title: run.title },
+    pluginSources: undefined,
   })
   void pickFolder(run.workspaceId, [])
 }
@@ -377,7 +402,7 @@ export function startTask() {
     picking ||
     !workspace ||
     draft.workspaceId !== workspace.id ||
-    (!draft.basedOn && !draft.files.length) ||
+    (!draft.basedOn && !draft.files.length && !draft.pluginSources?.length) ||
     !objective
   ) {
     return
@@ -397,6 +422,7 @@ export function startTask() {
     workspaceId: workspace.id,
     workspacePath: workspace.path,
     files,
+    pluginSources: draft.pluginSources?.length ? draft.pluginSources : undefined,
     basedOn: draft.basedOn,
     model: endpoint?.model ?? DEFAULT_CHAT_MODEL,
     createdAt: now,
@@ -409,7 +435,7 @@ export function startTask() {
   controllers.set(id, controller)
   mergeRun(run)
   viewTask(id)
-  setDraft({ objective: '', basedOn: undefined })
+  setDraft({ objective: '', basedOn: undefined, pluginSources: undefined })
   void withTaskLock(id, async () => {
     let failure: TranslationMessage = { key: 'taskGenerateFailed' }
     try {
@@ -427,6 +453,24 @@ export function startTask() {
         run = event(run, { key: 'taskBaseRead', params: { name: run.basedOn.title } })
       }
       let read = 0
+      for (const source of run.pluginSources ?? []) {
+        signal.throwIfAborted()
+        const name = source.plugin + ' / ' + source.tool
+        failure = { key: 'pluginSourceMissing', params: { name } }
+        const content = await loadPluginSource(source.id)
+        if (!content) {
+          throw new Error('Plugin result unavailable')
+        }
+        bytes += new TextEncoder().encode(content).byteLength
+        if (bytes > workspace.inputLimit) {
+          throw new ApiError('protocol', {
+            key: 'taskInputLimit',
+            params: { limit: workspace.inputLimit / 1024 },
+          })
+        }
+        sources.push({ name, content })
+        run = event(run, { key: 'pluginSourceRead', params: { name } })
+      }
       for (const name of files) {
         failure = { key: 'taskReadFailed', params: { name } }
         const message: TranslationMessage = {

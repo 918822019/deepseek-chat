@@ -14,6 +14,7 @@ internal sealed class TaskWorkspaceBridge : IDisposable
     private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
     private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
     private readonly WorkspaceCatalog catalog;
+    private readonly PluginHost plugins = new PluginHost();
     private readonly Dictionary<string, TaskWorkspace> scanned = new Dictionary<string, TaskWorkspace>();
     private bool selecting;
     private bool disposed;
@@ -40,7 +41,14 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         {
             return;
         }
-        if (request is null || request.Type != Channel || !Guid.TryParseExact(request.Id, "D", out _)) return;
+        if (request is null || !Guid.TryParseExact(request.Id, "D", out var requestId)) return;
+        if (request.Type == PluginHost.Channel)
+        {
+            var response = await plugins.HandleAsync(requestId, request.Action ?? "", request.Payload ?? "{}");
+            if (!disposed) view.PostWebMessageAsJson(response);
+            return;
+        }
+        if (request.Type != Channel) return;
 
         var id = request.Id;
         var action = request.Action;
@@ -133,6 +141,7 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         disposed = true;
         view.WebMessageReceived -= OnMessage;
         lifetime.Cancel();
+        plugins.ShutdownAsync().GetAwaiter().GetResult();
         lifetime.Dispose();
     }
 
@@ -141,6 +150,7 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         public string? Id { get; set; }
         public string? Type { get; set; }
         public string? Action { get; set; }
+        public string? Payload { get; set; }
         public string? WorkspaceId { get; set; }
         public string? Locale { get; set; }
         public string? Name { get; set; }

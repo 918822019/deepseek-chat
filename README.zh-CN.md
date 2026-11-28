@@ -45,9 +45,19 @@ pnpm build
 
 切换到聊天时任务会继续执行。可在「任务记录」查看进度、预览成果或基于上一版继续修改。Markdown 会保存到资料目录的「工作台成果」子目录。退出应用会中断正在生成的任务，重新打开后可从记录中重试。已生成的正文保存在本机，写文件失败时可单独重试保存。
 
+### 使用插件
+
+Windows 和 Mac 桌面版的侧栏有「插件」入口。要试用，可以选择 **Microsoft Learn** 搜索微软文档，或选择 **DeepWiki** 查询公开代码仓库的文档。点「连接」后，从服务实际提供的工具中选择一个，填写参数并运行。结果可以加入当前任务，也可以带到聊天草稿，由你补充问题并发送。
+
+点「添加插件」可接入其他提供工具的 MCP 服务。远程连接使用 Streamable HTTP，可填写 HTTPS 地址或本机 HTTP 地址。需要认证时可填写 Bearer 令牌，令牌只在本次打开期间有效。连接本地 stdio 插件时，填写已安装的可执行程序和 JSON 参数数组。例如用 `node` 或其完整路径启动服务时，参数可以是 `["/完整路径/server.mjs"]`。点「保存并启动」会在本机启动该程序，断开连接时会结束插件会话。
+
+如果插件文档提供 `mcpServers` JSON，可以点「导入配置」一次添加多个插件，再逐个连接。支持本地程序的 `command`、`args`、`env` 和远程服务的 `url`、`headers.Authorization`（Bearer）。程序路径和启动参数会保存在本机。访问令牌与环境变量的值仅保留在内存中，重新打开应用后可在「编辑连接」补填。本地插件使用你选择的程序和参数运行。
+
+插件结果支持文本、文本资源和结构化 JSON，单次最多 256 KB。「加入当前任务」会在本机保存一份快照。只用插件资料也可以生成文档，选择一个文件夹作为成果保存位置即可。复用任务时会读取原快照。需要最新资料时可以重新运行工具。
+
 ### 在 Windows 上打包 Apple 芯片版
 
-打开 [Build macOS DMG (Apple silicon)](https://github.com/918822019/deepseek-chat/actions/workflows/build-macos.yml)，点 **Run workflow**，选择 `main` 并运行。成功后，在该次运行的 **Artifacts** 下载 `Desktop-Workspace-macos-arm64`，解压得到 DMG。工作流会在 Apple 芯片的 Mac 上挂载镜像，读取 DOCX 和 XLSX 测试资料，使用本地模拟模型生成 Markdown，并验证系统打开文档和访达定位。
+打开 [Build macOS DMG (Apple silicon)](https://github.com/918822019/deepseek-chat/actions/workflows/build-macos.yml)，点 **Run workflow**，选择 `main` 并运行。成功后，在该次运行的 **Artifacts** 下载 `Desktop-Workspace-macos-arm64`，解压得到 DMG。工作流会在 Apple 芯片的 Mac 上挂载镜像，连接本地和远程测试插件，读取 DOCX 和 XLSX，使用本地模拟模型将这些资料生成 Markdown，并验证系统打开文档和访达定位。
 
 当前是适用于 macOS 14 及以上的 Apple 芯片测试版，采用本地签名，尚未进行 Developer ID 签名和 Apple 公证。在 Mac 上打开 DMG，将 Desktop Workspace 拖入「应用程序」。首次使用时在「设置」填写模型的 API Key。若系统拦截首次打开，可按 [Apple 关于打开受信任应用的说明](https://support.apple.com/zh-cn/102445)操作。
 

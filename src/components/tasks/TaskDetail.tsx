@@ -209,6 +209,18 @@ export function TaskDetail({ run }: { run: TaskRun }) {
               ))}
             </ul>
           </details>
+          {run.pluginSources?.length ? (
+            <>
+              <h2>{t('pluginSources')}</h2>
+              <ul>
+                {run.pluginSources.map((source) => (
+                  <li key={source.id}>
+                    {source.plugin} / {source.tool}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           {run.document ? (
             <>
               <h2>{t('taskSavedFile')}</h2>

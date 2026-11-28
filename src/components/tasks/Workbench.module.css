@@ -12,6 +12,24 @@
   --accent: var(--dsw-alias-brand-text);
 }
 
+.pluginSources {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.sourceRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.sourceRow span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .topbar,
 .barLabel,
 .topAction,
