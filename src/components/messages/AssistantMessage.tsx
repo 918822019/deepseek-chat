@@ -10,6 +10,7 @@ import type { AssistantMessage as AssistantMessageType } from '../../services/ch
 import { ensureModelConnection, openSettings } from '../settings/settingsDialogState.js'
 import { modelName } from '../settings/modelChoices.js'
 import { showToast } from '../base/toastState.js'
+import { sourceUrl } from '../../services/pluginResults.js'
 import { IconButton } from '../base/IconButton.js'
 import { Button } from '../base/Button.js'
 import { Markdown } from '../markdown/Markdown.js'
@@ -58,8 +59,22 @@ export const AssistantMessage = memo(function AssistantMessage({
   const copyText = responseText || notice?.text
   const waiting = streaming && view.steps.length === 0 && !view.answer && !message.thinking
   const summaryEntry = `${message.id}-summary`
+  const research = message.pluginResearch
+  const latestResearch = research?.activity.at(-1)
   return (
     <div className={styles.message}>
+      {research && latestResearch && (
+        <details className={styles.pluginActivity}>
+          <summary>
+            {streaming ? t(latestResearch.key, latestResearch.params) : t('chatPluginActivity')}
+          </summary>
+          <ul>
+            {research.activity.map((entry, index) => (
+              <li key={index}>{t(entry.key, entry.params)}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {refused ? null : (
         <ReplyArea
           message={message}
@@ -140,6 +155,29 @@ export const AssistantMessage = memo(function AssistantMessage({
           </span>
         </div>
       ) : null}
+      {!!research?.sources.length && (
+        <div className={styles.pluginSources}>
+          <strong>{t('chatPluginSources')}</strong>
+          <ol>
+            {research.sources.map((source, index) => {
+              const url = sourceUrl(source.url)
+              const label = `[S${index + 1}] ${source.title}`
+              return (
+                <li key={index}>
+                  {url ? (
+                    <a href={url.href} target="_blank" rel="noreferrer">
+                      {label}
+                    </a>
+                  ) : (
+                    label
+                  )}
+                  <span>{source.plugin}</span>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+      )}
       {streaming ? null : (
         <div className={styles.bottom}>
           <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />

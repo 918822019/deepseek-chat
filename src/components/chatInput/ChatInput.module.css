@@ -282,8 +282,11 @@
     background-color: var(--dsw-alias-interactive-bg-hover);
   }
 
-  &:disabled {
+  &:disabled:not(.selected) {
     opacity: 0.4;
+  }
+
+  &:disabled {
     cursor: not-allowed;
   }
 

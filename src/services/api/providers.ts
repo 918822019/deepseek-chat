@@ -1,4 +1,5 @@
 import type { OpenAIProvider } from './openai.js'
+import { modelCapabilities } from './modelCapabilities.js'
 
 export type ProviderId = 'deepseek' | 'nvidia' | 'modelscope' | 'custom'
 
@@ -44,8 +45,10 @@ export const resolveProvider = (
     return null
   }
   const preset = PROVIDER_PRESETS[id]
+  const model = override.model.trim() || preset.model
   return {
     baseUrl: override.baseUrl.trim() || preset.baseUrl,
-    model: override.model.trim() || preset.model,
+    model,
+    ...(modelCapabilities(id, model).reasoning === 'template' && { thinkingTemplate: true }),
   }
 }

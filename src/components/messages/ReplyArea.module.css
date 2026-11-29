@@ -7,6 +7,10 @@
   align-items: center;
   height: 34px;
   margin-bottom: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   user-select: none;

@@ -9,9 +9,14 @@ import type { CreateMessageRequest, MessageStreamEvent } from './types.js'
 export type OpenAIProvider = {
   baseUrl: string
   model: string
+  thinkingTemplate?: boolean
 }
 
-type OpenAIMessage = { role: 'system' | 'user' | 'assistant'; content: string }
+type OpenAIContent =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } }
+
+type OpenAIMessage = { role: 'system' | 'user' | 'assistant'; content: string | OpenAIContent[] }
 
 const toOpenAIMessages = (body: CreateMessageRequest): OpenAIMessage[] => {
   const out: OpenAIMessage[] = [{ role: 'system', content: body.system }]
@@ -20,11 +25,31 @@ const toOpenAIMessages = (body: CreateMessageRequest): OpenAIMessage[] => {
     if (message.role === 'latest_reminder') {
       reminder = message.content
     } else if (message.role === 'user') {
-      const text =
-        typeof message.content === 'string'
-          ? message.content
-          : message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')
-      out.push({ role: 'user', content: reminder ? `${reminder}\n\n${text}` : text })
+      const parts: OpenAIContent[] = []
+      if (reminder) {
+        parts.push({ type: 'text', text: reminder })
+      }
+      if (typeof message.content === 'string') {
+        parts.push({ type: 'text', text: message.content })
+      } else {
+        for (const block of message.content) {
+          if (block.type === 'text') {
+            parts.push(block)
+          } else if (block.type === 'image' && block.source.type === 'base64') {
+            const { media_type, data } = block.source
+            parts.push({
+              type: 'image_url',
+              image_url: { url: `data:${media_type};base64,${data}` },
+            })
+          }
+        }
+      }
+      out.push({
+        role: 'user',
+        content: parts.some((part) => part.type === 'image_url')
+          ? parts
+          : parts.map((part) => (part.type === 'text' ? part.text : '')).join('\n\n'),
+      })
       reminder = ''
     } else {
       // 思考块与服务端工具块不回传，只保留正文
@@ -39,7 +64,11 @@ const toOpenAIMessages = (body: CreateMessageRequest): OpenAIMessage[] => {
 
 type Chunk = {
   choices?: {
-    delta?: { content?: string | null; reasoning_content?: string | null; reasoning?: string | null }
+    delta?: {
+      content?: string | null
+      reasoning_content?: string | null
+      reasoning?: string | null
+    }
     finish_reason?: string | null
   }[]
   usage?: { prompt_tokens?: number; completion_tokens?: number }
@@ -105,6 +134,9 @@ export async function* streamOpenAI(
     body: JSON.stringify({
       model: provider.model,
       messages: toOpenAIMessages(body),
+      ...(provider.thinkingTemplate && {
+        chat_template_kwargs: { enable_thinking: body.thinking.type === 'enabled' },
+      }),
       ...(body.max_tokens ? { max_tokens: body.max_tokens } : {}),
       stream: true,
     }),
@@ -126,7 +158,11 @@ export async function* streamOpenAI(
 
   function* close(): Generator<MessageStreamEvent> {
     if (open === 'thinking') {
-      yield { type: 'content_block_delta', index, delta: { type: 'signature_delta', signature: id } }
+      yield {
+        type: 'content_block_delta',
+        index,
+        delta: { type: 'signature_delta', signature: id },
+      }
     }
     if (open) {
       yield { type: 'content_block_stop', index }
@@ -153,7 +189,8 @@ export async function* streamOpenAI(
     yield {
       type: 'content_block_delta',
       index,
-      delta: kind === 'text' ? { type: 'text_delta', text } : { type: 'thinking_delta', thinking: text },
+      delta:
+        kind === 'text' ? { type: 'text_delta', text } : { type: 'thinking_delta', thinking: text },
     }
   }
 

@@ -32,6 +32,7 @@ type Settings = {
   ttsVoice: TtsVoice
   thinking: boolean
   search: boolean
+  pluginSearch: boolean
   siderCollapsed: boolean
 }
 
@@ -42,6 +43,7 @@ const KEYS = {
   ttsVoice: 'chat-demo:tts-voice',
   thinking: 'chat-demo:thinking',
   search: 'chat-demo:search',
+  pluginSearch: 'chat-demo:plugin-search',
   siderCollapsed: 'chat-demo:sider-collapsed',
 } as const
 
@@ -115,6 +117,7 @@ export const useSettings = create<Settings>(() => ({
   ttsVoice: initialTtsVoice(),
   thinking: read(KEYS.thinking) === 'true',
   search: read(KEYS.search) === 'true',
+  pluginSearch: read(KEYS.pluginSearch) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
 }))
 
@@ -198,6 +201,11 @@ export const setThinking = (thinking: boolean) => {
 export const setSearch = (search: boolean) => {
   write(KEYS.search, String(search))
   useSettings.setState({ search })
+}
+
+export const setPluginSearch = (pluginSearch: boolean) => {
+  write(KEYS.pluginSearch, String(pluginSearch))
+  useSettings.setState({ pluginSearch })
 }
 
 export const setSiderCollapsed = (siderCollapsed: boolean) => {

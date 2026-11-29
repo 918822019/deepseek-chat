@@ -4,6 +4,7 @@ import { ApiError } from '../api/client.js'
 import { classifyApiError } from '../api/errors.js'
 import { synthesize, TTS_SAMPLE_RATE } from '../api/speech.js'
 import { useSettings } from '../settings.js'
+import { readSpeechKey } from './access.js'
 
 /**
  * 朗读：同一时间只读一条回复。
@@ -87,10 +88,7 @@ export const toggleReadAloud = (
   if (reading === messageId) {
     return
   }
-  const { apiKey, ttsVoice, provider, modelKeyLoading } = useSettings.getState()
-  if (provider !== 'deepseek' || modelKeyLoading || !apiKey) {
-    return
-  }
+  const { ttsVoice } = useSettings.getState()
   const controller = new AbortController()
   const context = new AudioContext({ sampleRate: TTS_SAMPLE_RATE })
   current = { controller, context }
@@ -101,6 +99,11 @@ export const toggleReadAloud = (
     let lastSource: AudioBufferSourceNode | null = null
     let rest = new Uint8Array(0)
     try {
+      const apiKey = await readSpeechKey()
+      controller.signal.throwIfAborted()
+      if (!apiKey) {
+        throw new ApiError('protocol', { key: 'chatSpeechNeedsKey' })
+      }
       const stream = await synthesize(apiKey, text, ttsVoice, controller.signal)
       const reader = stream.getReader()
       controller.signal.addEventListener('abort', () => void reader.cancel().catch(() => {}))

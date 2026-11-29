@@ -9,6 +9,7 @@ import {
   validateFiles,
   type UploadTask,
 } from '../attachments.js'
+import { validateInlineFiles } from './inlineFiles.js'
 import type { FileAttachment } from './types.js'
 
 export type DraftAttachment = {
@@ -17,6 +18,7 @@ export type DraftAttachment = {
   file: File
   isImage: boolean
   previewUrl: string | null
+  local: boolean
 }
 
 type Draft = { text: string; attachments: DraftAttachment[] }
@@ -61,12 +63,16 @@ const upload = (attachment: DraftAttachment, apiKey: string) => {
 export const addDraftFiles = (
   sessionId: string | null,
   files: File[],
-  apiKey: string
+  apiKey: string | null,
+  allowedImages = 0
 ): TranslationMessage | null => {
   if (files.length === 0) {
     return null
   }
-  const error = validateFiles(files, getDraft(sessionId).attachments.length)
+  const attachments = getDraft(sessionId).attachments
+  const error = apiKey
+    ? validateFiles(files, attachments.length)
+    : validateInlineFiles([...attachments.map((item) => item.file), ...files], allowedImages)
   if (error) {
     return error
   }
@@ -77,10 +83,13 @@ export const addDraftFiles = (
       file,
       isImage: image,
       previewUrl: image ? URL.createObjectURL(file) : null,
+      local: !apiKey,
     }
   })
   updateDraft(sessionId, (draft) => ({ ...draft, attachments: [...draft.attachments, ...added] }))
-  added.forEach((attachment) => upload(attachment, apiKey))
+  if (apiKey) {
+    added.forEach((attachment) => upload(attachment, apiKey))
+  }
   return null
 }
 
@@ -96,20 +105,25 @@ export const retryDraftAttachment = (
 }
 
 /** 发送按钮和实际提交共用规则：有内容，且全部附件已上传成功。 */
-export const prepareDraftMessage = (draft: Draft, tasks: Record<string, UploadTask>) => {
+export const prepareDraftMessage = (
+  draft: Draft,
+  tasks: Record<string, UploadTask>,
+  native = true
+) => {
   const text = draft.text.trim()
   if (!text && draft.attachments.length === 0) {
     return null
   }
-  const files: (FileAttachment & { serverId: string; blob: Blob })[] = []
+  const files: (FileAttachment & { blob: Blob })[] = []
   for (const attachment of draft.attachments) {
     const task = tasks[attachment.id]
-    if (task?.status !== 'done' || !task.serverId) {
+    const serverId = task?.status === 'done' ? task.serverId : null
+    if (native && !attachment.local && !serverId) {
       return null
     }
     files.push({
       id: attachment.id,
-      serverId: task.serverId,
+      serverId,
       name: attachment.file.name,
       size: attachment.file.size,
       isImage: attachment.isImage,

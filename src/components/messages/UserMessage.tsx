@@ -10,6 +10,9 @@ import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
 import { ensureApiKey, ensureModelConnection } from '../settings/settingsDialogState.js'
 import { useSettings } from '../../services/settings.js'
+import { modelCapabilities } from '../../services/api/modelCapabilities.js'
+import { validateInlineFiles } from '../../services/chat/inlineFiles.js'
+import { effectiveModel } from '../settings/useModelCatalog.js'
 import { showToast } from '../base/toastState.js'
 import {
   BranchSwitcher,
@@ -59,9 +62,16 @@ export const UserMessage = memo(function UserMessage({
     if (!canSend) {
       return
     }
-    if (message.files.length && useSettings.getState().provider !== 'deepseek') {
-      showToast({ key: 'chatFilesNeedDeepSeek' })
-      return
+    const profile = useSettings.getState()
+    if (profile.provider !== 'deepseek' && message.files.length) {
+      const issue = validateInlineFiles(
+        message.files,
+        modelCapabilities(profile.provider, effectiveModel(profile)).images
+      )
+      if (issue) {
+        showToast(issue)
+        return
+      }
     }
     if (ensureModelConnection() && editMessage(sessionId, message.id, draft.trim())) {
       stopReadAloud()

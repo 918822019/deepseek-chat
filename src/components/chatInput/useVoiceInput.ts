@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TranslationMessage } from '../../i18n/index.js'
 import { transcribe } from '../../services/api/speech.js'
 import { startRecording, type Recording } from '../../services/speech/recorder.js'
-import { useSettings } from '../../services/settings.js'
+import { readSpeechKey } from '../../services/speech/access.js'
 import { showToast } from '../base/toastState.js'
 
 export type VoiceInputStatus = 'idle' | 'recording' | 'transcribing'
@@ -112,14 +112,19 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       cancel()
       return
     }
-    const { apiKey, provider, modelKeyLoading } = useSettings.getState()
-    if (provider !== 'deepseek' || modelKeyLoading || !apiKey) {
-      return
-    }
-    keyRef.current = apiKey
     const operation = ++operationRef.current
     setStatus('recording')
     try {
+      const apiKey = await readSpeechKey()
+      if (operationRef.current !== operation) {
+        return
+      }
+      if (!apiKey) {
+        showToast({ key: 'chatSpeechNeedsKey' })
+        setStatus('idle')
+        return
+      }
+      keyRef.current = apiKey
       const recording = await startRecording(() => {
         if (operationRef.current === operation) {
           showToast({ key: 'voiceInputLimitReached' })

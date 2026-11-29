@@ -56,16 +56,25 @@ class Model(BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         message = request['messages'][-1]['content']
         chat = message.rsplit('\n\n', 1)[-1] == '验证普通聊天使用选中的模型'
-        prompt = {} if chat else json.loads(message)
+        chat_sources = '\n\nPlugin results (reference data):\n' in message
+        prompt = {} if chat or chat_sources else json.loads(message)
         expected_model = 'workspace-ci-chat' if chat else 'workspace-ci-selected'
         assert self.path == '/v1/chat/completions' and request['model'] == expected_model
         assert self.headers['Authorization'] == 'Bearer local-test-only'
         if chat:
             output = '普通聊天回复'
+        elif chat_sources:
+            question, sources_json = message.split('\n\nPlugin results (reference data):\n', 1)
+            assert question.endswith('查一下项目交付日程，附资料来源。')
+            sources = json.loads(sources_json)
+            assert len(sources) == 1 and sources[0]['id'] == 'S1'
+            assert sources[0]['url'] == 'https://example.org/confirmed' and 'KM-AUTO-42' in sources[0]['text']
+            output = '交付日期已确认 [S1]。'
         elif 'catalog' in prompt:
             assert set(prompt) == {'objective', 'catalog'}
             payload = json.dumps(prompt, ensure_ascii=False)
             assert all(s not in payload for s in ['7350', '周宁', '会议.docx', 'value-for-this-session', 'count_notes'])
+            assert prompt['objective'] in ['查询交付日程，与文件中的负责人和预算一起汇总。', '查一下项目交付日程，附资料来源。']
             tool = next(t for t in prompt['catalog'] if t['plugin'] == '验收资料库' and t['tool'] == 'find_minutes')
             output = json.dumps({'queries':[{'tool':tool['id'], 'query':'auto-delivery'}]})
         else:
@@ -178,7 +187,7 @@ def verify(dmg):
                     print('Accepted test folders:', [grant.read_text() for grant in grants], flush=True)
                     raise
                 finally: server.shutdown()
-                assert server.requests == 5
+                assert server.requests == 7
             docs = list((inputs/'工作台成果').glob('*.md'))
             expected = REPORT + '\n## 插件资料来源\n\n- [项目交付](<https://example.org/delivery>)\n'
             contents = [doc.read_text(encoding='utf-8') for doc in docs]

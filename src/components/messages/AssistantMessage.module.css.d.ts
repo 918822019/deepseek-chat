@@ -9,6 +9,8 @@ declare const styles: {
   readonly "bottom": string;
   readonly "alwaysShow": string;
   readonly "replyModel": string;
+  readonly "pluginActivity": string;
+  readonly "pluginSources": string;
   readonly "continueButton": string;
   readonly "summary": string;
   readonly "summaryActive": string;

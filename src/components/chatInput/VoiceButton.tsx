@@ -14,13 +14,13 @@ import styles from './VoiceButton.module.css'
 export const VoiceButton = ({
   status,
   disabled = false,
-  disabledLabel,
+  serviceHint,
   seconds,
   onClick,
 }: {
   status: VoiceInputStatus
   disabled?: boolean
-  disabledLabel?: string
+  serviceHint?: string
   /** 本次录音已录秒数，录音中显示在按钮左侧 */
   seconds: number
   onClick: () => void
@@ -29,7 +29,7 @@ export const VoiceButton = ({
   const recording = status === 'recording'
 
   const label = disabled
-    ? (disabledLabel ?? t('voiceInputRequiresHttps'))
+    ? t('voiceInputRequiresHttps')
     : recording
       ? t('voiceInputStop')
       : status === 'transcribing'
@@ -39,7 +39,7 @@ export const VoiceButton = ({
   return (
     <>
       {recording ? <span className={styles.timer}>{t('voiceInputTimer', { seconds })}</span> : null}
-      <Tooltip content={label}>
+      <Tooltip content={!disabled && status === 'idle' ? (serviceHint ?? label) : label}>
         <button
           type="button"
           className={clsx(

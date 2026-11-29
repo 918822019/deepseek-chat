@@ -118,6 +118,40 @@
   white-space: nowrap;
 }
 
+.pluginActivity,
+.pluginSources {
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.pluginActivity summary {
+  cursor: pointer;
+}
+
+.pluginActivity ul,
+.pluginSources ol {
+  margin: 5px 0 0;
+  padding-inline-start: 20px;
+}
+
+.pluginSources ol {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.pluginSources a {
+  color: var(--dsw-alias-brand-text);
+}
+
+.pluginSources li span {
+  margin-inline-start: 8px;
+}
+
 .continueButton {
   margin-left: auto;
 }

@@ -16,17 +16,15 @@ export const ReadAloudButton = ({ messageId, text }: { messageId: string; text: 
   const t = useTranslate()
   const nativeTools = useSettings((state) => state.provider === 'deepseek')
   const status = useReadAloud((state) => (state.messageId === messageId ? state.status : 'idle'))
-  const disabled = status === 'idle' && !nativeTools
   const label = status === 'idle' ? t('ttsPlay') : t('ttsStop')
   return (
     <IconButton
       icon={status === 'idle' ? <IconPlayMediaOutline16 /> : <ReadingBars mode={status} />}
-      tooltip={disabled ? t('chatUseDeepSeekTools') : label}
+      tooltip={status === 'idle' && !nativeTools ? t('chatSpeechUsesDeepSeek') : label}
       aria-label={label}
       tooltipPlacement="bottom"
-      disabled={disabled}
       onClick={() => {
-        if (status !== 'idle' || ensureApiKey()) {
+        if (status !== 'idle' || !nativeTools || ensureApiKey()) {
           toggleReadAloud(messageId, text, (error) => showToast(describeReadAloudError(error)))
         }
       }}
