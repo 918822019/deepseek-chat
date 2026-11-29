@@ -1,6 +1,6 @@
 # Web、Windows 和 Android 构建
 
-三个版本使用同一套聊天界面。每端首次运行时在设置中选择模型后端并填写自己的 API Key。NVIDIA NIM 和 ModelScope 默认使用各自的官方 API。NVIDIA NIM 可在 **设置 → 数据管理** 中选择 **连接方式 → 使用转发**，ModelScope 可在 Base URL 中填写自己的转发地址。设置和对话保存在各端自己的本地空间，可通过设置中的历史 ZIP 导入和导出迁移对话。导入会替换目标端的本地历史，API Key 需要在目标端重新填写。
+各版本使用同一套聊天界面。每端首次运行时在设置中选择模型后端并填写自己的 API Key。Windows 和 macOS 的 NVIDIA NIM 默认由本机应用连接官方 API。网页版和 Android 版可以在 **设置 → 数据管理** 中选择 **连接方式 → 使用转发**。自定义服务地址可以填在 Base URL 中。设置和对话保存在各端自己的本地空间，可通过设置中的历史 ZIP 导入和导出迁移对话。导入会替换目标端的本地历史，API Key 需要在目标端重新填写。
 
 发布与教程约定：在线 Web、本地 Web、Windows 桌面版和 Android APK 的内置聊天后端统一以 DeepSeek 系列作为默认模型。各后端填写自己接口实际支持的 DeepSeek 模型 ID，教程也用 DeepSeek 演示。
 
@@ -39,7 +39,7 @@ pnpm start
 
 在线版默认使用 NVIDIA NIM 和 ModelScope 各自的官方地址。NVIDIA NIM 提供 **官方直连** 和 **使用转发** 两种连接方式。选用内置转发时，填写自己的 NVIDIA API Catalog Key 即可。ModelScope 可以在 Base URL 中填写自定义转发地址。
 
-自行部署时，将 [NVIDIA 转发模块](../proxy/nvidia-worker.mjs)部署到 Cloudflare Workers。将 Worker 的 `PAGES_ORIGIN` 设为网页的来源（如 `https://918822019.github.io`），启用 `enable_request_signal` 以在客户端断开时取消请求。若用现有域名下的独立路径，把该前缀设为 Worker 的 `PATH_PREFIX`（如 `/deepseek-nim`），并为前缀下的 `/v1/models` 和 `/v1/chat/completions` 建立对应路由。在发布仓库中把 Actions 变量 `CHAT_NVIDIA_BASE_URL` 设为转发地址加 `/v1`，然后重新部署 Pages。这个变量配置的是 **使用转发** 选项的地址。转发只接受指定网页来源的模型列表和聊天请求，请求使用用户自己的 `nvapi-` Key，转发端无需配置共用 Key。便携 Web 包和 Windows 桌面版各自提供本地转发。
+自行部署时，将 [NVIDIA 转发模块](../proxy/nvidia-worker.mjs)部署到 Cloudflare Workers。将 Worker 的 `PAGES_ORIGIN` 设为网页的来源（如 `https://918822019.github.io`），启用 `enable_request_signal` 以在客户端断开时取消请求。若用现有域名下的独立路径，把该前缀设为 Worker 的 `PATH_PREFIX`（如 `/deepseek-nim`），并为前缀下的 `/v1/models` 和 `/v1/chat/completions` 建立对应路由。在发布仓库中把 Actions 变量 `CHAT_NVIDIA_BASE_URL` 设为转发地址加 `/v1`，然后重新部署 Pages。这个变量配置的是 **使用转发** 选项的地址。转发只接受指定网页来源的模型列表和聊天请求，请求使用用户自己的 `nvapi-` Key，转发端无需配置共用 Key。便携 Web 包通过本机服务转发浏览器请求。
 
 在 **Releases** 中为自己的版本建立发布草稿。标签应指向构建下载包的提交。上传 `release/` 中的 Web ZIP、Windows 安装包、Android APK 和对应的 `SHA256SUMS.txt`。使用调试签名 APK 或未做代码签名的 Windows 安装包时，将本次发布标记为预发布并在说明中写清楚。
 
@@ -51,7 +51,7 @@ pnpm start
 pnpm desktop:build
 ```
 
-安装程序位于 `release/windows/`。Windows 版使用系统的 Microsoft Edge WebView2 Evergreen 运行时，安装包包含微软签名的在线引导程序。机器缺少 WebView2 时，安装过程会联网补装；已经有 WebView2 时可直接安装。应用需要 Windows 的 .NET Framework 4.8。`pnpm desktop:dev` 可以构建并直接打开应用，有 WebView2 即可运行。选择 **使用转发** 时，桌面应用直接向 NVIDIA 发出请求并流式返回结果。
+安装程序位于 `release/windows/`。Windows 版使用系统的 Microsoft Edge WebView2 Evergreen 运行时，安装包包含微软签名的在线引导程序。机器缺少 WebView2 时，安装过程会联网补装；已经有 WebView2 时可直接安装。应用需要 Windows 的 .NET Framework 4.8。`pnpm desktop:dev` 可以构建并直接打开应用，有 WebView2 即可运行。NVIDIA 的 Base URL 留空时，桌面应用直接请求官方 API 并流式返回结果。已有的本地连接设置会自动用这条路径和原来的 API Key。
 
 WebView2 版和之前的 Electron 版各自保存数据，可以并存。切换时，在旧版的 **设置 → 数据管理** 导出历史 ZIP，在新版本导入，再重新填写自己的 API Key。
 

@@ -32,6 +32,7 @@ jobs:
           pnpm type
           pnpm lint
           node tests/plugins/research.mjs
+          node tests/nvidia/transport.mjs
       - name: Build the Apple silicon disk image
         run: pnpm macos:build
       - name: Mount the DMG and exercise the workspace

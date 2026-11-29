@@ -1,7 +1,9 @@
 import { PROVIDERS, PROVIDER_PRESETS, type ProviderId } from '../../services/api/providers.js'
+import { getDesktopBridge } from '../../services/desktopBridge.js'
 import { setProviderConfig, useSettings } from '../../services/settings.js'
 import { connectionFor } from '../../services/modelPreferences.js'
 import { useTranslate } from '../../i18n/index.js'
+import { Button } from '../base/Button.js'
 import { Select } from '../base/Select.js'
 import { NvidiaModelField } from './NvidiaModelField.js'
 import styles from './Settings.module.css'
@@ -27,15 +29,17 @@ export const ProviderField = () => {
     patch: Partial<{ provider: ProviderId; providerBaseUrl: string; providerModel: string }>
   ) => setProviderConfig({ provider, providerBaseUrl, providerModel, ...patch })
 
-  const baseUrl = providerBaseUrl.trim()
+  const baseUrl = providerBaseUrl.trim().replace(/\/+$/, '')
   const connectionAddress = baseUrl === preset.baseUrl ? '' : baseUrl
   const { relayBaseUrl } = preset
-  const connectionOptions = relayBaseUrl
-    ? [
-        { value: '', label: t('providerDirect') },
-        { value: relayBaseUrl, label: t('providerRelay') },
-      ]
-    : null
+  const desktopNvidia = provider === 'nvidia' && Boolean(getDesktopBridge())
+  const connectionOptions =
+    relayBaseUrl && !desktopNvidia
+      ? [
+          { value: '', label: t('providerDirect') },
+          { value: relayBaseUrl, label: t('providerRelay') },
+        ]
+      : null
   if (connectionOptions && connectionAddress && connectionAddress !== relayBaseUrl) {
     connectionOptions.push({ value: connectionAddress, label: t('providerCustomAddress') })
   }
@@ -70,6 +74,22 @@ export const ProviderField = () => {
               value={providerBaseUrl}
               onChange={(event) => update({ providerBaseUrl: event.target.value })}
             />
+            {desktopNvidia && (
+              <div className={styles.providerRoute}>
+                <span className={styles.description}>
+                  {t(connectionAddress ? 'providerNvidiaCustom' : 'providerNvidiaDesktop')}
+                </span>
+                {connectionAddress && (
+                  <Button
+                    variant="outlined"
+                    size="s"
+                    onClick={() => update({ providerBaseUrl: '' })}
+                  >
+                    {t('providerNvidiaReset')}
+                  </Button>
+                )}
+              </div>
+            )}
             {provider === 'nvidia' ? (
               <NvidiaModelField
                 baseUrl={(baseUrl || preset.baseUrl).replace(/\/+$/, '')}

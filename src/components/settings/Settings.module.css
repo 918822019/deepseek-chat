@@ -94,6 +94,14 @@
   flex-wrap: wrap;
 }
 
+.providerRoute {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 6px;
+}
+
 .text {
   display: flex;
   flex: 1 0 0;

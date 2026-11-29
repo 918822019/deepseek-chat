@@ -1,5 +1,6 @@
 import type { OpenAIProvider } from './openai.js'
 import { modelCapabilities } from './modelCapabilities.js'
+import { NVIDIA_BASE_URL } from './nvidiaEndpoint.js'
 
 export type ProviderId = 'deepseek' | 'nvidia' | 'modelscope' | 'custom'
 
@@ -18,7 +19,7 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
   nvidia: {
     id: 'nvidia',
     label: 'NVIDIA NIM',
-    baseUrl: 'https://integrate.api.nvidia.com/v1',
+    baseUrl: NVIDIA_BASE_URL,
     relayBaseUrl: __NVIDIA_RELAY_BASE_URL__,
     model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
   },

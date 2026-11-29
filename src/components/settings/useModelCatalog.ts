@@ -4,7 +4,6 @@ import { listChatModels } from '../../services/api/client.js'
 import { classifyApiError } from '../../services/api/errors.js'
 import { PROVIDER_PRESETS, type ProviderId } from '../../services/api/providers.js'
 import { CHAT_MODELS, selectedChatModel } from '../../services/api/types.js'
-import { getDesktopBridge } from '../../services/desktopBridge.js'
 import { readModelKey, type ModelConnection } from '../../services/modelPreferences.js'
 
 const nvidia = PROVIDER_PRESETS.nvidia
@@ -79,23 +78,7 @@ export function useModelCatalog(
       if (!enabled) {
         return
       }
-      let models: string[]
-      try {
-        models = await listChatModels(baseUrl, key, signal)
-      } catch (error) {
-        // The built-in desktop relay reaches the same official NVIDIA host without browser CORS.
-        if (
-          signal.aborted ||
-          !key ||
-          !getDesktopBridge() ||
-          !official ||
-          baseUrl !== nvidia.baseUrl ||
-          classifyApiError(error) !== 'network'
-        ) {
-          throw error
-        }
-        models = await listChatModels('/proxy/nvidia/v1', key, signal)
-      }
+      const models = await listChatModels(baseUrl, key, signal)
       if (signal.aborted) {
         return
       }
@@ -126,7 +109,7 @@ export function useModelCatalog(
       controller.abort()
       window.clearTimeout(timeout)
     }
-  }, [request, enabled, provider, address, baseUrl, activeKey, official, slot])
+  }, [request, enabled, provider, address, baseUrl, activeKey, slot])
   const response = result?.request === request ? result : null
   const fallback =
     provider === 'deepseek'

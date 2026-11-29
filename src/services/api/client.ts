@@ -4,7 +4,7 @@ import { useSettings } from '../settings.js'
 import { streamOpenAI, type OpenAIProvider } from './openai.js'
 import { resolveProvider } from './providers.js'
 import { readServerSentEvents } from './sse.js'
-import { fetchWithDesktopRelay } from './webview2.js'
+import { fetchWithDesktopNvidia } from './webview2.js'
 import type {
   ApiErrorBody,
   CreateMessageRequest,
@@ -73,7 +73,7 @@ const readErrorResponse = async (
 export const request = async (url: string, init: RequestInit): Promise<Response> => {
   let response: Response
   try {
-    response = await fetchWithDesktopRelay(url, init)
+    response = await fetchWithDesktopNvidia(url, init)
   } catch (error) {
     if (init.signal?.aborted) {
       throw error

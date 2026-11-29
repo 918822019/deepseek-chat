@@ -5,6 +5,7 @@ import {
   apiKeyScope,
   initialConnection,
   keyFromCache,
+  normalizeModelConnection,
   readModelKey,
   restoreModelPreferences,
   saveModelConnection,
@@ -213,7 +214,8 @@ export const setSiderCollapsed = (siderCollapsed: boolean) => {
   useSettings.setState({ siderCollapsed })
 }
 
-export const setProviderConfig = (config: ModelConnection) => {
+export const setProviderConfig = (next: ModelConnection) => {
+  const config = normalizeModelConnection(next)
   const changed = apiKeyScope(currentConnection()) !== apiKeyScope(config)
   useSettings.setState({ ...config, ...(changed ? { apiKey: null, modelKeyLoading: true } : {}) })
   void saveModelConnection(config).catch(() => useSettings.setState({ modelSettingsError: true }))

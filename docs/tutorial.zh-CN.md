@@ -43,19 +43,15 @@ pnpm dev          # http://localhost:8090
 打开页面 → 设置 → 数据管理页：
 
 1. “模型后端”选择 `NVIDIA NIM` 或 `ModelScope`。
-2. Base URL 留空时使用所选服务的官方地址。NVIDIA NIM 也可以选择 **使用转发**，或手动填写 Base URL。
+2. Base URL 留空时使用所选服务的官方地址。网页版的 NVIDIA NIM 可以选择 **使用转发**，各版本也可以手动填写 Base URL。
 3. 填入 API Key，点确认（会先请求 `GET /models` 校验）。
 4. 使用 NVIDIA NIM 时，在自动加载的「NVIDIA 聊天模型」下拉框中选择模型，再回到聊天界面开始对话。
 
-## 4. 为什么 NVIDIA 需要代理（CORS）
+## 4. NVIDIA 在桌面端和网页端的连接方式
 
-NVIDIA 的接口不返回 `Access-Control-Allow-*` 头，浏览器直接请求会被拦截。所以：
+Windows 和 macOS 桌面版通过本机网络层直接访问 `https://integrate.api.nvidia.com`。模型列表、连接测试和流式回复使用同一个官方地址。填写自定义 Base URL 时，应用以填写的地址为准。
 
-- 开发时：选择 **使用转发** 会走 `/proxy/nvidia/v1`，开发服务器把请求转发到 `https://integrate.api.nvidia.com`。
-- 部署时：见下一节。
-- ModelScope 实测允许浏览器跨域（返回 `Access-Control-Allow-Origin: *`），**直连即可，不需要代理**。它的模型列表是公开的，`GET https://api-inference.modelscope.cn/v1/models` 不需要 Key，可以先查再填模型 ID。
-
-代理只转发 `Authorization`、`Content-Type`、`Accept` 三个请求头，不保存也不记录 Key。
+浏览器发起带鉴权头的跨域请求时，会根据 API 的 CORS 响应判断是否放行。如果 NVIDIA 的预检响应未允许当前网页来源，可在网页版选择 **使用转发**，由网页部署时配置的服务访问官方接口。开发服务器的网页转发地址是 `/proxy/nvidia/v1`。
 
 ## 5. 部署
 
@@ -70,7 +66,7 @@ PORT=8080 node proxy/server.mjs     # 托管 dist/ 并提供 /proxy/nvidia 转�
 
 注意：
 
-- 直接把 `dist/` 放到纯静态托管（GitHub Pages 等）时没有转发路由，NVIDIA 会因 CORS 失败。此时要么用 `proxy/server.mjs`，要么自建 Cloudflare Worker 等转发服务，然后在设置里把 Base URL 改成你的转发地址。
+- 静态托管（例如 GitHub Pages）只提供页面资源。网页来源遇到 NVIDIA 的 CORS 限制时，可以通过 `proxy/server.mjs` 自托管，或在 Base URL 填写自建的网关地址。
 - 对外公开部署时，让每位用户填自己的 Key，不要把你的 Key 写进前端代码。
 - 给公共代理加上来源限制和限流，避免被滥用。
 

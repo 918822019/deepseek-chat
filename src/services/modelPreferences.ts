@@ -1,5 +1,6 @@
 import { getDesktopBridge } from './desktopBridge.js'
 import { isProviderId, PROVIDER_PRESETS, type ProviderId } from './api/providers.js'
+import { isLocalNvidiaAddress } from './api/nvidiaEndpoint.js'
 
 export type ModelConnection = {
   provider: ProviderId
@@ -20,7 +21,14 @@ const readLocal = (slot: string) => {
   }
 }
 const normalized = (address: string) => address.trim().replace(/\/+$/, '')
-export function apiKeyScope({ provider, providerBaseUrl }: ModelConnection) {
+
+export const normalizeModelConnection = (config: ModelConnection): ModelConnection =>
+  config.provider === 'nvidia' && isLocalNvidiaAddress(config.providerBaseUrl) && getDesktopBridge()
+    ? { ...config, providerBaseUrl: '' }
+    : config
+
+export function apiKeyScope(config: ModelConnection) {
+  const { provider, providerBaseUrl } = normalizeModelConnection(config)
   const prefix = keyPrefix + ':' + provider
   const url = normalized(providerBaseUrl)
   const preset = PROVIDER_PRESETS[provider]
@@ -53,7 +61,11 @@ function parseConfig(raw: string | null, provider: ProviderId) {
       'providerModel' in data &&
       typeof data.providerModel === 'string'
     ) {
-      return { provider, providerBaseUrl: data.providerBaseUrl, providerModel: data.providerModel }
+      return normalizeModelConnection({
+        provider,
+        providerBaseUrl: data.providerBaseUrl,
+        providerModel: data.providerModel,
+      })
     }
   } catch {
     /* Older profiles may only contain the three separate settings. */
@@ -61,11 +73,11 @@ function parseConfig(raw: string | null, provider: ProviderId) {
   return undefined
 }
 const storedProvider = readLocal('chat-demo:provider')
-export const initialConnection: ModelConnection = {
+export const initialConnection = normalizeModelConnection({
   provider: isProviderId(storedProvider) ? storedProvider : 'deepseek',
   providerBaseUrl: readLocal('chat-demo:provider-base-url') ?? '',
   providerModel: readLocal('chat-demo:provider-model') ?? '',
-}
+})
 const connections = new Map<ProviderId, ModelConnection>()
 export const connectionFor = (id: ProviderId) => connections.get(id) ?? defaultConnection(id)
 export const keyFromCache = (config: ModelConnection) => readLocal(apiKeyScope(config)) || null

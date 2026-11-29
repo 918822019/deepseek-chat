@@ -1,4 +1,5 @@
 import { getDesktopBridge, isMacDesktop } from '../desktopBridge.js'
+import { nvidiaRequest } from './nvidiaEndpoint.js'
 
 type RelayEvent =
   | { id: string; type: 'headers'; status: number; contentType: string | null }
@@ -6,21 +7,16 @@ type RelayEvent =
   | { id: string; type: 'end' }
   | { id: string; type: 'error'; message: string }
 
-export function fetchWithDesktopRelay(url: string, init: RequestInit): Promise<Response> {
+export function fetchWithDesktopNvidia(url: string, init: RequestInit): Promise<Response> {
   const bridge = getDesktopBridge()
-  const route =
-    url === '/proxy/nvidia/v1/models' && init.method === 'GET'
-      ? 'models'
-      : url === '/proxy/nvidia/v1/chat/completions' && init.method === 'POST'
-        ? 'chat'
-        : null
-  if (!bridge || !route) {
+  const request = bridge ? nvidiaRequest(url, init.method) : null
+  if (!bridge || !request) {
     return fetch(url, init)
   }
   if (isMacDesktop()) {
     const headers = new Headers(init.headers)
     headers.set('X-Workspace-Relay', '1')
-    return fetch(url, { ...init, headers })
+    return fetch(request.path, { ...init, headers, credentials: 'omit', redirect: 'error' })
   }
   const { signal } = init
   if (signal?.aborted) {
@@ -37,7 +33,11 @@ export function fetchWithDesktopRelay(url: string, init: RequestInit): Promise<R
     }
     const cancel = () => {
       cleanup()
-      bridge.postMessage({ Id: id, Type: 'cancel' })
+      try {
+        bridge.postMessage({ Id: id, Type: 'cancel' })
+      } catch {
+        // The WebView may have closed during cancellation.
+      }
     }
     const fail = (error: unknown) => {
       cleanup()
@@ -67,7 +67,10 @@ export function fetchWithDesktopRelay(url: string, init: RequestInit): Promise<R
           const { status, contentType } = data
           const body = status === 204 || status === 205 ? null : stream
           resolve(
-            new Response(body, { status, headers: contentType ? { 'Content-Type': contentType } : {} })
+            new Response(body, {
+              status,
+              headers: contentType ? { 'Content-Type': contentType } : {},
+            })
           )
           responseStarted = true
           break
@@ -90,7 +93,7 @@ export function fetchWithDesktopRelay(url: string, init: RequestInit): Promise<R
       bridge.postMessage({
         Id: id,
         Type: 'request',
-        Route: route,
+        Route: request.route,
         Authorization: new Headers(init.headers).get('Authorization'),
         Body: typeof init.body === 'string' ? init.body : null,
       })
