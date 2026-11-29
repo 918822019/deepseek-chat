@@ -44,6 +44,20 @@ internal sealed class ChatWindow : Form
         Controls.Add(view);
     }
 
+    protected override void OnLoad(EventArgs args)
+    {
+        base.OnLoad(args);
+        if (WindowState != FormWindowState.Normal) return;
+
+        var area = Screen.FromControl(this).WorkingArea;
+        var width = Math.Min((int)Math.Round(1220 * DeviceDpi / 96.0), area.Width);
+        var height = Math.Min((int)Math.Round(800 * DeviceDpi / 96.0), area.Height);
+        Bounds = new Rectangle(
+            area.Left + (area.Width - width) / 2,
+            area.Top + (area.Height - height) / 2,
+            width, height);
+    }
+
     protected override async void OnShown(EventArgs args)
     {
         base.OnShown(args);

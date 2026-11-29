@@ -29,12 +29,14 @@ export function TaskDetail({
   const running = turns.findLast((run) => run.status === 'running')
   const saving = useTaskStore((s) => turns.some((run) => s.live[run.id]?.phase === 'saving'))
   const liveMessage = useTaskStore((s) => s.live[latest.id]?.message)
+  const streaming = useTaskStore((s) => !!running && Boolean(s.live[running.id]?.text))
   const versions = turns.filter((run) => run.hasMarkdown)
   const [pinned, setPinned] = useState('')
   const [pane, setPane] = useState<'chat' | 'preview'>('chat')
   const [previewOpen, setPreviewOpen] = useState(true)
   const selected = versions.find((version) => version.id === pinned)
-  const preview = selected ?? running ?? versions.at(-1) ?? latest
+  const preview =
+    selected ?? (streaming ? running : undefined) ?? versions.at(-1) ?? running ?? latest
   const log = useRef<HTMLDivElement>(null)
   const keepAtBottom = useRef(true)
   const time = useMemo(
