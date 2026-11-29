@@ -396,25 +396,8 @@
 }
 .replyTools .replyModel {
   margin-left: auto;
-  gap: 5px;
-  min-width: 0;
   max-width: min(58%, 330px);
-  min-height: 30px;
-  padding: 3px 6px;
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
-  font: inherit;
   font-size: 12px;
-  color: var(--secondary);
-  cursor: pointer;
-}
-.replyTools .replyModel:hover {
-  background: var(--preview-fill);
-  color: var(--ink);
-}
-.replyModel span:first-of-type {
-  display: none;
 }
 .send,
 .stop {

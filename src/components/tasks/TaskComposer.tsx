@@ -198,7 +198,7 @@ export function TaskComposer() {
               <TaskIcon name="add" size={18} />
               <span>{t('pluginAddSource')}</span>
             </button>
-            <TaskModelPicker />
+            <TaskModelPicker className={styles.modelChoice} />
             <button
               type="submit"
               className={styles.send}

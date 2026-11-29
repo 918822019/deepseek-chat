@@ -1,5 +1,4 @@
-.entry,
-.modelMenu {
+.entry {
   --ink: var(--dsw-alias-label-primary);
   --secondary: var(--dsw-alias-label-secondary);
   --muted: var(--dsw-alias-label-tertiary);
@@ -21,15 +20,9 @@
   letter-spacing: -0.025em;
   font-weight: 630;
 }
-.entry button,
-.modelMenu button,
-.modelMenu input,
-.modelMenu select {
+.entry button {
   font: inherit;
   color: inherit;
-}
-.entry button,
-.modelMenu button {
   cursor: pointer;
 }
 .srOnly {
@@ -44,16 +37,12 @@
 .chips,
 .tools,
 .workspaceBar,
-.modelTrigger,
 .addPlugin,
 .spaceChoice,
 .fileChoice,
 .researchToggle {
   display: flex;
   align-items: center;
-}
-.modelTrigger > svg {
-  flex: none;
 }
 .templates {
   flex-wrap: wrap;
@@ -75,7 +64,6 @@
 }
 .templates button:hover,
 .chips button:hover,
-.modelTrigger:hover,
 .addPlugin:hover {
   background: var(--soft);
   color: var(--ink);
@@ -134,8 +122,7 @@
   font-size: 12px;
 }
 .chips button span,
-.spaceChoice span,
-.modelTrigger .modelName {
+.spaceChoice span {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -144,8 +131,7 @@
 .chips svg,
 .tools svg,
 .workspaceBar svg,
-.templates svg,
-.modelMenu svg {
+.templates svg {
   flex-shrink: 0;
 }
 .chips [data-kind='word'] svg {
@@ -162,7 +148,6 @@
   gap: 7px;
 }
 .tools .addPlugin,
-.tools .modelTrigger,
 .workspaceBar button {
   box-sizing: border-box;
   min-height: 32px;
@@ -179,21 +164,15 @@
   color: var(--secondary);
 }
 .addPlugin:hover,
-.modelTrigger:hover,
 .workspaceBar button:hover,
 .researchToggle:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }
-.tools .modelTrigger {
+.tools .modelChoice {
   min-width: 0;
   max-width: min(64%, 350px);
   margin-left: auto;
-}
-.modelLabel {
-  color: var(--secondary);
-}
-.modelName {
-  font-weight: 550;
+  font-size: 13px;
 }
 .tools .send {
   display: grid;
@@ -277,123 +256,6 @@
 .usage p {
   margin: 5px 0;
 }
-.modelMenu {
-  position: fixed;
-  z-index: 1300;
-  width: min(350px, calc(100vw - 20px));
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  padding: 8px;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--panel);
-  box-shadow:
-    0 12px 38px rgba(20, 25, 32, 0.14),
-    0 2px 6px rgba(20, 25, 32, 0.07);
-  font-size: 13px;
-}
-.menuHead,
-.menuHead button,
-.searchModel,
-.modelList button,
-.manageModels {
-  display: flex;
-  align-items: center;
-}
-.menuHead {
-  flex: none;
-  gap: 8px;
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
-.menuHead select {
-  min-width: 0;
-  max-width: 85%;
-  height: 30px;
-  background: var(--soft);
-  border: 0;
-  border-radius: 7px;
-  padding-inline: 8px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.menuHead button {
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  padding: 7px;
-}
-.menuHead button:hover,
-.manageModels:hover {
-  background: var(--soft);
-}
-.searchModel {
-  flex: none;
-  gap: 7px;
-  padding: 7px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--line);
-  color: var(--muted);
-}
-.searchModel input {
-  min-width: 0;
-  width: 100%;
-  outline: none;
-  background: transparent;
-  color: var(--ink);
-  border: 0;
-}
-.searchModel:focus-within {
-  border-color: var(--secondary);
-}
-.modelList {
-  min-height: 0;
-  flex: 1 1 auto;
-  overflow-y: auto;
-  margin-block: 5px;
-  overscroll-behavior: contain;
-}
-.modelList button,
-.manageModels {
-  width: 100%;
-  padding: 9px 8px;
-  gap: 8px;
-  text-align: start;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-}
-.modelList button {
-  justify-content: space-between;
-  overflow-wrap: anywhere;
-}
-.modelList button:hover,
-.modelList button[aria-selected='true'],
-.modelList button:focus-visible {
-  background: var(--soft);
-}
-.modelList button[aria-selected='true'] svg {
-  color: #26816a;
-}
-.modelList button:focus-visible,
-.modelMenu button:focus-visible {
-  outline: 2px solid var(--secondary);
-  outline-offset: -2px;
-}
-.modelNotice {
-  margin: 3px 6px 8px;
-  color: var(--secondary);
-  font-size: 12px;
-  line-height: 1.55;
-}
-.modelMenu .manageModels {
-  flex: none;
-  border-top: 1px solid var(--line);
-  border-radius: 0 0 7px 7px;
-  color: var(--secondary);
-}
 @container (max-width: 570px) {
   .entry h1 {
     margin-bottom: 30px;
@@ -405,10 +267,7 @@
     height: 1px;
     overflow: hidden;
   }
-  .modelLabel {
-    display: none;
-  }
-  .tools .modelTrigger {
+  .tools .modelChoice {
     max-width: calc(100% - 80px);
   }
   .spaceChoice {

@@ -1,9 +1,9 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { useTranslate } from '../../i18n/index.js'
 import { connectionFor, type ModelConnection } from '../../services/modelPreferences.js'
-import { PROVIDERS, PROVIDER_PRESETS, type ProviderId } from '../../services/api/providers.js'
+import { PROVIDER_PRESETS, type ProviderId } from '../../services/api/providers.js'
 import { setProviderConfig, useSettings } from '../../services/settings.js'
 import { useAnchoredPosition, useDismiss } from '../base/anchored.js'
 import {
@@ -16,82 +16,215 @@ import {
 import { openSettings } from '../settings/settingsDialogState.js'
 import { effectiveModel, useModelCatalog } from '../settings/useModelCatalog.js'
 import { TaskIcon } from './TaskIcon.js'
-import styles from './TaskEntry.module.css'
+import {
+  modelName,
+  recentModels,
+  rememberModel,
+  sameModel,
+  searchModels,
+  type ModelChoice,
+} from './modelChoices.js'
+import styles from './TaskModelPicker.module.css'
+
+const providerOrder: ProviderId[] = ['nvidia', 'deepseek', 'modelscope', 'custom']
+const optionKey = (choice: ModelChoice) => choice.provider + ':' + choice.id
 
 function ModelOptions({
   current,
   activeKey,
+  positioned,
   close,
 }: {
   current: ModelConnection
-  activeKey: string | null
+  activeKey: string | null | undefined
+  positioned: boolean
   close: () => void
 }) {
   const t = useTranslate()
   const [provider, setProvider] = useState(current.provider)
   const [search, setSearch] = useState('')
+  const [highlight, setHighlight] = useState('')
+  const [recent] = useState(recentModels)
+  const [manual, setManual] = useState<string | null>(null)
+  const searchField = useRef<HTMLInputElement>(null)
+  const manualField = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const id = useId()
+  const listId = useId()
+  const manualLabel = useId()
   const config = provider === current.provider ? current : connectionFor(provider)
-  const model = effectiveModel(config)
+  const currentChoice = { provider: current.provider, id: effectiveModel(current) }
   const catalog = useModelCatalog(
     provider,
     config.providerBaseUrl,
     provider === current.provider ? activeKey : undefined
   )
-  const query = search.trim()
-  const choices = [...new Set([model, ...catalog.models].filter(Boolean))]
-  const matches = choices.filter((item) => item.toLowerCase().includes(query.toLowerCase()))
-  const manual =
-    provider !== 'deepseek' &&
-    query.length > 0 &&
-    query.length <= 256 &&
-    !/\s/.test(query) &&
-    !choices.includes(query)
-  const choose = (value: string) => {
-    setProviderConfig({ ...config, providerModel: value })
+  const label = (id: ProviderId) =>
+    id === 'custom' ? t('modelCustomProvider') : PROVIDER_PRESETS[id].label
+  const savedModel = effectiveModel(config)
+  const recents = search.trim() ? [] : recent.filter((choice) => !sameModel(choice, currentChoice))
+  const catalogIds = [...new Set([savedModel, ...catalog.models].filter(Boolean))]
+  const matches = searchModels(catalogIds, search)
+  const shown = matches
+    .map((id) => ({ provider, id }))
+    .filter((choice) => !recents.some((recentChoice) => sameModel(recentChoice, choice)))
+  const pinned = search.trim()
+    ? undefined
+    : shown.find((choice) => sameModel(choice, currentChoice))
+  const available = shown.filter((choice) => choice !== pinned)
+  const recentStart = pinned ? 1 : 0
+  const choices = [...(pinned ? [pinned] : []), ...recents, ...available]
+  const activeIndex = choices.findIndex((choice) => optionKey(choice) === highlight)
+  const idAt = (index: number) => listId + '-model-' + index
+  const needAddress = provider === 'custom' && !config.providerBaseUrl.trim()
+  const notice = needAddress
+    ? 'modelMissingAddress'
+    : catalog.hasKey === false
+      ? 'modelMissingKey'
+      : catalog.notice
+  const manualId = manual?.trim() ?? ''
+  const manualOpen = manual !== null
+  const validId = manualId.length > 0 && !/\s/.test(manualId)
+
+  useEffect(() => {
+    if (positioned) {
+      searchField.current?.focus({ preventScroll: true })
+    }
+  }, [positioned])
+  useEffect(() => {
+    if (list.current) {
+      list.current.scrollTop = 0
+    }
+  }, [search, provider])
+  useEffect(() => {
+    if (manualOpen) {
+      manualField.current?.focus({ preventScroll: true })
+    }
+  }, [manualOpen])
+
+  const choose = (choice: ModelChoice) => {
+    const destination =
+      choice.provider === current.provider ? current : connectionFor(choice.provider)
+    setProviderConfig({ ...destination, providerModel: choice.id })
+    rememberModel(choice)
     close()
   }
-  const keys = (event: KeyboardEvent) => {
+  const manage = (switchProvider = false) => {
+    if (switchProvider && provider !== current.provider) {
+      setProviderConfig(config)
+    }
+    close()
+    openSettings('data')
+  }
+  const navigate = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) {
       return
     }
-    const options = Array.from(
-      list.current?.querySelectorAll<HTMLButtonElement>('[role=option]') ?? []
-    )
-    if (!options.length) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      const choice = activeIndex >= 0 ? choices[activeIndex] : search.trim() ? shown[0] : undefined
+      if (choice) {
+        choose(choice)
+      }
       return
     }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      const i = options.indexOf(document.activeElement as HTMLButtonElement)
-      const next =
-        event.key === 'ArrowDown' ? (i + 1) % options.length : i <= 0 ? options.length - 1 : i - 1
-      options[next].focus()
-    } else if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
-      event.preventDefault()
-      options[0].click()
+    if (!choices.length || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) {
+      return
     }
+    event.preventDefault()
+    const next =
+      event.key === 'ArrowDown'
+        ? (activeIndex + 1) % choices.length
+        : activeIndex <= 0
+          ? choices.length - 1
+          : activeIndex - 1
+    setHighlight(optionKey(choices[next]))
+    document.getElementById(idAt(next))?.scrollIntoView({ block: 'nearest' })
   }
+
+  const option = (choice: ModelChoice, index: number) => {
+    const selected = sameModel(choice, currentChoice)
+    const title = modelName(choice.id)
+    const meta =
+      choice.provider === provider ? choice.id : label(choice.provider) + ' · ' + choice.id
+    return (
+      <button
+        key={optionKey(choice)}
+        id={idAt(index)}
+        type="button"
+        role="option"
+        tabIndex={-1}
+        aria-selected={selected}
+        data-highlighted={index === activeIndex || undefined}
+        data-model-id={choice.id}
+        title={label(choice.provider) + ' · ' + choice.id}
+        className={styles.option}
+        onClick={() => choose(choice)}
+      >
+        <span className={styles.optionText}>
+          <strong>{title}</strong>
+          <small>{meta}</small>
+        </span>
+        {selected && (
+          <span className={styles.current}>
+            <IconCheckOutline16 />
+            {t('modelCurrent')}
+          </span>
+        )}
+      </button>
+    )
+  }
+
   return (
     <>
-      <div className={styles.menuHead}>
-        <select
-          aria-label={t('providerLabel')}
-          value={provider}
-          onChange={(e) => {
-            setProvider(e.target.value as ProviderId)
-            setSearch('')
-          }}
-        >
-          {PROVIDERS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-            </option>
-          ))}
-        </select>
+      <div className={styles.providers} role="group" aria-label={t('providerLabel')}>
+        {providerOrder.map((id) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={provider === id}
+            onClick={() => {
+              setProvider(id)
+              setHighlight('')
+              setManual(null)
+            }}
+          >
+            {label(id)}
+          </button>
+        ))}
+      </div>
+      {provider !== current.provider && currentChoice.id && (
+        <div className={styles.currentSummary}>
+          <span>{t('modelCurrent')}</span>
+          <strong title={currentChoice.id}>{modelName(currentChoice.id)}</strong>
+          <span>{label(current.provider)}</span>
+        </div>
+      )}
+      <div className={styles.searchRow}>
+        <div className={styles.search}>
+          <IconSearchOutline16 />
+          <input
+            ref={searchField}
+            type="search"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded
+            aria-controls={listId}
+            aria-activedescendant={activeIndex < 0 ? undefined : idAt(activeIndex)}
+            aria-label={t('modelSearch')}
+            placeholder={t('modelSearch')}
+            spellCheck={false}
+            maxLength={256}
+            value={search}
+            onKeyDown={navigate}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setHighlight('')
+            }}
+          />
+        </div>
         {catalog.enabled && (
           <button
+            className={styles.refresh}
             type="button"
             title={t('modelRefresh')}
             aria-label={t('modelRefresh')}
@@ -101,69 +234,95 @@ function ModelOptions({
           </button>
         )}
       </div>
-      <div className={styles.searchModel}>
-        <IconSearchOutline16 />
-        <input
-          autoFocus
-          type="search"
-          aria-controls={id}
-          aria-label={t('modelSearch')}
-          placeholder={t('modelSearch')}
-          maxLength={256}
-          value={search}
-          onKeyDown={keys}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
+      {notice && (
+        <div className={styles.notice}>
+          <span role="status">{t(notice)}</span>
+          {(needAddress || catalog.hasKey === false) && provider !== current.provider && (
+            <button type="button" onClick={() => manage(true)}>
+              {t('modelConfigureProvider', { provider: label(provider) })}
+            </button>
+          )}
+        </div>
+      )}
       <div
-        className={styles.modelList}
-        role="listbox"
-        id={id}
-        aria-label={t('taskModel')}
+        id={listId}
+        className={styles.list}
         ref={list}
-        onKeyDown={keys}
+        role="listbox"
+        aria-label={t('taskModel')}
       >
-        {matches.map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="option"
-            aria-selected={
-              config.provider === current.provider && value === effectiveModel(current)
-            }
-            onClick={() => choose(value)}
-          >
-            <span>{value}</span>
-            {config.provider === current.provider && value === effectiveModel(current) && (
-              <IconCheckOutline16 />
-            )}
-          </button>
-        ))}
-        {manual && (
-          <button type="button" role="option" aria-selected={false} onClick={() => choose(query)}>
-            <span>{t('modelUseId', { id: query })}</span>
-          </button>
+        {pinned && option(pinned, 0)}
+        {recents.length > 0 && (
+          <div role="group" aria-label={t('modelRecent')}>
+            <div className={styles.listLabel} aria-hidden="true">
+              {t('modelRecent')}
+            </div>
+            {recents.map((choice, index) => option(choice, recentStart + index))}
+          </div>
+        )}
+        <div role="group" aria-label={label(provider)}>
+          {recents.length > 0 && (
+            <div className={styles.listLabel} aria-hidden="true">
+              {label(provider)}
+            </div>
+          )}
+          {available.map((choice, index) => option(choice, recentStart + recents.length + index))}
+        </div>
+        {choices.length === 0 && !!search.trim() && (
+          <p className={styles.empty} role="status">
+            {t('modelNoMatches')}
+          </p>
         )}
       </div>
-      {((!matches.length && !manual) || catalog.notice) && (
-        <p role="status" className={styles.modelNotice}>
-          {t(catalog.notice ?? 'taskNoMatch')}
-        </p>
+      {manual !== null && (
+        <div className={styles.manual}>
+          <label className={styles.hiddenLabel} htmlFor={manualLabel}>
+            {t('modelManualId')}
+          </label>
+          <input
+            ref={manualField}
+            id={manualLabel}
+            value={manual}
+            maxLength={256}
+            placeholder={t('modelManualId')}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setManual(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                if (validId) {
+                  choose({ provider, id: manualId })
+                }
+              }
+            }}
+          />
+          <button
+            type="button"
+            disabled={!validId}
+            onClick={() => choose({ provider, id: manualId })}
+          >
+            {t('modelApplyId')}
+          </button>
+          {manualId && !validId && <p className={styles.error}>{t('modelInvalidId')}</p>}
+        </div>
       )}
-      <button
-        type="button"
-        className={styles.manageModels}
-        onClick={() => {
-          if (provider !== current.provider) {
-            setProviderConfig(config)
-          }
-          close()
-          openSettings('data')
-        }}
-      >
-        <IconSettingsOutline16 />
-        {t('modelManage')}
-      </button>
+      <div className={styles.footer}>
+        {provider !== 'deepseek' && !needAddress && (
+          <button
+            type="button"
+            aria-expanded={manual !== null}
+            onClick={() => setManual(manual === null ? search.trim() : null)}
+          >
+            <TaskIcon name="add" size={16} />
+            {t('modelManualId')}
+          </button>
+        )}
+        <button type="button" onClick={() => manage()}>
+          <IconSettingsOutline16 />
+          {t('modelManage')}
+        </button>
+      </div>
     </>
   )
 }
@@ -173,14 +332,16 @@ export function TaskModelPicker({ className }: { className?: string } = {}) {
   const provider = useSettings((s) => s.provider)
   const providerModel = useSettings((s) => s.providerModel)
   const providerBaseUrl = useSettings((s) => s.providerBaseUrl)
-  const apiKey = useSettings((s) => s.apiKey)
+  const apiKey = useSettings((s) => (s.modelKeyLoading ? undefined : s.apiKey))
   const current = { provider, providerModel, providerBaseUrl }
   const model = effectiveModel(current)
+  const providerName =
+    provider === 'custom' ? t('modelCustomProvider') : PROVIDER_PRESETS[provider].label
   const [open, setOpen] = useState(false)
   const { anchorRef, floatingRef, position } = useAnchoredPosition<
     HTMLButtonElement,
     HTMLDivElement
-  >(open, { align: 'end', side: 'bottom', offset: 7, maxHeight: 390, minSpace: 235 })
+  >(open, { align: 'end', side: 'top', offset: 8, maxHeight: 496, minSpace: 340 })
   const close = () => {
     if (floatingRef.current?.contains(document.activeElement)) {
       anchorRef.current?.focus({ preventScroll: true })
@@ -193,16 +354,16 @@ export function TaskModelPicker({ className }: { className?: string } = {}) {
       <button
         type="button"
         ref={anchorRef}
-        className={clsx(styles.modelTrigger, className)}
+        className={clsx(styles.trigger, className)}
         aria-label={t('modelChoose')}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={PROVIDER_PRESETS[provider].label + (model ? ' · ' + model : '')}
+        title={providerName + (model ? ' · ' + model : '')}
         onClick={() => setOpen(!open)}
       >
         <TaskIcon name="layers" size={16} />
-        <span className={styles.modelLabel}>{t('taskModel')}</span>
-        <span className={styles.modelName}>{model || t('modelChoose')}</span>
+        <span className={styles.triggerName}>{model ? modelName(model) : t('modelChoose')}</span>
+        <span className={styles.triggerProvider}>{providerName}</span>
         <IconChevronDownOutline14 />
       </button>
       {open &&
@@ -211,7 +372,7 @@ export function TaskModelPicker({ className }: { className?: string } = {}) {
             role="dialog"
             aria-label={t('modelChoose')}
             ref={floatingRef}
-            className={styles.modelMenu}
+            className={styles.menu}
             style={position ?? { visibility: 'hidden' }}
             onBlur={(e) => {
               if (
@@ -223,7 +384,12 @@ export function TaskModelPicker({ className }: { className?: string } = {}) {
               }
             }}
           >
-            <ModelOptions current={current} activeKey={apiKey} close={close} />
+            <ModelOptions
+              current={current}
+              activeKey={apiKey}
+              positioned={!!position}
+              close={close}
+            />
           </div>,
           document.body
         )}
