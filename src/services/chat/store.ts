@@ -1,7 +1,10 @@
 import { create } from 'zustand'
 import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
-import { DEFAULT_CHAT_MODEL as MODEL, type CreateMessageRequest } from '../api/types.js'
+import type { OpenAIProvider } from '../api/openai.js'
+import { resolveProvider, type ProviderId } from '../api/providers.js'
+import { selectedChatModel, type ChatModel, type CreateMessageRequest } from '../api/types.js'
+import type { TranslationMessage } from '../../i18n/index.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from '../attachments.js'
 import { useSettings } from '../settings.js'
@@ -32,7 +35,7 @@ import {
   type UserMessage,
 } from './types.js'
 
-/** 所有生成请求统一携带的助手身份说明 */
+/** 官方 DeepSeek 接口的助手身份说明 */
 const SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公司创造。'
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
 const SESSION_CACHE_LIMIT = 5
@@ -251,14 +254,47 @@ export const bindChatPersistence = () => {
   }
 }
 
-/** 按当前开关创建回复：深度思考对应 thinking，智能搜索控制 deepseek_web_search。 */
-const createReply = (): AssistantMessage => {
-  const { thinking, search } = useSettings.getState()
+type ChatConnection = {
+  apiKey: string
+  provider: ProviderId
+  endpoint: OpenAIProvider | null
+  nativeModel: ChatModel
+  model: string
+  thinking: boolean
+  search: boolean
+}
+
+/** 提交时固定连接，附件上传、重试或切换模型期间继续使用同一凭据。 */
+const chatConnection = (): ChatConnection | null => {
+  const { apiKey, modelKeyLoading, provider, providerBaseUrl, providerModel, thinking, search } =
+    useSettings.getState()
+  const endpoint = resolveProvider(provider, { baseUrl: providerBaseUrl, model: providerModel })
+  if (!apiKey || modelKeyLoading || (endpoint && (!endpoint.baseUrl || !endpoint.model))) {
+    return null
+  }
+  const nativeModel = selectedChatModel(providerModel)
   return {
-    id: createId(),
+    apiKey,
+    provider,
+    endpoint,
+    nativeModel,
+    model: endpoint?.model ?? nativeModel,
+    thinking: !endpoint && thinking,
+    search: !endpoint && search,
+  }
+}
+
+const createReply = (
+  { model, provider, thinking, search }: ChatConnection,
+  id = createId(),
+  createdAt = Date.now()
+): AssistantMessage => {
+  return {
+    id,
     role: 'assistant',
-    createdAt: Date.now(),
-    model: MODEL,
+    createdAt,
+    model,
+    provider,
     thinking,
     search,
     prefix: true,
@@ -552,6 +588,10 @@ export const sendMessage = (targetSessionId: string | null) => {
     return false
   }
   const { text, files } = prepared
+  const connection = chatConnection()
+  if (!connection || (connection.endpoint && files.length > 0)) {
+    return false
+  }
   const now = Date.now()
   let sessionId = targetSessionId
   if (
@@ -596,7 +636,7 @@ export const sendMessage = (targetSessionId: string | null) => {
     })),
     createdAt: now,
   }
-  const reply = createReply()
+  const reply = createReply(connection)
   updateSession(sessionId, (session) => ({
     ...appendBranch(session, history.at(-1)?.id ?? null, [question, reply]),
     updatedAt: now,
@@ -609,12 +649,15 @@ export const sendMessage = (targetSessionId: string | null) => {
   }
   persist(sessionId)
   clearSentDraft(targetSessionId)
-  void streamReply(sessionId, reply, { history, question })
+  void streamReply(sessionId, reply, { history, question }, connection)
   return true
 }
 
 /** 重新生成当前路径上的回答：在原问题下新增版本，不覆盖旧回答和后续对话。 */
-export const regenerateReply = (sessionId: string, messageId?: string) => {
+export const regenerateReply = (
+  sessionId: string,
+  messageId?: string
+): TranslationMessage | undefined => {
   if (get().importingHistory || deletingSessions.has(sessionId)) {
     return
   }
@@ -629,14 +672,22 @@ export const regenerateReply = (sessionId: string, messageId?: string) => {
   if (question?.role !== 'user' || path[index]?.role !== 'assistant') {
     return
   }
+  const connection = chatConnection()
+  if (!connection) {
+    return
+  }
+  if (connection.endpoint && question.files.length) {
+    return { key: 'chatFilesNeedDeepSeek' }
+  }
   const history = path.slice(0, index - 1)
-  const reply = createReply()
+  const reply = createReply(connection)
   updateSession(sessionId, (s) => ({
     ...appendBranch(s, question.id, [reply]),
     updatedAt: Date.now(),
   }))
   persist(sessionId)
-  void streamReply(sessionId, reply, { history, question })
+  void streamReply(sessionId, reply, { history, question }, connection)
+  return undefined
 }
 
 /** 编辑提问后新增同父版本，保留原文件；旧问题的所有回答与后续对话仍可切回。 */
@@ -655,6 +706,10 @@ export const editMessage = (sessionId: string, messageId: string, content: strin
   if (previous?.role !== 'user' || (!text && previous.files.length === 0)) {
     return false
   }
+  const connection = chatConnection()
+  if (!connection || (connection.endpoint && previous.files.length)) {
+    return false
+  }
   const question: UserMessage = {
     id: createId(),
     role: 'user',
@@ -662,13 +717,13 @@ export const editMessage = (sessionId: string, messageId: string, content: strin
     files: previous.files,
     createdAt: Date.now(),
   }
-  const reply = createReply()
+  const reply = createReply(connection)
   updateSession(sessionId, (s) => ({
     ...appendBranch(s, path[index - 1]?.id ?? null, [question, reply]),
     updatedAt: Date.now(),
   }))
   persist(sessionId)
-  void streamReply(sessionId, reply, { history: path.slice(0, index), question })
+  void streamReply(sessionId, reply, { history: path.slice(0, index), question }, connection)
   return true
 }
 
@@ -684,7 +739,7 @@ export const selectMessageVersion = (sessionId: string, messageId: string) => {
 }
 
 /** 继续最后一条未完成的回答：保留原消息与开关，仅将新流的内容追加到原块之后。 */
-export const continueReply = (sessionId: string, messageId: string) => {
+export const continueReply = (sessionId: string, messageId: string): TranslationMessage | undefined => {
   if (get().importingHistory || deletingSessions.has(sessionId)) {
     return
   }
@@ -703,13 +758,24 @@ export const continueReply = (sessionId: string, messageId: string) => {
   ) {
     return
   }
-  const { thinking, search } = useSettings.getState()
+  const connection = chatConnection()
+  if (!connection) {
+    return
+  }
+  if (
+    previous.provider &&
+    previous.model &&
+    (connection.provider !== previous.provider || connection.model !== previous.model)
+  ) {
+    return { key: 'chatContinueWithModel', params: { model: previous.model } }
+  }
+  if (connection.endpoint && question.files.length) {
+    return { key: 'chatFilesNeedDeepSeek' }
+  }
   const reply: AssistantMessage = {
     ...previous,
-    // 未记录请求配置的回复，续写时使用默认模型和当前开关。
-    model: previous.model ?? MODEL,
-    thinking: previous.thinking ?? thinking,
-    search: previous.search ?? search,
+    thinking: !connection.endpoint && (previous.thinking ?? connection.thinking),
+    search: !connection.endpoint && (previous.search ?? connection.search),
     status: 'pending',
     stopReason: undefined,
     stopDetails: undefined,
@@ -718,7 +784,13 @@ export const continueReply = (sessionId: string, messageId: string) => {
   updateReply(sessionId, reply)
   updateSession(sessionId, (s) => ({ ...s, updatedAt: Date.now() }))
   persist(sessionId)
-  void streamReply(sessionId, reply, { history: path.slice(0, -2), question, prefix: previous })
+  void streamReply(
+    sessionId,
+    reply,
+    { history: path.slice(0, -2), question, prefix: previous },
+    connection
+  )
+  return undefined
 }
 
 /** 附件补传失败后重试：保留原回答位置，重新补传并请求 */
@@ -741,10 +813,14 @@ export const retryUpload = (sessionId: string, messageId: string) => {
   ) {
     return
   }
-  const reply: AssistantMessage = { ...previous, status: 'pending', error: undefined }
+  const connection = chatConnection()
+  if (!connection || connection.endpoint) {
+    return
+  }
+  const reply = createReply(connection, previous.id, previous.createdAt)
   updateReply(sessionId, reply)
   persist(sessionId)
-  void streamReply(sessionId, reply, { history: path.slice(0, index - 1), question })
+  void streamReply(sessionId, reply, { history: path.slice(0, index - 1), question }, connection)
 }
 
 type Request = { history: Message[]; question: UserMessage; prefix?: AssistantMessage }
@@ -811,12 +887,16 @@ const refreshRequest = (sessionId: string, request: Request): Request => {
  * - 历史轮次（仅进入上下文的）中没有 serverId 的附件，多为导入的图片：从最新的消息往前逐张补传，
  *   失败静默跳过，该附件不进入本次请求，下次发送时再试。
  */
-const prepareFiles = async (sessionId: string, request: Request, signal: AbortSignal) => {
+const prepareFiles = async (
+  apiKey: string,
+  sessionId: string,
+  request: Request,
+  signal: AbortSignal
+) => {
   const epoch = historyEpoch
   // 服务端判定 file_id 失效时会清掉会话里的 serverId，先用最新消息替换请求快照，
   // 否则快照里仍是旧 id，补传会直接复用它。
   request = refreshRequest(sessionId, request)
-  const apiKey = useSettings.getState().apiKey ?? ''
   const serverIds = new Map<string, string>()
   // 停止生成立即生效；上传本身不取消（输入框与其他消息可能共用同一任务），完成后照常写回 serverId
   const aborted = new Promise<never>((_, reject) => {
@@ -957,7 +1037,13 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
  * 补传失败时回复记为 upload 错误，可重试。
  * 服务端判定 file_id 失效时重新补传后重发，退避重试且次数有上限，超过则按原始报错收尾。
  */
-const streamReply = async (sessionId: string, initial: AssistantMessage, request: Request) => {
+const streamReply = async (
+  sessionId: string,
+  initial: AssistantMessage,
+  request: Request,
+  connection: ChatConnection
+) => {
+  const { apiKey, endpoint, nativeModel } = connection
   const controller = new AbortController()
   if (!getSession(sessionId)?.title) {
     titleRequests.add(controller)
@@ -978,7 +1064,9 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
       let preparing = true
       let receivedContent = false
       try {
-        const prepared = await prepareFiles(sessionId, request, controller.signal)
+        const prepared = endpoint
+          ? request
+          : await prepareFiles(apiKey, sessionId, request, controller.signal)
         preparing = false
         // 附件就绪后获取本轮信息；续写沿用原回答快照，重新生成的快照独立保存。
         const latestReminder = prepared.prefix
@@ -991,21 +1079,30 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           prepared.history,
           prepared.question,
           prepared.prefix,
-          initial.thinking ?? false,
-          latestReminder
+          initial.thinking === true &&
+            (!prepared.prefix || prepared.prefix.model === connection.model),
+          latestReminder,
+          !endpoint
         )
+        if (endpoint && prepared.prefix && messages.at(-1)?.role === 'assistant') {
+          messages.push({
+            role: 'user',
+            content: 'Continue the preceding answer in the same language and format. Start where it stopped without repeating earlier text.',
+          })
+        }
         const events = streamMessage(
-          useSettings.getState().apiKey ?? '',
+          apiKey,
           {
-            model: initial.model ?? MODEL,
-            system: SYSTEM_PROMPT,
+            model: nativeModel,
+            system: endpoint ? '你是桌面工作台的聊天助手。' : SYSTEM_PROMPT,
             messages,
             thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
             safety_check: SAFETY_CHECK,
             tools: serverTools(initial.search ?? false),
             ...(titleRequests.has(controller) ? { title: { enabled: true } } : {}),
           },
-          controller.signal
+          controller.signal,
+          { provider: endpoint }
         )
         const blockIndexes = new Map<number, number>()
         for await (const event of events) {
@@ -1047,6 +1144,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         }
         // 附件失效：重新补传后重发。收到过内容块（含丢弃的客户端工具）后不自动重发。
         if (
+          !endpoint &&
           attempt < FILE_RETRY_LIMIT &&
           !receivedContent &&
           reuploadInvalidatedFiles(sessionId, request, error)

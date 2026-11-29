@@ -28,9 +28,13 @@
   font-size: 13px;
   cursor: pointer;
 }
-.trigger:hover,
+.trigger:hover:not(:disabled),
 .trigger[aria-expanded='true'] {
   background: var(--picker-hover);
+}
+.trigger:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .triggerName {
   overflow: hidden;

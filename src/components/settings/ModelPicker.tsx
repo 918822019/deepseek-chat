@@ -13,9 +13,9 @@ import {
   IconSearchOutline16,
   IconSettingsOutline16,
 } from '../base/icons.js'
-import { openSettings } from '../settings/settingsDialogState.js'
-import { effectiveModel, useModelCatalog } from '../settings/useModelCatalog.js'
-import { TaskIcon } from './TaskIcon.js'
+import { TaskIcon } from '../tasks/TaskIcon.js'
+import { openSettings } from './settingsDialogState.js'
+import { effectiveModel, useModelCatalog } from './useModelCatalog.js'
 import {
   modelName,
   recentModels,
@@ -24,7 +24,7 @@ import {
   searchModels,
   type ModelChoice,
 } from './modelChoices.js'
-import styles from './TaskModelPicker.module.css'
+import styles from './ModelPicker.module.css'
 
 const providerOrder: ProviderId[] = ['nvidia', 'deepseek', 'modelscope', 'custom']
 const optionKey = (choice: ModelChoice) => choice.provider + ':' + choice.id
@@ -327,7 +327,13 @@ function ModelOptions({
   )
 }
 
-export function TaskModelPicker({ className }: { className?: string } = {}) {
+export function ModelPicker({
+  className,
+  disabled = false,
+}: {
+  className?: string
+  disabled?: boolean
+}) {
   const t = useTranslate()
   const provider = useSettings((s) => s.provider)
   const providerModel = useSettings((s) => s.providerModel)
@@ -337,7 +343,14 @@ export function TaskModelPicker({ className }: { className?: string } = {}) {
   const model = effectiveModel(current)
   const providerName =
     provider === 'custom' ? t('modelCustomProvider') : PROVIDER_PRESETS[provider].label
-  const [open, setOpen] = useState(false)
+  const currentModelId = useId()
+  const [expanded, setOpen] = useState(false)
+  const open = expanded && !disabled
+  useEffect(() => {
+    if (disabled) {
+      setOpen(false)
+    }
+  }, [disabled])
   const { anchorRef, floatingRef, position } = useAnchoredPosition<
     HTMLButtonElement,
     HTMLDivElement
@@ -356,13 +369,17 @@ export function TaskModelPicker({ className }: { className?: string } = {}) {
         ref={anchorRef}
         className={clsx(styles.trigger, className)}
         aria-label={t('modelChoose')}
+        aria-describedby={model ? currentModelId : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
+        disabled={disabled}
         title={providerName + (model ? ' · ' + model : '')}
         onClick={() => setOpen(!open)}
       >
         <TaskIcon name="layers" size={16} />
-        <span className={styles.triggerName}>{model ? modelName(model) : t('modelChoose')}</span>
+        <span id={currentModelId} className={styles.triggerName}>
+          {model ? modelName(model) : t('modelChoose')}
+        </span>
         <span className={styles.triggerProvider}>{providerName}</span>
         <IconChevronDownOutline14 />
       </button>

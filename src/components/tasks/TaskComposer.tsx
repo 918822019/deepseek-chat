@@ -17,7 +17,7 @@ import { PluginSourceList } from './PluginSourceList.js'
 import { TaskFiles, folderName } from './TaskFiles.js'
 import { TaskSourceDialog } from './TaskSourceDialog.js'
 import { TaskIcon } from './TaskIcon.js'
-import { TaskModelPicker } from './TaskModelPicker.js'
+import { ModelPicker } from '../settings/ModelPicker.js'
 import styles from './TaskEntry.module.css'
 import shared from './Workbench.module.css'
 
@@ -198,7 +198,7 @@ export function TaskComposer() {
               <TaskIcon name="add" size={18} />
               <span>{t('pluginAddSource')}</span>
             </button>
-            <TaskModelPicker className={styles.modelChoice} />
+            <ModelPicker className={styles.modelChoice} />
             <button
               type="submit"
               className={styles.send}

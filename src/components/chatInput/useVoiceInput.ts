@@ -34,6 +34,7 @@ export const useVoiceInput = (onText: (text: string) => void) => {
   /** 本次录音已录秒数，只在录音中递增 */
   const [seconds, setSeconds] = useState(0)
   const recordingRef = useRef<Recording | null>(null)
+  const keyRef = useRef<string | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
   const operationRef = useRef(0)
   const onTextRef = useRef(onText)
@@ -43,6 +44,7 @@ export const useVoiceInput = (onText: (text: string) => void) => {
     operationRef.current++
     recordingRef.current?.cancel()
     recordingRef.current = null
+    keyRef.current = null
     controllerRef.current?.abort()
     controllerRef.current = null
   }, [])
@@ -60,7 +62,9 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       return
     }
     const operation = operationRef.current
+    const apiKey = keyRef.current
     recordingRef.current = null
+    keyRef.current = null
     let controller: AbortController | null = null
     try {
       let audio: Blob | null
@@ -69,13 +73,13 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       } finally {
         recording.cancel()
       }
-      if (operationRef.current !== operation || !audio) {
+      if (operationRef.current !== operation || !audio || !apiKey) {
         return
       }
       controller = new AbortController()
       controllerRef.current = controller
       setStatus('transcribing')
-      const text = await transcribe(useSettings.getState().apiKey ?? '', audio, controller.signal)
+      const text = await transcribe(apiKey, audio, controller.signal)
       if (controller.signal.aborted || operationRef.current !== operation) {
         return
       }
@@ -108,6 +112,11 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       cancel()
       return
     }
+    const { apiKey, provider, modelKeyLoading } = useSettings.getState()
+    if (provider !== 'deepseek' || modelKeyLoading || !apiKey) {
+      return
+    }
+    keyRef.current = apiKey
     const operation = ++operationRef.current
     setStatus('recording')
     try {
@@ -124,6 +133,7 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       recordingRef.current = recording
     } catch (error) {
       if (operationRef.current === operation) {
+        keyRef.current = null
         setStatus('idle')
         showToast(describeRecordingError(error))
       }

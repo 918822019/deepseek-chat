@@ -26,3 +26,15 @@ export const ensureApiKey = () => {
   openSettings('data')
   return false
 }
+
+export const ensureModelConnection = () => {
+  const { provider, providerBaseUrl, providerModel } = useSettings.getState()
+  if (!ensureApiKey()) {
+    return false
+  }
+  if (provider === 'custom' && (!providerBaseUrl.trim() || !providerModel.trim())) {
+    openSettings('data')
+    return false
+  }
+  return true
+}

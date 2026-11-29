@@ -7,7 +7,7 @@ import type { TaskThread } from '../../services/tasks/history.js'
 import { canRetryTask, followUpTask, stopTask } from '../../services/tasks/store.js'
 import { ensureApiKey, openSettings } from '../settings/settingsDialogState.js'
 import { TaskIcon } from './TaskIcon.js'
-import { TaskModelPicker } from './TaskModelPicker.js'
+import { ModelPicker } from '../settings/ModelPicker.js'
 import styles from './TaskDetail.module.css'
 
 export function TaskFollowUp({
@@ -146,7 +146,7 @@ export function TaskFollowUp({
             />
             {t('researchEnable')}
           </label>
-          <TaskModelPicker className={styles.replyModel} />
+          <ModelPicker className={styles.replyModel} />
           {runningId ? (
             <button
               type="button"

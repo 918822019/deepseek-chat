@@ -49,14 +49,20 @@ class Model(BaseHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Content-Type', 'application/json')
         self.end_headers()
-        self.wfile.write(json.dumps({'data':[{'id':'workspace-ci'},{'id':'workspace-ci-selected'}]}).encode())
+        models = ['workspace-ci', 'workspace-ci-selected', 'workspace-ci-chat']
+        self.wfile.write(json.dumps({'data': [{'id': model} for model in models]}).encode())
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        prompt = json.loads(request['messages'][-1]['content'])
-        assert self.path == '/v1/chat/completions' and request['model'] == 'workspace-ci-selected'
+        message = request['messages'][-1]['content']
+        chat = message.rsplit('\n\n', 1)[-1] == '验证普通聊天使用选中的模型'
+        prompt = {} if chat else json.loads(message)
+        expected_model = 'workspace-ci-chat' if chat else 'workspace-ci-selected'
+        assert self.path == '/v1/chat/completions' and request['model'] == expected_model
         assert self.headers['Authorization'] == 'Bearer local-test-only'
-        if 'catalog' in prompt:
+        if chat:
+            output = '普通聊天回复'
+        elif 'catalog' in prompt:
             assert set(prompt) == {'objective', 'catalog'}
             payload = json.dumps(prompt, ensure_ascii=False)
             assert all(s not in payload for s in ['7350', '周宁', '会议.docx', 'value-for-this-session', 'count_notes'])
@@ -172,7 +178,7 @@ def verify(dmg):
                     print('Accepted test folders:', [grant.read_text() for grant in grants], flush=True)
                     raise
                 finally: server.shutdown()
-                assert server.requests == 4
+                assert server.requests == 5
             docs = list((inputs/'工作台成果').glob('*.md'))
             expected = REPORT + '\n## 插件资料来源\n\n- [项目交付](<https://example.org/delivery>)\n'
             contents = [doc.read_text(encoding='utf-8') for doc in docs]

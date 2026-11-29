@@ -166,6 +166,11 @@ export const en = {
   modelCatalogLoading: 'Loading available models…',
   modelCatalogOffline: 'The list could not be updated. Existing choices are available.',
   modelCatalogEmpty: 'The service returned no chat models.',
+  chatUseDeepSeekTools: 'Switch to DeepSeek to use this feature.',
+  chatFilesNeedDeepSeek: 'Switch to DeepSeek to send chat attachments.',
+  chatDraftFilesNeedDeepSeek: 'Switch to DeepSeek or remove attachments to send.',
+  chatContinueWithModel:
+    'Switch back to {model} to continue this reply, or regenerate with the current model.',
   taskRefresh: 'Refresh files',
   taskFindFiles: 'Filter filenames',
   taskUncheckVisible: 'Deselect shown',

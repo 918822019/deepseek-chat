@@ -7,7 +7,9 @@ import { canContinueReply } from '../../services/chat/reply.js'
 import { continueReply, regenerateReply } from '../../services/chat/store.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
-import { openSettings } from '../settings/settingsDialogState.js'
+import { ensureModelConnection, openSettings } from '../settings/settingsDialogState.js'
+import { modelName } from '../settings/modelChoices.js'
+import { showToast } from '../base/toastState.js'
 import { IconButton } from '../base/IconButton.js'
 import { Button } from '../base/Button.js'
 import { Markdown } from '../markdown/Markdown.js'
@@ -152,11 +154,23 @@ export const AssistantMessage = memo(function AssistantMessage({
               tooltipPlacement="bottom"
               disabled={busy || refused}
               onClick={() => {
+                if (!ensureModelConnection()) {
+                  return
+                }
+                const notice = regenerateReply(sessionId, message.id)
+                if (notice) {
+                  showToast(notice)
+                  return
+                }
                 stopReadAloud()
-                regenerateReply(sessionId, message.id)
               }}
             />
           </div>
+          {message.provider && message.model && (
+            <span className={styles.replyModel} title={message.model}>
+              {modelName(message.model)}
+            </span>
+          )}
           {isLast && canContinueReply(message) ? (
             <Button
               variant="outlined"
@@ -164,8 +178,15 @@ export const AssistantMessage = memo(function AssistantMessage({
               className={styles.continueButton}
               disabled={busy}
               onClick={() => {
+                if (!ensureModelConnection()) {
+                  return
+                }
+                const notice = continueReply(sessionId, message.id)
+                if (notice) {
+                  showToast(notice)
+                  return
+                }
                 stopReadAloud()
-                continueReply(sessionId, message.id)
               }}
             >
               {t('continueGenerating')}

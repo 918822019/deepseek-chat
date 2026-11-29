@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react'
 import {
   IconGlobeLanguageOutline14,
   IconPaperclipOutline16,
@@ -23,7 +23,8 @@ import {
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { IconButton } from '../base/IconButton.js'
 import { Tooltip } from '../base/Tooltip.js'
-import { ensureApiKey } from '../settings/settingsDialogState.js'
+import { ModelPicker } from '../settings/ModelPicker.js'
+import { ensureApiKey, ensureModelConnection } from '../settings/settingsDialogState.js'
 import { DragMask, useFileDrop } from './DragMask.js'
 import { showToast } from '../base/toastState.js'
 import { ACCEPT, useUploads } from '../../services/attachments.js'
@@ -49,10 +50,13 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const streaming = useChatStore(
     (state) => sessionId !== null && Object.hasOwn(state.streaming, sessionId)
   )
-  const thinking = useSettings((state) => state.thinking)
+  const nativeTools = useSettings((state) => state.provider === 'deepseek')
+  const modelKeyLoading = useSettings((state) => state.modelKeyLoading)
+  const thinking = useSettings((state) => state.thinking && state.provider === 'deepseek')
   const importingHistory = useChatStore((state) => state.importingHistory)
   const isMobile = useIsMobile()
-  const search = useSettings((state) => state.search)
+  const search = useSettings((state) => state.search && state.provider === 'deepseek')
+  const attachmentNoticeId = useId()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
@@ -75,7 +79,14 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   }, [t])
 
   const acceptFiles = (files: File[]) => {
-    if (files.length === 0 || useChatStore.getState().importingHistory || !ensureApiKey()) {
+    if (files.length === 0 || useChatStore.getState().importingHistory) {
+      return
+    }
+    if (useSettings.getState().provider !== 'deepseek') {
+      showToast({ key: 'chatFilesNeedDeepSeek' })
+      return
+    }
+    if (!ensureApiKey()) {
       return
     }
     const error = addDraftFiles(sessionId, files, useSettings.getState().apiKey ?? '')
@@ -85,6 +96,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   }
   const retryFile = useCallback(
     (id: string) => {
+      if (useSettings.getState().provider !== 'deepseek') {
+        showToast({ key: 'chatFilesNeedDeepSeek' })
+        return
+      }
       if (!useChatStore.getState().importingHistory && ensureApiKey()) {
         retryDraftAttachment(sessionId, id, useSettings.getState().apiKey ?? '')
       }
@@ -128,20 +143,33 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
   // 移动端录音时用频谱替代输入框内容
   const recording = voice.status === 'recording'
+  const incompatibleFiles = !nativeTools && attachments.length > 0
+  const nativeToolsHint = t('chatUseDeepSeekTools')
 
   // 排队、上传中或上传失败的附件都留在输入框，全部上传成功后才能发送
-  const canSend = !importingHistory && !streaming && voice.status === 'idle' && draftReady
+  const canSend =
+    !importingHistory &&
+    !streaming &&
+    !modelKeyLoading &&
+    !incompatibleFiles &&
+    voice.status === 'idle' &&
+    draftReady
 
   const send = () => {
+    const currentDraft = getDraft(sessionId)
+    if (useSettings.getState().provider !== 'deepseek' && currentDraft.attachments.length) {
+      showToast({ key: 'chatDraftFilesNeedDeepSeek' })
+      return
+    }
     if (
       useChatStore.getState().importingHistory ||
       voice.status !== 'idle' ||
-      !prepareDraftMessage(getDraft(sessionId), useUploads.getState().tasks)
+      !prepareDraftMessage(currentDraft, useUploads.getState().tasks)
     ) {
       return
     }
     // 文本与上传完成态由提交动作读取最新快照，不使用上一次渲染的草稿。
-    if (!ensureApiKey() || !sendMessage(sessionId)) {
+    if (!ensureModelConnection() || !sendMessage(sessionId)) {
       return
     }
     stopReadAloud()
@@ -162,6 +190,11 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       }}
     >
       <DraftAttachments items={attachments} onRetry={retryFile} onRemove={removeFile} />
+      {incompatibleFiles && (
+        <p id={attachmentNoticeId} role="status" className={styles.attachmentNotice}>
+          {t('chatDraftFilesNeedDeepSeek')}
+        </p>
+      )}
       <div className={styles.textareaWrapper}>
         <textarea
           ref={textareaRef}
@@ -189,7 +222,9 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           onPaste={(event) => {
             const files = Array.from(event.clipboardData.files)
             if (files.length > 0) {
-              event.preventDefault()
+              if (nativeTools || !event.clipboardData.getData('text/plain')) {
+                event.preventDefault()
+              }
               acceptFiles(files)
             }
           }}
@@ -202,24 +237,26 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       <div className={styles.functionRow}>
         {/* 深度思考 / 智能搜索开关，tooltip 在按钮上方 */}
         <div ref={togglesRef} className={styles.toggles}>
-          <Tooltip content={t('deactivatedThinkTooltip')}>
+          <Tooltip content={nativeTools ? t('deactivatedThinkTooltip') : nativeToolsHint}>
             <button
               type="button"
               className={clsx(styles.toggle, thinking && styles.selected)}
               aria-label={t('thinkingSwitch')}
               aria-pressed={thinking}
+              disabled={importingHistory || !nativeTools}
               onClick={() => setThinking(!thinking)}
             >
               <IconThinkOutline14 />
               <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
             </button>
           </Tooltip>
-          <Tooltip content={t('deactivatedSearchTooltip')}>
+          <Tooltip content={nativeTools ? t('deactivatedSearchTooltip') : nativeToolsHint}>
             <button
               type="button"
               className={clsx(styles.toggle, search && styles.selected)}
               aria-label={t('search')}
               aria-pressed={search}
+              disabled={importingHistory || !nativeTools}
               onClick={() => setSearch(!search)}
             >
               <IconGlobeLanguageOutline14 />
@@ -228,9 +265,13 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           </Tooltip>
         </div>
         <div className={styles.right}>
+          <ModelPicker className={styles.modelPicker} disabled={importingHistory} />
           <VoiceButton
             status={voice.status}
-            disabled={!voice.available}
+            disabled={
+              !voice.available || importingHistory || (!nativeTools && voice.status === 'idle')
+            }
+            disabledLabel={!nativeTools ? nativeToolsHint : undefined}
             seconds={voice.seconds}
             onClick={() => {
               if (
@@ -245,8 +286,9 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             size="m"
             tone="primary"
             icon={<IconPaperclipOutline16 />}
-            tooltip={t('uploadFile')}
-            disabled={importingHistory}
+            aria-label={t('uploadFile')}
+            tooltip={nativeTools ? t('uploadFile') : t('chatFilesNeedDeepSeek')}
+            disabled={importingHistory || !nativeTools}
             onClick={() => ensureApiKey() && fileInputRef.current?.click()}
           />
           <input
@@ -278,6 +320,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               className={clsx(styles.sendButton, !canSend && styles.disabled)}
               aria-label={t('send')}
               aria-disabled={!canSend}
+              aria-describedby={incompatibleFiles ? attachmentNoticeId : undefined}
               onClick={send}
             >
               <IconSendOutline16 />

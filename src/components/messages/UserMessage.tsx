@@ -8,7 +8,9 @@ import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { UserMessage as UserMessageType } from '../../services/chat/types.js'
 import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
-import { ensureApiKey } from '../settings/settingsDialogState.js'
+import { ensureApiKey, ensureModelConnection } from '../settings/settingsDialogState.js'
+import { useSettings } from '../../services/settings.js'
+import { showToast } from '../base/toastState.js'
 import {
   BranchSwitcher,
   type MessageVersions,
@@ -54,7 +56,14 @@ export const UserMessage = memo(function UserMessage({
   }, [editing, draft])
 
   const sendEdit = () => {
-    if (canSend && ensureApiKey() && editMessage(sessionId, message.id, draft.trim())) {
+    if (!canSend) {
+      return
+    }
+    if (message.files.length && useSettings.getState().provider !== 'deepseek') {
+      showToast({ key: 'chatFilesNeedDeepSeek' })
+      return
+    }
+    if (ensureModelConnection() && editMessage(sessionId, message.id, draft.trim())) {
       stopReadAloud()
       setEditing(false)
     }
@@ -73,7 +82,17 @@ export const UserMessage = memo(function UserMessage({
             <MessageFile
               key={file.id}
               file={file}
-              onRetry={retryUploadId ? () => retryUpload(sessionId, retryUploadId) : null}
+              onRetry={
+                retryUploadId
+                  ? () => {
+                      if (useSettings.getState().provider !== 'deepseek') {
+                        showToast({ key: 'chatFilesNeedDeepSeek' })
+                      } else if (ensureApiKey()) {
+                        retryUpload(sessionId, retryUploadId)
+                      }
+                    }
+                  : null
+              }
             />
           ))}
         </div>
