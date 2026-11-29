@@ -10,6 +10,7 @@ import { researchCatalog } from '../researchTools.js'
 import { researchTask } from './research.js'
 import { generateTaskMarkdown, type TaskSource } from './generate.js'
 import {
+  groupTaskRuns,
   loadMarkdown,
   loadPluginSource,
   savePluginSources,
@@ -18,6 +19,7 @@ import {
   saveRun,
   type PriorDocument,
   type TaskRun,
+  type TaskThread,
 } from './history.js'
 import {
   readSource,
@@ -136,6 +138,17 @@ const withTaskLock = (id: string, action: () => Promise<void>) =>
       await action()
     }
   })
+const threadLock = (id: string) => 'desktop-task-thread:' + id
+
+function withLocalRuns(stored: TaskRun[]) {
+  const byId = new Map(stored.map((run) => [run.id, run]))
+  for (const run of get().runs) {
+    if ((byId.get(run.id)?.updatedAt ?? 0) <= run.updatedAt) {
+      byId.set(run.id, run)
+    }
+  }
+  return [...byId.values()]
+}
 
 export function initTasks() {
   initialized ??= (async () => {
@@ -159,13 +172,7 @@ export function initTasks() {
     }
     try {
       const stored = await loadRuns()
-      const byId = new Map(stored.map((run) => [run.id, run]))
-      for (const run of get().runs) {
-        if ((byId.get(run.id)?.updatedAt ?? 0) <= run.updatedAt) {
-          byId.set(run.id, run)
-        }
-      }
-      set({ runs: [...byId.values()].sort((a, b) => b.createdAt - a.createdAt) })
+      set({ runs: withLocalRuns(stored).sort((a, b) => b.createdAt - a.createdAt) })
       for (const run of stored) {
         if (run.status === 'running') {
           await withTaskLock(run.id, async () => {
@@ -305,7 +312,7 @@ export async function pickFolder(savedId?: string, previousFiles?: string[]) {
   }
 }
 
-export async function reuseTask(run: TaskRun, retry = false) {
+export async function reuseTask(run: TaskRun) {
   set({ page: 'compose', workspace: null })
   setDraft({
     objective: run.objective,
@@ -314,38 +321,77 @@ export async function reuseTask(run: TaskRun, retry = false) {
     files: run.files,
     pluginSources: run.pluginSources,
     includePluginLinks: run.includePluginLinks !== false,
-    research: !!(retry && run.research && !run.researchDone),
+    research: false,
     citeSources: run.citeSources,
     basedOn: run.basedOn,
   })
   await pickFolder(run.workspaceId, run.files)
-  const state = get()
-  if (
-    retry &&
-    state.page === 'compose' &&
-    !state.folderMessage &&
-    state.workspace?.id === run.workspaceId &&
-    state.draft.objective === run.objective &&
-    state.draft.files.length === run.files.length
-  ) {
-    startTask()
-  }
 }
 
-export function reviseTask(run: TaskRun) {
-  set({ page: 'compose', workspace: null })
-  setDraft({
-    objective: '',
-    workspaceId: run.workspaceId,
-    path: run.workspacePath,
-    files: [],
-    basedOn: { id: run.id, title: run.title },
-    pluginSources: undefined,
-    includePluginLinks: undefined,
-    research: undefined,
-    citeSources: undefined,
+export const canRetryTask = (run: TaskRun) =>
+  run.status === 'failed' || run.status === 'interrupted' || run.status === 'stopped'
+
+type FollowUp = { objective: string; research: boolean }
+type FollowUpResult = 'started' | 'busy' | 'unavailable'
+
+export function followUpTask(threadId: string, followUp?: FollowUp): Promise<FollowUpResult> {
+  return new Promise((resolve) => {
+    void navigator.locks
+      .request(threadLock(threadId), { ifAvailable: true }, async (lock) => {
+        if (!lock) {
+          resolve('busy')
+          return
+        }
+        const thread = groupTaskRuns(withLocalRuns(await loadRuns())).find(
+          (item) => item.id === threadId
+        )
+        const settings = useSettings.getState()
+        if (!thread || !settings.apiKey || (!followUp && !canRetryTask(thread.latest))) {
+          resolve('unavailable')
+          return
+        }
+        if (
+          thread.turns.some(
+            (run) => run.status === 'running' || get().live[run.id]?.phase === 'saving'
+          )
+        ) {
+          resolve('busy')
+          return
+        }
+        const objective = (followUp?.objective ?? thread.latest.objective).trim()
+        if (!objective || objective.length > 4000) {
+          resolve('unavailable')
+          return
+        }
+        const previous = thread.turns.findLast((run) => run.hasMarkdown)
+        const seed = followUp ? (previous ?? thread.first) : thread.latest
+        const pluginSources = new Map(
+          [...(thread.first.pluginSources ?? []), ...(seed.pluginSources ?? [])].map((source) => [
+            source.id,
+            source,
+          ])
+        )
+        const { done } = launchTask(
+          {
+            objective,
+            workspaceId: seed.workspaceId,
+            path: seed.workspacePath,
+            files: [...new Set([...thread.first.files, ...seed.files])],
+            pluginSources: [...pluginSources.values()],
+            includePluginLinks: seed.includePluginLinks,
+            research: followUp?.research ?? Boolean(seed.research && !seed.researchDone),
+            citeSources: seed.citeSources ?? thread.first.citeSources,
+            basedOn:
+              followUp && previous ? { id: previous.id, title: previous.title } : seed.basedOn,
+          },
+          { ...settings, apiKey: settings.apiKey },
+          { thread }
+        )
+        resolve('started')
+        await done
+      })
+      .catch(() => resolve('unavailable'))
   })
-  void pickFolder(run.workspaceId, [])
 }
 
 function setLive(id: string, live?: LiveTask) {
@@ -428,19 +474,17 @@ export function stopTask(id: string) {
 
 export function startTask() {
   const { draft, workspace, picking } = get()
-  const { apiKey, provider, providerModel, providerBaseUrl, locale } = useSettings.getState()
-  const objective = draft.objective.trim()
+  const settings = useSettings.getState()
   const catalog = researchCatalog(usePlugins.getState().configs)
   const research = researchEnabled(draft, catalog.length > 0)
-  const citeSources = research || draft.citeSources === true
   const attached = draft.pluginSources?.filter((source) => !research || !source.automatic)
   if (
-    !apiKey ||
+    !settings.apiKey ||
     picking ||
     !workspace ||
     draft.workspaceId !== workspace.id ||
     (!draft.basedOn && !draft.files.length && !attached?.length && !(research && catalog.length)) ||
-    !objective
+    !draft.objective.trim()
   ) {
     return
   }
@@ -449,16 +493,64 @@ export function startTask() {
   if (files.length !== selected.size) {
     return
   }
+  const { id } = launchTask(
+    {
+      ...draft,
+      objective: draft.objective.trim(),
+      files,
+      workspaceId: workspace.id,
+      path: workspace.path,
+    },
+    { ...settings, apiKey: settings.apiKey },
+    { workspace }
+  )
+  viewTask(id)
+  setDraft({
+    objective: '',
+    basedOn: undefined,
+    pluginSources: undefined,
+    includePluginLinks: undefined,
+    research: undefined,
+    citeSources: undefined,
+  })
+}
+
+function launchTask(
+  draft: Draft & { workspaceId: string; path: string },
+  {
+    apiKey,
+    provider,
+    providerModel,
+    providerBaseUrl,
+    locale,
+  }: ReturnType<typeof useSettings.getState> & { apiKey: string },
+  { thread, workspace }: { workspace?: Workspace; thread?: TaskThread }
+) {
+  const { objective, files } = draft
+  const catalog = researchCatalog(usePlugins.getState().configs)
+  const research = researchEnabled(draft, catalog.length > 0)
+  const citeSources =
+    research || draft.citeSources === true || Boolean(thread && draft.pluginSources?.length)
+  const attached = draft.pluginSources?.filter((source) => thread || !research || !source.automatic)
   const endpoint = resolveProvider(provider, { model: providerModel, baseUrl: providerBaseUrl })
   const chatModel = selectedChatModel(providerModel)
   const id = crypto.randomUUID()
-  const now = Date.now()
+  const now = Math.max(Date.now(), (thread?.latest.createdAt ?? 0) + 1)
+  const taskContext = thread && [
+    thread.first.objective.slice(0, 4000),
+    ...thread.turns
+      .slice(1)
+      .filter((turn) => turn.hasMarkdown)
+      .slice(-3)
+      .map((turn) => turn.objective.slice(0, 1500)),
+  ]
   let run: TaskRun = {
     id,
+    threadId: thread?.id ?? id,
     objective,
     title: objective.split(/\r?\n/)[0].slice(0, 80),
-    workspaceId: workspace.id,
-    workspacePath: workspace.path,
+    workspaceId: draft.workspaceId,
+    workspacePath: draft.path,
     files,
     pluginSources: attached?.length ? attached : undefined,
     includePluginLinks: draft.includePluginLinks,
@@ -469,189 +561,230 @@ export function startTask() {
     createdAt: now,
     updatedAt: now,
     status: 'running',
-    events: [{ at: now, message: { key: 'taskStarted' } }],
+    events: [{ at: now, message: { key: thread ? 'taskFollowUpStarted' : 'taskStarted' } }],
   }
   const controller = new AbortController()
   const { signal } = controller
   controllers.set(id, controller)
   mergeRun(run)
-  viewTask(id)
-  setDraft({
-    objective: '',
-    basedOn: undefined,
-    pluginSources: undefined,
-    includePluginLinks: undefined,
-    research: undefined,
-    citeSources: undefined,
-  })
-  void withTaskLock(id, async () => {
-    let failure: TranslationMessage = { key: 'taskGenerateFailed' }
-    try {
-      await commit(run)
-      const sources: TaskSource[] = []
-      let bytes = 0
-      if (run.basedOn) {
-        failure = { key: 'taskBaseMissing' }
-        const content = await taskMarkdown(run.basedOn.id)
-        if (!content) {
-          throw new Error('The prior version is unavailable')
+  const execute = () =>
+    withTaskLock(id, async () => {
+      let failure: TranslationMessage = { key: 'taskGenerateFailed' }
+      try {
+        await commit(run)
+        const sources: TaskSource[] = []
+        const retainedResearch: TaskSource[] = []
+        let bytes = 0
+        failure = { key: 'taskFolderFailed' }
+        const activeWorkspace = workspace ?? (await restoreWorkspace(run.workspaceId, signal))
+        if (run.basedOn) {
+          failure = { key: 'taskBaseMissing' }
+          setLive(id, { phase: 'reading', message: { key: 'taskOpeningPriorDraft' } })
+          const content = await taskMarkdown(run.basedOn.id)
+          if (!content) {
+            throw new Error('The prior version is unavailable')
+          }
+          sources.push({ name: run.basedOn.title, content, priorDraft: Boolean(thread) })
+          bytes = new TextEncoder().encode(content).byteLength
+          run = event(run, { key: 'taskBaseRead', params: { name: run.basedOn.title } })
+          await commit(run)
         }
-        sources.push({ name: run.basedOn.title, content })
-        bytes = new TextEncoder().encode(content).byteLength
-        run = event(run, { key: 'taskBaseRead', params: { name: run.basedOn.title } })
-      }
-      let read = 0
-      for (const source of run.pluginSources ?? []) {
-        signal.throwIfAborted()
-        const name = sourceLabel(source)
-        failure = { key: 'pluginSourceMissing', params: { name } }
-        const content = await loadPluginSource(source.id)
-        if (!content) {
-          throw new Error('Plugin result unavailable')
-        }
-        bytes += new TextEncoder().encode(content).byteLength
-        if (bytes > workspace.inputLimit) {
-          throw new ApiError('protocol', {
-            key: 'taskInputLimit',
-            params: { limit: workspace.inputLimit / 1024 },
-          })
-        }
-        sources.push({
-          name,
-          content,
-          ...(citeSources ? { origin: source.plugin + ' / ' + source.tool, url: source.url } : {}),
-        })
-        run = event(run, { key: 'pluginSourceRead', params: { name } })
-      }
-      for (const name of files) {
-        failure = { key: 'taskReadFailed', params: { name } }
-        const message: TranslationMessage = {
-          key: 'taskReading',
-          params: { name, index: ++read, total: files.length },
-        }
-        setLive(id, { phase: 'reading', message })
-        const source = await readSource(workspace.id, name, signal)
-        signal.throwIfAborted()
-        bytes += source.bytes
-        if (bytes > workspace.inputLimit) {
-          throw new ApiError('protocol', {
-            key: 'taskInputLimit',
-            params: { limit: workspace.inputLimit / 1024 },
-          })
-        }
-        sources.push({ name, content: source.content })
-        run = event(run, { key: 'taskFileRead', params: { name } })
-        mergeRun(run)
-      }
-      await commit(run)
-      failure = { key: 'taskGenerateFailed' }
-      if (research) {
-        const warnings = await researchTask({
-          apiKey,
-          provider: endpoint,
-          chatModel,
-          signal,
-          objective,
-          catalog,
-          room: workspace.inputLimit - bytes,
-          async progress(message) {
-            signal.throwIfAborted()
-            setLive(id, { phase: 'research', message })
-            run = event(run, message)
-            await commit(run)
-          },
-          async collect(results, message) {
-            signal.throwIfAborted()
-            const metadata = results.map(({ id, plugin, tool, at, title, url }) => ({
-              id,
-              plugin,
-              tool,
-              at,
-              title,
-              url,
-              automatic: true,
-            }))
-            for (const result of results) {
-              sources.push({
-                name: sourceLabel(result),
-                content: result.text,
-                origin: result.plugin + ' / ' + result.tool,
-                url: result.url,
-              })
+        let read = 0
+        for (const source of run.pluginSources ?? []) {
+          signal.throwIfAborted()
+          const name = sourceLabel(source)
+          failure = { key: 'pluginSourceMissing', params: { name } }
+          const content = await loadPluginSource(source.id)
+          if (!content) {
+            if (!thread || !run.basedOn) {
+              throw new Error('Plugin result unavailable')
             }
-            run = event(run, message, {
-              pluginSources: [...(run.pluginSources ?? []), ...metadata],
+            run = event(run, failure)
+            await commit(run)
+            continue
+          }
+          bytes += new TextEncoder().encode(content).byteLength
+          if (bytes > activeWorkspace.inputLimit) {
+            throw new ApiError('protocol', {
+              key: 'taskInputLimit',
+              params: { limit: activeWorkspace.inputLimit / 1024 },
             })
-            setLive(id, { phase: 'research', message })
-            await commit(run, undefined, results)
-          },
-        })
-        signal.throwIfAborted()
+          }
+          const target = source.automatic ? retainedResearch : sources
+          target.push({
+            name,
+            content,
+            ...(citeSources
+              ? { origin: source.plugin + ' / ' + source.tool, url: source.url }
+              : {}),
+          })
+          run = event(run, { key: 'pluginSourceRead', params: { name } })
+          await commit(run)
+        }
+        for (const name of files) {
+          failure = { key: 'taskReadFailed', params: { name } }
+          const message: TranslationMessage = {
+            key: 'taskReading',
+            params: { name, index: ++read, total: files.length },
+          }
+          setLive(id, { phase: 'reading', message })
+          const source = await readSource(activeWorkspace.id, name, signal).catch(
+            (cause: unknown) => {
+              if (
+                !thread ||
+                !run.basedOn ||
+                signal.aborted ||
+                !(cause instanceof TaskWorkspaceError)
+              ) {
+                throw cause
+              }
+              return null
+            }
+          )
+          signal.throwIfAborted()
+          if (!source) {
+            run = event(run, { key: 'taskFollowUpSkippedFile', params: { name } })
+            await commit(run)
+            continue
+          }
+          bytes += source.bytes
+          if (bytes > activeWorkspace.inputLimit) {
+            throw new ApiError('protocol', {
+              key: 'taskInputLimit',
+              params: { limit: activeWorkspace.inputLimit / 1024 },
+            })
+          }
+          sources.push({ name, content: source.content })
+          run = event(run, { key: 'taskFileRead', params: { name } })
+          await commit(run)
+        }
+        sources.push(...retainedResearch)
+        failure = { key: 'taskGenerateFailed' }
+        if (research) {
+          const warnings = await researchTask({
+            apiKey,
+            provider: endpoint,
+            chatModel,
+            signal,
+            objective: taskContext ? [...taskContext, objective].join('\n\n') : objective,
+            catalog,
+            room: activeWorkspace.inputLimit - bytes,
+            async progress(message) {
+              signal.throwIfAborted()
+              setLive(id, { phase: 'research', message })
+              run = event(run, message)
+              await commit(run)
+            },
+            async collect(results, message) {
+              signal.throwIfAborted()
+              const metadata = results.map(({ id, plugin, tool, at, title, url }) => ({
+                id,
+                plugin,
+                tool,
+                at,
+                title,
+                url,
+                automatic: true,
+              }))
+              for (const result of results) {
+                sources.push({
+                  name: sourceLabel(result),
+                  content: result.text,
+                  origin: result.plugin + ' / ' + result.tool,
+                  url: result.url,
+                })
+              }
+              run = event(run, message, {
+                pluginSources: [...(run.pluginSources ?? []), ...metadata],
+              })
+              setLive(id, { phase: 'research', message })
+              await commit(run, undefined, results)
+            },
+          })
+          signal.throwIfAborted()
+          run = { ...run, researchDone: sources.length > 0, researchWarnings: warnings }
+          await commit(run)
+        }
         if (!sources.length) {
           throw new ApiError('protocol', { key: 'researchNoEvidence' })
         }
-        run = { ...run, researchDone: true, researchWarnings: warnings }
-        await commit(run)
+        const evidence = sources.filter((source) => !source.priorDraft)
+        if (citeSources) {
+          evidence.forEach((source, i) => {
+            source.id = 'S' + (i + 1)
+          })
+        }
+        let lastRender = 0
+        let previewTimer: number | undefined
+        const generating = { key: 'taskGenerating' } as const
+        setLive(id, { phase: 'writing', message: generating })
+        const renderPreview = (text: string) => {
+          lastRender = text ? Date.now() : 0
+          setLive(id, { phase: 'writing', message: generating, text })
+        }
+        const markdown = await generateTaskMarkdown({
+          apiKey,
+          provider: endpoint,
+          chatModel,
+          locale,
+          objective,
+          taskContext,
+          externalLookupFailed: Boolean(run.researchWarnings && !sources.some((s) => s.origin)),
+          sources,
+          signal,
+          priorTitle: run.basedOn?.title,
+          references: citeSources
+            ? evidence.length
+              ? numberedReferences(evidence, locale === 'zh-CN' ? '资料来源' : 'Sources')
+              : ''
+            : run.includePluginLinks === false
+              ? ''
+              : sourceReferences(
+                  run.pluginSources ?? [],
+                  locale === 'zh-CN' ? '插件资料来源' : 'Plugin sources'
+                ),
+          async onCitationRetry() {
+            const message = { key: 'researchCheckingCitations' } as const
+            run = event(run, message)
+            setLive(id, { phase: 'writing', message })
+            await commit(run)
+          },
+          async onBatch(index, total, round) {
+            const message: TranslationMessage = {
+              key: 'taskBatch',
+              params: { index, total, round },
+            }
+            run = event(run, message)
+            setLive(id, { phase: 'batch', message })
+            await commit(run)
+          },
+          onText(text) {
+            window.clearTimeout(previewTimer)
+            const delay = lastRender + 100 - Date.now()
+            if (!text || delay <= 0) {
+              renderPreview(text)
+            } else {
+              previewTimer = window.setTimeout(() => renderPreview(text), delay)
+            }
+          },
+        }).finally(() => window.clearTimeout(previewTimer))
+        signal.throwIfAborted()
+        const title =
+          markdown
+            .match(/^#\s+(.+)$/m)?.[1]
+            ?.trim()
+            .slice(0, 80) || run.title
+        run = event(run, { key: 'taskDraftReady' }, { status: 'unsaved', title, hasMarkdown: true })
+        await commit(run, markdown)
+        await writeDocument(run, markdown)
+      } catch (cause) {
+        const error: TranslationMessage = signal.aborted
+          ? { key: 'taskStopped' }
+          : errorMessage(cause, failure)
+        await commit(event(run, error, { status: signal.aborted ? 'stopped' : 'failed', error }))
       }
-      if (citeSources) {
-        sources.forEach((source, i) => {
-          source.id = 'S' + (i + 1)
-        })
-      }
-      let lastRender = 0
-      const markdown = await generateTaskMarkdown({
-        apiKey,
-        provider: endpoint,
-        chatModel,
-        locale,
-        objective,
-        externalLookupFailed: Boolean(run.researchWarnings && !sources.some((s) => s.origin)),
-        sources,
-        signal,
-        priorTitle: run.basedOn?.title,
-        references: citeSources
-          ? numberedReferences(sources, locale === 'zh-CN' ? '资料来源' : 'Sources')
-          : run.includePluginLinks === false
-            ? ''
-            : sourceReferences(
-                run.pluginSources ?? [],
-                locale === 'zh-CN' ? '插件资料来源' : 'Plugin sources'
-              ),
-        async onCitationRetry() {
-          const message = { key: 'researchCheckingCitations' } as const
-          run = event(run, message)
-          setLive(id, { phase: 'writing', message })
-          await commit(run)
-        },
-        async onBatch(index, total, round) {
-          const message: TranslationMessage = { key: 'taskBatch', params: { index, total, round } }
-          run = event(run, message)
-          setLive(id, { phase: 'batch', message })
-          await commit(run)
-        },
-        onText(text) {
-          if (!text || Date.now() - lastRender >= 100) {
-            lastRender = Date.now()
-            setLive(id, { phase: 'writing', message: { key: 'taskGenerating' }, text })
-          }
-        },
-      })
-      signal.throwIfAborted()
-      const title =
-        markdown
-          .match(/^#\s+(.+)$/m)?.[1]
-          ?.trim()
-          .slice(0, 80) || run.title
-      run = event(run, { key: 'taskDraftReady' }, { status: 'unsaved', title, hasMarkdown: true })
-      await commit(run, markdown)
-      await writeDocument(run, markdown)
-    } catch (cause) {
-      const error: TranslationMessage = signal.aborted
-        ? { key: 'taskStopped' }
-        : errorMessage(cause, failure)
-      await commit(event(run, error, { status: signal.aborted ? 'stopped' : 'failed', error }))
-    }
-  })
+    })
+  const done = (thread ? execute() : navigator.locks.request(threadLock(id), execute))
     .catch(async () => {
       const error = { key: 'taskGenerateFailed' } as const
       await commit(event(run, error, { status: 'failed', error }))
@@ -660,4 +793,5 @@ export function startTask() {
       controllers.delete(id)
       setLive(id)
     })
+  return { id, done }
 }

@@ -52,6 +52,9 @@
   display: flex;
   align-items: center;
 }
+.modelTrigger > svg {
+  flex: none;
+}
 .templates {
   flex-wrap: wrap;
   gap: 8px;

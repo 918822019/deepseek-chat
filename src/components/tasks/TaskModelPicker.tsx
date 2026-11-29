@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
+import clsx from 'clsx'
 import { useTranslate } from '../../i18n/index.js'
 import { connectionFor, type ModelConnection } from '../../services/modelPreferences.js'
 import { PROVIDERS, PROVIDER_PRESETS, type ProviderId } from '../../services/api/providers.js'
@@ -167,7 +168,7 @@ function ModelOptions({
   )
 }
 
-export function TaskModelPicker() {
+export function TaskModelPicker({ className }: { className?: string } = {}) {
   const t = useTranslate()
   const provider = useSettings((s) => s.provider)
   const providerModel = useSettings((s) => s.providerModel)
@@ -192,7 +193,7 @@ export function TaskModelPicker() {
       <button
         type="button"
         ref={anchorRef}
-        className={styles.modelTrigger}
+        className={clsx(styles.modelTrigger, className)}
         aria-label={t('modelChoose')}
         aria-haspopup="dialog"
         aria-expanded={open}

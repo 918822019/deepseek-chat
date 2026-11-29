@@ -54,7 +54,7 @@ var opened = Set<String>()
 var finished = false
 func checkCompletion() {
     guard finished, opened == ["open", "reveal"] else { return }
-    print("PASS native folder panel, Word and Excel, model stream, preview, native open and Finder reveal")
+    print("PASS native folder panel, Word and Excel, live task conversation, revision versions, preview, native open and Finder reveal")
     DispatchQueue.main.async {
         shell.service.stop()
         NSApp.terminate(nil)

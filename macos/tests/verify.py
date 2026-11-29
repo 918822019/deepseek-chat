@@ -65,7 +65,15 @@ class Model(BaseHTTPRequestHandler):
         else:
             sources = {item['name']: item['content'] for item in prompt['sources']}
             assert '负责人是周宁' in sources['会议.docx'] and 'B2=7350' in sources['预算.xlsx'], sources
-            if '交付日程' in sources:
+            if 'reviseDocument' in prompt:
+                previous = next(item for item in prompt['sources'] if item.get('priorDraft'))
+                assert previous['name'] == '交付摘要' and '**[S3]**' in previous['content']
+                assert prompt['taskContext'] == ['查询交付日程，与文件中的负责人和预算一起汇总。']
+                ids = {s['name']: s['id'] for s in prompt['sources'] if 'id' in s}
+                output = (f"# 交付预算表\n\n| 项目 | 金额 |\n| --- | --- |\n| 预算 | 7350 [{ids['预算.xlsx']}] |\n\n"
+                          f"负责人周宁 [{ids['会议.docx']}]，交付日程已确认 [{ids['交付日程']}]。\n")
+                self.server.revised_output = output
+            elif '交付日程' in sources:
                 assert set(sources) == {'会议.docx', '预算.xlsx', '交付日程'} and 'KM-AUTO-42' in sources['交付日程']
                 ids = {s['name']: s['id'] for s in prompt['sources']}
                 assert set(ids.values()) == {'S1','S2','S3'}
@@ -85,6 +93,8 @@ class Model(BaseHTTPRequestHandler):
             frame = {'choices': [{'delta': {'content': content}}]}
             self.wfile.write(('data: ' + json.dumps(frame) + '\n\n').encode())
             self.wfile.flush()
+        if 'reviseDocument' in prompt:
+            time.sleep(1.3)
         self.wfile.write(b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
 
 
@@ -162,14 +172,16 @@ def verify(dmg):
                     print('Accepted test folders:', [grant.read_text() for grant in grants], flush=True)
                     raise
                 finally: server.shutdown()
-                assert server.requests == 3
+                assert server.requests == 4
             docs = list((inputs/'工作台成果').glob('*.md'))
             expected = REPORT + '\n## 插件资料来源\n\n- [项目交付](<https://example.org/delivery>)\n'
             contents = [doc.read_text(encoding='utf-8') for doc in docs]
-            assert len(contents) == 2 and expected in contents
+            assert len(contents) == 3 and expected in contents
             automatic = next(doc for doc in contents if doc.startswith(server.auto_output))
             assert '\n## 资料来源\n' in automatic and '[交付日程](<https://example.org/confirmed>)' in automatic
             assert all(s in automatic for s in ['会议.docx', '预算.xlsx', '验收资料库 / find', '**[S1]**', '**[S2]**', '**[S3]**'])
+            revised = next(doc for doc in contents if doc.startswith(server.revised_output))
+            assert all(s in revised for s in ['会议.docx', '预算.xlsx', 'https://example.org/confirmed'])
             print('PASS mounted DMG, arm64 signatures, shipping app launch and exact Markdown contents', flush=True)
         finally:
             run('hdiutil', 'detach', '-quiet', mount)

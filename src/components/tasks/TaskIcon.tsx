@@ -14,6 +14,12 @@ const paths = {
   globe: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18 M12 3c4 4 4 14 0 18-4-4-4-14 0-18Z',
   files: 'M8 3h8l4 4v13H8z M15 3v5h5 M5 7H3v15h12v-1',
   down: 'm6 9 6 6 6-6',
+  back: 'M19 12H5m5-5-5 5 5 5',
+  preview: 'M4 4h16v16H4z M13 4v16 M16 9h2 M16 12h2',
+  external: 'M13 4h7v7 M20 4l-8 8 M10 5H5v14h14v-5',
+  check: 'm5 12 4 4 10-10',
+  stop: 'M7 7h10v10H7z',
+  dot: 'M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
 } as const
 
 export const TaskIcon = ({ name, size = 18 }: { name: keyof typeof paths; size?: number }) => (

@@ -35,8 +35,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.savedSources,
-.info .savedSources {
+.savedSources {
   padding: 0;
   margin: 0;
   list-style: none;
@@ -149,12 +148,8 @@
 .cardTitle,
 .sectionHeading,
 .selection,
-.actions,
-.liveStatus,
 .textButton,
 .status,
-.tabs,
-.artifact,
 .folder,
 .file,
 .filters,
@@ -186,7 +181,6 @@
 }
 .topAction,
 .textButton,
-.tabs button,
 .recentFolders button {
   background: none;
   border: 0;
@@ -236,13 +230,6 @@
   font-weight: 650;
   overflow-wrap: anywhere;
 }
-.detailGrid {
-  display: grid;
-  gap: 18px;
-  grid-template-columns: minmax(0, 1.24fr) minmax(260px, 1fr);
-  align-items: start;
-}
-.document,
 .historyList,
 .empty {
   box-sizing: border-box;
@@ -250,8 +237,7 @@
   border: 1px solid var(--line);
   border-radius: 16px;
 }
-.sectionHeading h2,
-.info h2 {
+.sectionHeading h2 {
   margin: 0;
   font-size: 15px;
   line-height: 22px;
@@ -269,7 +255,6 @@
 .search input::placeholder {
   color: var(--muted);
 }
-.actions,
 .recentFolders {
   display: flex;
   flex-wrap: wrap;
@@ -279,13 +264,11 @@
   border-color: var(--accent);
 }
 .note,
-.path,
 .file small,
 .selection,
 .folderText small,
 .rowName small,
-.historyRow time,
-.timeline time {
+.historyRow time {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
@@ -485,8 +468,7 @@
   line-height: 1.65;
   color: var(--muted);
 }
-.status i,
-.liveStatus i {
+.status i {
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -529,17 +511,6 @@
   color: var(--muted);
   font-size: 14px;
 }
-.detailTitle .heading {
-  margin: 8px 0 16px;
-}
-.actions {
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
-}
-.actions button {
-  border-radius: 8px;
-}
 .notice {
   font-size: 13px;
   line-height: 1.6;
@@ -553,104 +524,7 @@
   display: inline-flex;
   margin-left: 8px;
 }
-.liveStatus {
-  gap: 8px;
-  margin: 10px 0;
-  color: var(--accent);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.detailGrid {
-  grid-template-columns: minmax(0, 2.5fr) minmax(160px, 1fr);
-}
-.document {
-  min-width: 0;
-}
-.tabs {
-  gap: 15px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--line);
-}
-.tabs button {
-  padding: 12px 0;
-  border-bottom: 2px solid transparent;
-  color: var(--muted);
-  font-size: 13px;
-}
-.tabs button[aria-pressed='true'] {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.tabs .copyAction {
-  margin-left: auto;
-}
-.preview {
-  min-height: 130px;
-  padding: 18px clamp(16px, 2.5cqw, 32px) 26px;
-  overflow-wrap: anywhere;
-}
-.timeline {
-  margin: 0;
-  padding: 20px;
-  list-style: none;
-}
-.timeline li {
-  display: flex;
-  gap: 14px;
-  margin: 0 0 10px;
-  font-size: 13px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-.timeline li:last-child {
-  margin-bottom: 0;
-}
-.timeline time {
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-.info {
-  min-width: 0;
-  padding: 6px 4px;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.info h2 {
-  font-size: 12px;
-  color: var(--muted);
-}
-.info h2:not(:first-child) {
-  margin-top: 16px;
-}
-.info p {
-  margin: 6px 0;
-  line-height: 1.65;
-  white-space: pre-wrap;
-}
-.info details {
-  margin-top: 8px;
-}
-.info summary {
-  cursor: pointer;
-  color: var(--accent);
-}
-.info ul {
-  padding-left: 18px;
-}
-.artifact {
-  align-items: flex-start;
-  gap: 6px;
-  margin-top: 5px;
-}
-.artifact svg {
-  flex-shrink: 0;
-  color: var(--accent);
-}
-
 @container (max-width: 700px) {
-  .detailGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .heading {
     margin-bottom: 15px;
   }
@@ -670,9 +544,6 @@
   .historyRow time {
     display: none;
   }
-  .info {
-    padding: 12px 2px;
-  }
 }
 @container (max-width: 440px) {
   .body {
@@ -687,9 +558,5 @@
   .docIcon {
     width: 29px;
     height: 34px;
-  }
-  .tabs {
-    gap: 10px;
-    padding: 0 10px;
   }
 }

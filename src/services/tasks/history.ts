@@ -8,6 +8,7 @@ export type TaskEvent = { at: number; message: TranslationMessage }
 export type PriorDocument = { id: string; title: string }
 export type TaskRun = {
   id: string
+  threadId?: string
   title: string
   objective: string
   workspaceId: string
@@ -28,6 +29,44 @@ export type TaskRun = {
   hasMarkdown?: boolean
   document?: TaskDocument
   basedOn?: PriorDocument
+}
+
+export type TaskThread = {
+  id: string
+  first: TaskRun
+  latest: TaskRun
+  turns: TaskRun[]
+}
+
+export function groupTaskRuns(runs: TaskRun[]): TaskThread[] {
+  const byId = new Map(runs.map((run) => [run.id, run]))
+  const grouped = new Map<string, TaskThread>()
+  for (const run of [...runs].sort((a, b) => a.createdAt - b.createdAt)) {
+    let root = run
+    const visited = new Set([run.id])
+    // Before threads were saved explicitly, revisions pointed to their prior document.
+    for (;;) {
+      const parent = byId.get(root.threadId ?? root.basedOn?.id ?? '')
+      if (
+        !parent ||
+        parent.workspaceId !== run.workspaceId ||
+        parent.createdAt > root.createdAt ||
+        visited.has(parent.id)
+      ) {
+        break
+      }
+      visited.add(parent.id)
+      root = parent
+    }
+    const thread = grouped.get(root.id)
+    if (thread) {
+      thread.turns.push(run)
+      thread.latest = run
+    } else {
+      grouped.set(root.id, { id: root.id, first: root, latest: run, turns: [run] })
+    }
+  }
+  return [...grouped.values()].sort((a, b) => b.latest.createdAt - a.latest.createdAt)
 }
 
 interface TasksDB extends DBSchema {

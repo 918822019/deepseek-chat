@@ -22,6 +22,7 @@ import {
   viewTask,
 } from '../../services/tasks/store.js'
 import { TaskIcon } from '../tasks/TaskIcon.js'
+import { groupTaskRuns } from '../../services/tasks/history.js'
 import styles from './Sider.module.css'
 
 /** 展开的侧边栏：名称与收起按钮、开启新对话、按时间分组的会话列表、底部设置；移动端放在抽屉里，收起按钮关闭抽屉 */
@@ -37,6 +38,7 @@ export const Sider = ({
   const activeId = useChatStore((state) => state.activeId)
   const page = useTaskStore((state) => state.page)
   const runs = useTaskStore((state) => state.runs)
+  const threads = useMemo(() => groupTaskRuns(runs), [runs])
   const selectedTask = useTaskStore((state) => state.selectedId)
   const running = useTaskStore(
     (state) => state.runs.filter((run) => run.status === 'running').length
@@ -137,22 +139,22 @@ export const Sider = ({
       ) : null}
       <div className={styles.listWrap}>
         <div className={styles.list}>
-          {onNewTask && runs.length > 0 ? (
+          {onNewTask && threads.length > 0 ? (
             <div className={styles.section}>
               <div className={styles.sectionHeader}>{t('taskLatest')}</div>
-              {runs.slice(0, 5).map((run) => (
+              {threads.slice(0, 5).map(({ id, first, latest }) => (
                 <button
-                  key={run.id}
+                  key={id}
                   className={styles.recentLink}
-                  aria-current={page === 'detail' && selectedTask === run.id ? 'page' : undefined}
-                  title={run.title + ' · ' + t(taskLabels[run.status])}
+                  aria-current={page === 'detail' && selectedTask === id ? 'page' : undefined}
+                  title={first.title + ' · ' + t(taskLabels[latest.status])}
                   onClick={() => {
-                    viewTask(run.id)
+                    viewTask(id)
                     closeMobileSider()
                   }}
                 >
                   <TaskIcon name="file" size={15} />
-                  <span>{run.title}</span>
+                  <span>{first.title}</span>
                 </button>
               ))}
             </div>

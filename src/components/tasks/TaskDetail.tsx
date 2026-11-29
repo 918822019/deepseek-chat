@@ -1,237 +1,166 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
-import {
-  retrySave,
-  reuseTask,
-  reviseTask,
-  stopTask,
-  taskMarkdown,
-  useTaskStore,
-  viewTask,
-} from '../../services/tasks/store.js'
-import { openDocument } from '../../services/tasks/workspace.js'
-import type { TaskRun } from '../../services/tasks/history.js'
-import { copyText } from '../../utils/clipboard.js'
-import { Button } from '../base/Button.js'
-import { showToast } from '../base/toastState.js'
-import { Markdown } from '../markdown/Markdown.js'
-import { ensureApiKey } from '../settings/settingsDialogState.js'
+import type { TaskThread } from '../../services/tasks/history.js'
+import { goToHistory, reuseTask, useTaskStore } from '../../services/tasks/store.js'
+import { IconButton } from '../base/IconButton.js'
+import { IconMenuOutline20 } from '../base/icons.js'
+import { openMobileSider } from '../sider/mobileSiderState.js'
+import { folderName } from './TaskFiles.js'
+import { TaskFollowUp } from './TaskFollowUp.js'
 import { TaskStatus } from './TaskHistory.js'
 import { TaskIcon } from './TaskIcon.js'
-import { PluginSourceList } from './PluginSourceList.js'
-import styles from './Workbench.module.css'
+import { TaskPreview } from './TaskPreview.js'
+import { TaskTurn } from './TaskTurn.js'
+import styles from './TaskDetail.module.css'
 
-export function TaskDetail({ run }: { run: TaskRun }) {
+export function TaskDetail({
+  thread,
+  collapsed,
+  mobile,
+}: {
+  thread: TaskThread
+  collapsed: boolean
+  mobile: boolean
+}) {
   const t = useTranslate()
   const locale = useSettings((s) => s.locale)
-  const live = useTaskStore((s) => s.live[run.id])
-  const [tab, setTab] = useState<'preview' | 'activity' | null>(null)
-  const [markdown, setMarkdown] = useState('')
-  const [loadError, setLoadError] = useState(false)
-  const [reload, setReload] = useState(0)
-  useEffect(() => {
-    let active = true
-    if (run.hasMarkdown) {
-      taskMarkdown(run.id)
-        .then((text) => {
-          if (active) {
-            setMarkdown(text ?? '')
-            setLoadError(!text)
-          }
-        })
-        .catch(() => {
-          if (active) {
-            setLoadError(true)
-          }
-        })
-    }
-    return () => {
-      active = false
-    }
-  }, [run.hasMarkdown, run.id, reload])
+  const { first, latest, turns } = thread
+  const running = turns.findLast((run) => run.status === 'running')
+  const saving = useTaskStore((s) => turns.some((run) => s.live[run.id]?.phase === 'saving'))
+  const liveMessage = useTaskStore((s) => s.live[latest.id]?.message)
+  const versions = turns.filter((run) => run.hasMarkdown)
+  const [pinned, setPinned] = useState('')
+  const [pane, setPane] = useState<'chat' | 'preview'>('chat')
+  const [previewOpen, setPreviewOpen] = useState(true)
+  const selected = versions.find((version) => version.id === pinned)
+  const preview = selected ?? running ?? versions.at(-1) ?? latest
+  const log = useRef<HTMLDivElement>(null)
+  const keepAtBottom = useRef(true)
+  const time = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }),
+    [locale]
+  )
 
-  const text = markdown || live?.text || ''
-  const canPreview = !!text || !!run.hasMarkdown
-  const view = tab ?? (canPreview ? 'preview' : 'activity')
-  const time = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
-  const running = run.status === 'running'
-  const failed = ['failed', 'stopped', 'interrupted'].includes(run.status)
-  const open = (reveal = false) => {
-    void openDocument(run, reveal).catch(() => showToast({ key: 'taskOpenFailed', type: 'error' }))
-  }
+  useLayoutEffect(() => {
+    if (log.current && keepAtBottom.current) {
+      log.current.scrollTop = log.current.scrollHeight
+    }
+  }, [latest.id, latest.events.length, liveMessage, pane, previewOpen])
+
+  const showVersion = useCallback((id: string) => {
+    setPinned(id)
+    setPreviewOpen(true)
+    setPane('preview')
+  }, [])
+  const onStarted = useCallback(() => {
+    keepAtBottom.current = true
+    if (log.current) {
+      log.current.scrollTop = log.current.scrollHeight
+    }
+    setPinned('')
+    setPane('chat')
+  }, [])
 
   return (
-    <>
-      <div className={styles.detailTitle}>
-        <TaskStatus run={run} />
-        <h1 className={styles.heading}>{run.title}</h1>
-      </div>
-      <div className={styles.actions}>
-        {run.document ? (
-          <Button size="m" onClick={() => open()}>
-            {t('taskOpenDocument')}
-          </Button>
-        ) : null}
-        {run.document ? (
-          <Button size="m" variant="outlined" onClick={() => open(true)}>
-            {t('taskShowInFolder')}
-          </Button>
-        ) : null}
-        {run.status === 'unsaved' && live?.phase !== 'saving' ? (
-          <Button size="m" onClick={() => void retrySave(run.id)}>
-            {t('taskRetrySave')}
-          </Button>
-        ) : null}
-        {failed ? (
-          <Button
+    <div className={styles.detail} data-pane={pane} data-preview-open={previewOpen || undefined}>
+      <header className={styles.header} data-collapsed={(!mobile && collapsed) || undefined}>
+        {mobile && (
+          <IconButton
+            icon={<IconMenuOutline20 />}
             size="m"
-            onClick={() => {
-              if (ensureApiKey()) {
-                void reuseTask(run, true)
-              }
+            aria-label={t('expandSiderbarButton')}
+            onClick={openMobileSider}
+          />
+        )}
+        <IconButton
+          icon={<TaskIcon name="back" size={18} />}
+          size="m"
+          tooltip={t('taskBackToHistory')}
+          onClick={goToHistory}
+        />
+        <div className={styles.titleBlock}>
+          <h1 title={first.title}>{first.title}</h1>
+          <span className={styles.workspaceName} title={first.workspacePath}>
+            <TaskIcon name="folder" size={13} />
+            {folderName(first.workspacePath)}
+          </span>
+        </div>
+        <TaskStatus run={running ?? latest} />
+        <button
+          type="button"
+          className={styles.reuse}
+          title={t('taskReuse')}
+          aria-label={t('taskReuse')}
+          disabled={!!running || saving}
+          onClick={() => void reuseTask(first)}
+        >
+          <TaskIcon name="layers" size={15} />
+          <span>{t('taskReuse')}</span>
+        </button>
+        <div className={styles.previewToggle}>
+          <IconButton
+            icon={<TaskIcon name="preview" size={18} />}
+            size="m"
+            aria-pressed={previewOpen}
+            tooltip={t(previewOpen ? 'taskHidePreview' : 'taskShowPreview')}
+            onClick={() => setPreviewOpen(!previewOpen)}
+          />
+        </div>
+      </header>
+      <div className={styles.paneTabs}>
+        <button type="button" aria-pressed={pane === 'chat'} onClick={() => setPane('chat')}>
+          {t('taskConversation')}
+        </button>
+        <button type="button" aria-pressed={pane === 'preview'} onClick={() => setPane('preview')}>
+          {t('taskPreviewTab')}
+        </button>
+      </div>
+      <div className={styles.columns}>
+        <section className={styles.conversation} aria-label={t('taskConversation')}>
+          <div
+            className={styles.log}
+            ref={log}
+            tabIndex={0}
+            onScroll={(event) => {
+              const element = event.currentTarget
+              keepAtBottom.current =
+                element.scrollHeight - element.scrollTop - element.clientHeight < 72
             }}
           >
-            {t('taskRetryRun')}
-          </Button>
-        ) : null}
-        {running ? (
-          <Button size="m" variant="outlined" onClick={() => stopTask(run.id)}>
-            {t('taskStop')}
-          </Button>
-        ) : null}
-        {run.hasMarkdown ? (
-          <Button size="m" variant="outlined" onClick={() => reviseTask(run)}>
-            {t('taskRevise')}
-          </Button>
-        ) : null}
-        {!running ? (
-          <Button size="m" variant="outlined" onClick={() => void reuseTask(run)}>
-            {t('taskReuse')}
-          </Button>
-        ) : null}
-      </div>
-      {run.error ? (
-        <p className={styles.notice} role="status">
-          {t(run.error.key, run.error.params)}
-        </p>
-      ) : null}
-      {run.researchWarnings && run.hasMarkdown ? (
-        <p className={styles.notice} role="status">
-          {t('researchPartial', { count: run.researchWarnings })}
-        </p>
-      ) : null}
-      {live ? (
-        <div className={styles.liveStatus} role="status">
-          <i />
-          {t(live.message.key, live.message.params)}
-        </div>
-      ) : null}
-
-      <div className={styles.detailGrid}>
-        <section className={styles.document}>
-          <div className={styles.tabs}>
-            <button
-              aria-pressed={view === 'preview'}
-              disabled={!canPreview}
-              onClick={() => setTab('preview')}
-            >
-              {t('taskPreviewTab')}
-            </button>
-            <button aria-pressed={view === 'activity'} onClick={() => setTab('activity')}>
-              {t('taskActivity')}
-            </button>
-            {markdown && view === 'preview' ? (
-              <button
-                className={styles.copyAction}
-                onClick={async () => {
-                  showToast({ key: (await copyText(markdown)) ? 'copied' : 'copyFailed' })
-                }}
-              >
-                {t('taskCopyMarkdown')}
-              </button>
-            ) : null}
-          </div>
-          {view === 'preview' ? (
-            <div className={styles.preview} aria-label={t('taskPreview')}>
-              {text ? (
-                <Markdown
-                  content={text}
-                  cacheKey={run.id}
-                  loading={running}
-                  disableLink={running}
+            <ol className={styles.turns}>
+              {turns.map((run) => (
+                <TaskTurn
+                  key={run.id}
+                  run={run}
+                  version={run.hasMarkdown ? versions.indexOf(run) + 1 : undefined}
+                  current={preview.id === run.id}
+                  onPreview={showVersion}
+                  time={time}
                 />
-              ) : loadError ? (
-                <Button size="m" variant="outlined" onClick={() => setReload((n) => n + 1)}>
-                  {t('taskReloadPreview')}
-                </Button>
-              ) : (
-                <p className={styles.note}>{t('taskLoadingPreview')}</p>
-              )}
-            </div>
-          ) : (
-            <ol className={styles.timeline}>
-              {run.events.map((item, index) => (
-                <li key={index}>
-                  <time>{time.format(item.at)}</time>
-                  <span>{t(item.message.key, item.message.params)}</span>
-                </li>
               ))}
             </ol>
-          )}
+          </div>
+          <TaskFollowUp
+            thread={thread}
+            version={versions.length}
+            runningId={running?.id}
+            busy={!!running || saving}
+            onStarted={onStarted}
+          />
         </section>
-        <aside className={styles.info}>
-          {run.basedOn ? (
-            <>
-              <h2>{t('taskPrevious')}</h2>
-              <button
-                type="button"
-                className={styles.textButton}
-                onClick={() => {
-                  if (run.basedOn) {
-                    viewTask(run.basedOn.id)
-                  }
-                }}
-              >
-                {run.basedOn.title}
-              </button>
-            </>
-          ) : null}
-          <h2>{t('taskObjective')}</h2>
-          <p>{run.objective}</p>
-          <h2>{t('taskRunModel')}</h2>
-          <p>{run.model}</p>
-          <h2>{t('taskSources')}</h2>
-          <p className={styles.path}>{run.workspacePath}</p>
-          <details>
-            <summary>{t('taskFileCount', { count: run.files.length })}</summary>
-            <ul>
-              {run.files.map((name) => (
-                <li key={name}>{name}</li>
-              ))}
-            </ul>
-          </details>
-          {run.pluginSources?.length ? (
-            <>
-              <h2>{t('pluginSources')}</h2>
-              <PluginSourceList sources={run.pluginSources} />
-            </>
-          ) : null}
-          {run.document ? (
-            <>
-              <h2>{t('taskSavedFile')}</h2>
-              <div className={styles.artifact}>
-                <TaskIcon name="file" />
-                <span>{run.document.name}</span>
-              </div>
-            </>
-          ) : null}
-        </aside>
+        <TaskPreview
+          run={preview}
+          versions={versions}
+          selected={selected?.id ?? ''}
+          onVersion={setPinned}
+        />
       </div>
-    </>
+    </div>
   )
 }

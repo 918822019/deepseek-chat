@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
-import type { TaskRun } from '../../services/tasks/history.js'
+import type { TaskRun, TaskThread } from '../../services/tasks/history.js'
 import { goToTasks, taskLabels, useTaskStore, viewTask } from '../../services/tasks/store.js'
 import { Button } from '../base/Button.js'
 import { IconSearchOutline16 } from '../base/icons.js'
@@ -20,10 +20,9 @@ export function TaskStatus({ run }: { run: TaskRun }) {
   )
 }
 
-export function TaskHistory() {
+export function TaskHistory({ threads }: { threads: TaskThread[] }) {
   const t = useTranslate()
   const locale = useSettings((s) => s.locale)
-  const runs = useTaskStore((s) => s.runs)
   const ready = useTaskStore((s) => s.ready)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('')
@@ -33,10 +32,10 @@ export function TaskHistory() {
     hour: '2-digit',
     minute: '2-digit',
   })
-  const visible = runs.filter(
-    (run) =>
-      (!filter || run.status === filter) &&
-      [run.title, run.objective, run.workspacePath]
+  const visible = threads.filter(
+    ({ first, latest, turns }) =>
+      (!filter || latest.status === filter) &&
+      [first.title, first.workspacePath, ...turns.map((turn) => turn.objective)]
         .join('\n')
         .toLocaleLowerCase()
         .includes(query.trim().toLocaleLowerCase())
@@ -46,7 +45,7 @@ export function TaskHistory() {
       <div className={styles.sectionHeading}>
         <h1 className={styles.heading}>{t('taskHistory')}</h1>
       </div>
-      {runs.length ? (
+      {threads.length ? (
         <div className={styles.filters}>
           <div className={styles.search}>
             <IconSearchOutline16 />
@@ -74,22 +73,22 @@ export function TaskHistory() {
       ) : null}
       {visible.length ? (
         <ul className={styles.historyList}>
-          {visible.map((run) => (
-            <li key={run.id}>
-              <button type="button" className={styles.historyRow} onClick={() => viewTask(run.id)}>
+          {visible.map(({ id, first, latest }) => (
+            <li key={id}>
+              <button type="button" className={styles.historyRow} onClick={() => viewTask(id)}>
                 <span className={styles.docIcon}>
                   <TaskIcon name="file" size={20} />
                 </span>
                 <span className={styles.rowName}>
-                  <strong>{run.title}</strong>
+                  <strong>{first.title}</strong>
                   <small>
-                    {folderName(run.workspacePath)} ·{' '}
-                    {t('taskFileCount', { count: run.files.length + (run.basedOn ? 1 : 0) })}
+                    {folderName(first.workspacePath)} ·{' '}
+                    {t('taskFileCount', { count: first.files.length })}
                   </small>
                 </span>
-                <TaskStatus run={run} />
-                <time dateTime={new Date(run.createdAt).toISOString()}>
-                  {format.format(run.createdAt)}
+                <TaskStatus run={latest} />
+                <time dateTime={new Date(latest.createdAt).toISOString()}>
+                  {format.format(latest.createdAt)}
                 </time>
                 <TaskIcon name="arrow" size={15} />
               </button>
@@ -100,9 +99,9 @@ export function TaskHistory() {
         <div className={styles.empty}>
           <TaskIcon name="history" size={28} />
           <p>
-            {t(!ready ? 'taskHistoryLoading' : runs.length ? 'taskNoMatch' : 'taskHistoryEmpty')}
+            {t(!ready ? 'taskHistoryLoading' : threads.length ? 'taskNoMatch' : 'taskHistoryEmpty')}
           </p>
-          {ready && !runs.length ? (
+          {ready && !threads.length ? (
             <Button size="m" variant="outlined" onClick={goToTasks}>
               {t('newTask')}
             </Button>

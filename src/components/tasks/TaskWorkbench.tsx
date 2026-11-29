@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import clsx from 'clsx'
 import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import { goToHistory, goToTasks, retryHistory, useTaskStore } from '../../services/tasks/store.js'
+import { groupTaskRuns } from '../../services/tasks/history.js'
 import { IconMenuOutline20 } from '../base/icons.js'
 import { IconButton } from '../base/IconButton.js'
 import { openMobileSider } from '../sider/mobileSiderState.js'
@@ -18,12 +19,30 @@ export function TaskWorkbench({ collapsed }: { collapsed: boolean }) {
   const mobile = useIsMobile()
   const page = useTaskStore((s) => s.page)
   const selectedId = useTaskStore((s) => s.selectedId)
-  const run = useTaskStore((s) => s.runs.find((task) => task.id === s.selectedId))
+  const runs = useTaskStore((s) => s.runs)
+  const threads = useMemo(() => groupTaskRuns(runs), [runs])
+  const thread = page === 'detail' ? threads.find((task) => task.id === selectedId) : undefined
   const historyError = useTaskStore((s) => s.historyError)
   const scroll = useRef<HTMLDivElement>(null)
   useEffect(() => {
     scroll.current?.scrollTo(0, 0)
   }, [page, selectedId])
+  const notice = historyError && (
+    <div className={styles.notice} role="alert">
+      {t('taskHistoryFailed')}
+      <button className={styles.textButton} onClick={() => void retryHistory()}>
+        {t('retry')}
+      </button>
+    </div>
+  )
+  if (thread) {
+    return (
+      <section className={styles.workbench}>
+        {notice}
+        <TaskDetail key={thread.id} thread={thread} collapsed={collapsed} mobile={mobile} />
+      </section>
+    )
+  }
   return (
     <section className={styles.workbench} data-compose={page === 'compose' ? '' : undefined}>
       {(page !== 'compose' || mobile) && (
@@ -52,22 +71,13 @@ export function TaskWorkbench({ collapsed }: { collapsed: boolean }) {
       )}
       <div className={styles.scroll} ref={scroll}>
         <div className={styles.body}>
-          {historyError ? (
-            <div className={styles.notice} role="alert">
-              {t('taskHistoryFailed')}
-              <button className={styles.textButton} onClick={() => void retryHistory()}>
-                {t('retry')}
-              </button>
-            </div>
-          ) : null}
+          {notice}
           {page === 'compose' ? (
             <TaskComposer />
           ) : page === 'plugins' ? (
             <PluginCenter />
-          ) : page === 'detail' && run ? (
-            <TaskDetail key={run.id} run={run} />
           ) : (
-            <TaskHistory />
+            <TaskHistory threads={threads} />
           )}
         </div>
       </div>

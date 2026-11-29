@@ -90,8 +90,8 @@ function request<T>(body: WorkspaceRequest, signal?: AbortSignal): Promise<T> {
 export const selectWorkspace = (locale: Locale) =>
   request<Workspace | null>({ Action: 'select', Locale: locale })
 
-export const restoreWorkspace = (id: string) =>
-  request<Workspace>({ Action: 'restore', WorkspaceId: id })
+export const restoreWorkspace = (id: string, signal?: AbortSignal) =>
+  request<Workspace>({ Action: 'restore', WorkspaceId: id }, signal)
 
 export const readSource = (id: string, name: string, signal: AbortSignal) =>
   request<SourceText>({ Action: 'read', WorkspaceId: id, Name: name }, signal)

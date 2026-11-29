@@ -10,6 +10,7 @@ export type TaskSource = {
   id?: string
   url?: string
   origin?: string
+  priorDraft?: boolean
 }
 
 const maxDocumentLength = 256 * 1024
@@ -24,6 +25,7 @@ type GenerationOptions = TaskModel & {
   objective: string
   externalLookupFailed?: boolean
   priorTitle?: string
+  taskContext?: string[]
   locale: Locale
 }
 
@@ -33,6 +35,7 @@ async function requestMarkdown({
   chatModel,
   objective,
   priorTitle,
+  taskContext,
   externalLookupFailed,
   sources,
   locale,
@@ -54,6 +57,9 @@ async function requestMarkdown({
     (priorTitle
       ? 'Revise the indicated prior document according to the objective, preserving unaffected content and source attribution. '
       : '') +
+    (taskContext?.length
+      ? 'Use the earlier task requests as context. The latest objective takes priority. If current evidence has source IDs, use those IDs in place of labels from the previous draft. '
+      : '') +
     (sources.some((s) => s.id)
       ? 'Cite supplied source IDs such as [S1] immediately after claims they support. Use a separate bracket for each ID. Preserve these IDs in intermediate notes. The app appends the source list. '
       : '') +
@@ -71,7 +77,12 @@ async function requestMarkdown({
     { apiKey, provider, chatModel, signal },
     {
       system,
-      input: { objective, ...(priorTitle ? { reviseDocument: priorTitle } : {}), sources },
+      input: {
+        objective,
+        taskContext,
+        ...(priorTitle ? { reviseDocument: priorTitle } : {}),
+        sources,
+      },
       maxTokens: notes ? 1800 : undefined,
       onText,
     }

@@ -10,6 +10,13 @@ const until = async (read, name) => {
 const main = () => document.querySelector('main')
 const active = () => main()?.querySelector('dialog[open]') ?? main()
 const button = (text) => [...(active()?.querySelectorAll('button') ?? [])].find(b => b.textContent.trim() === text && !b.disabled)
+const preview = () => main()?.querySelector('aside[aria-label="Markdown 文档预览"]')
+const conversation = () => main()?.querySelector('section[aria-label="任务对话"]')
+const openSource = (name) => {
+  const source = conversation().querySelector('button[aria-label="预览资料「' + name + '」"]')
+  source.closest('details').open = true
+  source.click()
+}
 if (!window.isSecureContext || !crypto.randomUUID || !navigator.locks) throw Error('Missing secure-context APIs')
 const choose = await until(() => [...(main()?.querySelectorAll('button') ?? [])].find(b =>
   b.textContent.includes('选择本地文件夹') && !b.disabled), 'Folder picker')
@@ -58,7 +65,7 @@ if (document.activeElement !== addSources) throw Error('Focus did not return to 
 await until(() => button('打开文档'), 'Task completion')
 await until(() => main().innerText.includes('周宁') && main().innerText.includes('7350'), 'Markdown preview')
 await until(() => main().querySelector('a[href="https://example.org/delivery"]'), 'Selected link in document')
-main().querySelector('button[aria-label="预览资料「项目交付」"]').click()
+openSource('项目交付')
 await until(() => active()?.innerText.includes('KM-42'), 'Saved source preview in task history')
 active().querySelector('summary').click()
 await until(() => active().querySelector('pre')?.innerText.includes('record-42'), 'Original entry with extra metadata')
@@ -73,13 +80,27 @@ await field('任务目标', '查询交付日程，与文件中的负责人和预
 await click('开始任务')
 await until(() => button('打开文档'), 'Automatic research completion')
 await until(() => main().querySelector('a[href="https://example.org/confirmed"]'), 'Automatically cited plugin result')
-await click('执行记录')
-await until(() => main().innerText.includes('auto-delivery') && main().innerText.includes('已取得并保存 1 条资料'), 'Lookup, query and source count in activity')
-main().querySelector('button[aria-label="预览资料「交付日程」"]').click()
+await until(() => conversation().innerText.includes('auto-delivery') && conversation().innerText.includes('已取得并保存 1 条资料'), 'Lookup, query and source count in conversation')
+openSource('交付日程')
 await until(() => active().innerText.includes('KM-AUTO-42'), 'Automatic snapshot')
 active().querySelector('button[aria-label="关闭"]').click()
-await click('文档预览')
-await until(() => main().innerText.includes('资料来源') && main().innerText.includes('7350'), 'Cited Office and plugin document')
+const followUp = '把预算改成表格，保留负责人和交付日程。'
+const reply = await until(() => conversation().querySelector('textarea[aria-label="后续要求"]'), 'Follow-up in the same task')
+Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(reply, followUp)
+reply.dispatchEvent(new Event('input', { bubbles: true }))
+const send = await until(() => conversation().querySelector('button[aria-label="发送后续要求"]:not(:disabled)'), 'Send follow-up')
+send.click()
+await until(() => conversation().innerText.includes(followUp) && conversation().innerText.includes('已载入底稿'), 'Follow-up and prior draft in the conversation')
+await until(() => preview()?.querySelector('article h1')?.textContent === '交付预算表' && !button('打开文档'), 'New Markdown streams before save')
+await until(() => button('打开文档') && preview().querySelector('table'), 'Saved revised Markdown')
+const versions = await until(() => preview().querySelector('select'), 'Version picker')
+if (versions.options.length !== 3) throw Error('Expected two versions and the latest option')
+versions.selectedIndex = 1
+versions.dispatchEvent(new Event('change', { bubbles: true }))
+await until(() => preview().querySelector('article h1')?.textContent === '交付摘要', 'Earlier Markdown remains selectable')
+versions.selectedIndex = 0
+versions.dispatchEvent(new Event('change', { bubbles: true }))
+await until(() => preview().querySelector('article h1')?.textContent === '交付预算表', 'Latest Markdown selectable again')
 await click('打开文档')
-;(await until(() => button('在文件夹中查看'), 'Reveal in Finder')).click()
-return 'preview and artifact actions completed'
+;(await until(() => preview().querySelector('button[aria-label="在文件夹中查看"]'), 'Reveal in Finder')).click()
+return 'conversation, revisions, preview and artifact actions completed'
