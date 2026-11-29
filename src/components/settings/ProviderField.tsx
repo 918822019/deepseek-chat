@@ -1,5 +1,6 @@
 import { PROVIDERS, PROVIDER_PRESETS, type ProviderId } from '../../services/api/providers.js'
 import { setProviderConfig, useSettings } from '../../services/settings.js'
+import { connectionFor } from '../../services/modelPreferences.js'
 import { useTranslate } from '../../i18n/index.js'
 import { Select } from '../base/Select.js'
 import { NvidiaModelField } from './NvidiaModelField.js'
@@ -48,10 +49,7 @@ export const ProviderField = () => {
             ariaLabel={t('providerLabel')}
             value={provider}
             options={PROVIDERS.map((p) => ({ value: p.id, label: p.label }))}
-            // 切换后端时回到该后端的默认地址与模型。
-            onChange={(value) =>
-              update({ provider: value, providerBaseUrl: '', providerModel: '' })
-            }
+            onChange={(value) => setProviderConfig(connectionFor(value))}
           />
           {connectionOptions ? (
             <Select

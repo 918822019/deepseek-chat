@@ -114,7 +114,8 @@ def verify(dmg):
         samples(inputs)
         binary = base / 'WorkspaceCheck'
         run('xcrun', 'swiftc', '-swift-version', '5', '-target', 'arm64-apple-macos14.0',
-            ROOT / 'macos/HostProcess.swift', ROOT / 'macos/WorkspaceApp.swift', ROOT / 'macos/tests/main.swift', '-o', binary)
+            ROOT / 'macos/HostProcess.swift', ROOT / 'macos/ModelSettingsStore.swift', ROOT / 'macos/WorkspaceApp.swift',
+            ROOT / 'macos/tests/main.swift', '-o', binary)
         run('hdiutil', 'verify', '-quiet', dmg)
         run('hdiutil', 'attach', '-quiet', '-nobrowse', '-readonly', '-mountpoint', mount, dmg)
         try:
@@ -144,8 +145,10 @@ def verify(dmg):
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 try:
                     model = 'http://127.0.0.1:' + str(server.server_port) + '/v1'
-                    run(binary, bundle, base / 'profile', inputs, model, ROOT/'macos/tests/flow.js',
-                        sys.executable, ROOT/'tests/plugins/fixture.py')
+                    arguments = (binary, bundle, base / 'profile', inputs, model, ROOT/'macos/tests/flow.js',
+                                 sys.executable, ROOT/'tests/plugins/fixture.py')
+                    run(*arguments, 'seed')
+                    run(*arguments)
                 except subprocess.CalledProcessError:
                     grants = (base / 'profile' / 'TaskWorkspaces').glob('*')
                     print('Accepted test folders:', [grant.read_text() for grant in grants], flush=True)

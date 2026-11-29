@@ -22,6 +22,7 @@ const field = async (label, value) => {
   control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input', { bubbles:true }))
 }
 const goal = '汇总负责人和预算，标明资料文件名。'
+if (Object.keys(localStorage).some(key => key.startsWith('chat-demo:api-key'))) throw Error('Second launch must use Keychain in a fresh web profile')
 await field('任务目标', goal)
 const addSources = await until(() => button('添加插件资料'), 'Add plugin sources')
 addSources.focus()

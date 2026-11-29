@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { useState } from 'react'
 import { IconEditOutline16 } from '../base/icons.js'
-import { useSettings } from '../../services/settings.js'
+import { restoreModelSettings, useSettings } from '../../services/settings.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { IconButton } from '../base/IconButton.js'
 import { useApiKeyForm } from './useApiKeyForm.js'
@@ -22,15 +22,28 @@ type ApiKeyEditor = ReturnType<typeof useApiKeyEditor>
 export const ApiKeyField = ({ editor }: { editor: ApiKeyEditor }) => {
   const t = useTranslate()
   const isMobile = useIsMobile()
-  const { apiKey, editing, setEditing, form, showInput } = editor
+  const { apiKey, editing, setEditing, form } = editor
+  const storageError = useSettings((s) => s.modelSettingsError)
 
   return (
     <div className={styles.cell}>
       <div className={styles.apiKey}>
-        <div className={styles.label}>{t('apiKeyStart')}</div>
+        <div className={styles.label}>
+          {apiKey && !editing ? t('apiKeyStored') : t('apiKeyStart')}
+        </div>
         {apiKey && !editing ? (
           <div className={styles.apiKeySaved}>
-            <span className={styles.apiKeyMask}>{'*'.repeat(apiKey.length)}</span>
+            <span className={styles.apiKeyMask} aria-hidden="true">
+              ••••••••
+            </span>
+            <button
+              type="button"
+              className={styles.confirm}
+              disabled={form.verifying}
+              onClick={() => void form.test()}
+            >
+              {t(form.verifying ? 'apiKeyVerifying' : 'apiKeyTest')}
+            </button>
             <IconButton
               tone="primary"
               icon={<IconEditOutline16 />}
@@ -54,12 +67,6 @@ export const ApiKeyField = ({ editor }: { editor: ApiKeyEditor }) => {
                   void form.submit()
                 }
               }}
-              onBlur={() => {
-                // 修改时没输入就离开，回到已保存的状态
-                if (apiKey && !form.value.trim()) {
-                  setEditing(false)
-                }
-              }}
             />
             {!isMobile && form.value.trim() ? (
               <>
@@ -67,18 +74,57 @@ export const ApiKeyField = ({ editor }: { editor: ApiKeyEditor }) => {
                 <button
                   type="button"
                   className={styles.confirm}
-                  disabled={form.verifying}
+                  disabled={form.saving}
                   // 保持输入框焦点
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => void form.submit()}
                 >
-                  {form.verifying ? t('apiKeyVerifying') : t('confirm')}
+                  {t(form.saving ? 'apiKeySaving' : 'apiKeySave')}
                 </button>
               </>
             ) : null}
           </div>
         )}
-        {showInput && form.error ? <div className={styles.error}>{form.error}</div> : null}
+        {apiKey && editing && (
+          <div className={styles.row}>
+            <button
+              type="button"
+              className={styles.apiKeyManage}
+              disabled={form.saving}
+              onClick={() => {
+                form.setValue('')
+                setEditing(false)
+              }}
+            >
+              {t('cancel')}
+            </button>
+            <button
+              type="button"
+              className={styles.apiKeyManage}
+              disabled={form.saving}
+              onClick={() => void form.forget()}
+            >
+              {t('apiKeyForget')}
+            </button>
+          </div>
+        )}
+        {form.notice && (
+          <div role="status" className={form.notice.error ? styles.error : styles.description}>
+            {form.notice.text}
+          </div>
+        )}
+        {storageError && (
+          <div className={styles.error} role="status">
+            {t('modelSettingsUnavailable')}{' '}
+            <button
+              type="button"
+              className={styles.apiKeyManage}
+              onClick={() => void restoreModelSettings()}
+            >
+              {t('retry')}
+            </button>
+          </div>
+        )}
         <a
           className={styles.apiKeyTutorial}
           href="https://gitee.com/weasd13123/deepseek-chat/blob/main/docs/api-key.zh-CN.md"
@@ -99,11 +145,11 @@ export const ApiKeyConfirm = ({ editor: { showInput, form } }: { editor: ApiKeyE
     <button
       type="button"
       className={styles.mobileConfirm}
-      disabled={form.verifying}
+      disabled={form.saving}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => void form.submit()}
     >
-      {form.verifying ? t('apiKeyVerifying') : t('confirm')}
+      {t(form.saving ? 'apiKeySaving' : 'apiKeySave')}
     </button>
   ) : null
 }

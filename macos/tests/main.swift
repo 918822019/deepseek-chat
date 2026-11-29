@@ -6,7 +6,8 @@ func fail(_ detail: String) -> Never {
     exit(1)
 }
 let args = CommandLine.arguments
-guard args.count == 8 else { fail("Expected bundle, profile, input folder, model URL, UI script and plugin fixture") }
+guard [8,9].contains(args.count) else { fail("Expected bundle, profile, input folder, model URL, UI script and plugin fixture") }
+let seedModel = args.count == 9 && args[8] == "seed"
 let bundle = URL(fileURLWithPath: args[1])
 let profile = URL(fileURLWithPath: args[2])
 let folder = URL(fileURLWithPath: args[3], isDirectory: true).resolvingSymlinksInPath()
@@ -18,13 +19,13 @@ let shell = WorkspaceApp(resources: bundle.appendingPathComponent("Contents/Reso
 shell.onFailure = { fail($0) }
 shell.configureWeb = { config in
     config.websiteDataStore = .nonPersistent()
-    let setup = """
-    localStorage.setItem('chat-demo:locale','zh-CN');
+    let legacy = """
     localStorage.setItem('chat-demo:provider','custom');
     localStorage.setItem('chat-demo:provider-base-url','\(args[4])');
     localStorage.setItem('chat-demo:provider-model','workspace-ci');
     localStorage.setItem('chat-demo:api-key:custom','local-test-only');
     """
+    let setup = "localStorage.setItem('chat-demo:locale','zh-CN');" + (seedModel ? legacy : "")
     config.userContentController.addUserScript(WKUserScript(source: setup, injectionTime: .atDocumentStart, forMainFrameOnly: true))
 }
 shell.configurePanel = { panel in
@@ -68,6 +69,22 @@ shell.opened = { url, reveal in
 }
 shell.loaded = { web in
     print("Loaded WKWebView on Apple silicon")
+    if seedModel {
+        let check = """
+        for(let i=0;i<150;i++){
+          if(document.querySelector('main') && !Object.keys(localStorage).some(k=>k.startsWith('chat-demo:api-key')))return true;
+          await new Promise(r=>setTimeout(r,100));
+        }
+        throw Error('Model settings migration failed');
+        """
+        web.callAsyncJavaScript(check, arguments: [:], in: nil, in: .page) { result in
+            switch result {
+            case .failure: fail("Could not migrate the legacy model key")
+            case .success: print("PASS migrated legacy model settings into Keychain"); shell.service.stop(); NSApp.terminate(nil)
+            }
+        }
+        return
+    }
     web.callAsyncJavaScript(script, arguments: ["pluginExecutable": args[6], "pluginScript": args[7]], in: nil, in: .page) { result in
         switch result {
         case .success: finished = true; checkCompletion()

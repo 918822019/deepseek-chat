@@ -1,6 +1,17 @@
 ﻿import { create } from 'zustand'
 import type { TtsVoice } from './api/speech.js'
-import { isProviderId, PROVIDER_PRESETS, type ProviderId } from './api/providers.js'
+import type { ProviderId } from './api/providers.js'
+import {
+  apiKeyScope,
+  initialConnection,
+  keyFromCache,
+  readModelKey,
+  restoreModelPreferences,
+  saveModelConnection,
+  saveModelKey,
+  type ModelConnection,
+} from './modelPreferences.js'
+export { apiKeyScope } from './modelPreferences.js'
 import { normalizeLocation, type UserLocation } from './location.js'
 
 export type Locale = 'zh-CN' | 'en-US'
@@ -8,9 +19,10 @@ export type Locale = 'zh-CN' | 'en-US'
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
 
-/** 本机设置，存 localStorage：API Key、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态 */
 type Settings = {
   apiKey: string | null
+  modelSettingsError: boolean
+  modelKeyLoading: boolean
   provider: ProviderId
   providerBaseUrl: string
   providerModel: string
@@ -24,10 +36,6 @@ type Settings = {
 }
 
 const KEYS = {
-  apiKey: 'chat-demo:api-key',
-  provider: 'chat-demo:provider',
-  providerBaseUrl: 'chat-demo:provider-base-url',
-  providerModel: 'chat-demo:provider-model',
   locale: 'chat-demo:locale',
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
@@ -56,50 +64,6 @@ const write = (key: string, value: string | null) => {
   } catch {
     // 存储不可用时只在内存中生效
     return false
-  }
-}
-
-type ProviderConfig = Pick<Settings, 'provider' | 'providerBaseUrl' | 'providerModel'>
-
-export const apiKeyScope = ({ provider, providerBaseUrl }: ProviderConfig) => {
-  const key = `${KEYS.apiKey}:${provider}`
-  const baseUrl = providerBaseUrl.trim().replace(/\/+$/, '')
-  const { baseUrl: direct, relayBaseUrl } = PROVIDER_PRESETS.nvidia
-  return provider === 'nvidia' && baseUrl && baseUrl !== direct && baseUrl !== relayBaseUrl
-    ? `${key}:${baseUrl}`
-    : key
-}
-
-const apiKeys = new Map<string, string | null>()
-const getScopedApiKey = (scope: string) => {
-  if (!apiKeys.has(scope)) {
-    apiKeys.set(scope, read(scope))
-  }
-  return apiKeys.get(scope) ?? null
-}
-
-const savedProvider = read(KEYS.provider)
-const initialProvider: ProviderConfig = {
-  provider: isProviderId(savedProvider) ? savedProvider : 'deepseek',
-  providerBaseUrl: read(KEYS.providerBaseUrl) ?? '',
-  providerModel: read(KEYS.providerModel) ?? '',
-}
-
-// 旧版只有一个 Key。迁移到保存的后端，NVIDIA 官方 Key 可通过前缀识别。
-const legacyApiKey = read(KEYS.apiKey)
-if (legacyApiKey) {
-  const legacyScope =
-    legacyApiKey.startsWith('nvapi-') && initialProvider.provider !== 'nvidia'
-      ? apiKeyScope({ provider: 'nvidia', providerBaseUrl: '', providerModel: '' })
-      : apiKeyScope(initialProvider)
-  // 当前后端可能刚从其他平台切到 NVIDIA，避免自动发送归属不明的旧 Key。
-  const needsNvidiaKey = legacyScope === `${KEYS.apiKey}:nvidia`
-  if (!needsNvidiaKey || legacyApiKey.startsWith('nvapi-')) {
-    if (read(legacyScope) !== null || write(legacyScope, legacyApiKey)) {
-      write(KEYS.apiKey, null)
-    } else {
-      apiKeys.set(legacyScope, legacyApiKey)
-    }
   }
 }
 
@@ -141,8 +105,10 @@ const initialThemePreference = (): ThemePreference => {
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
 export const useSettings = create<Settings>(() => ({
-  ...initialProvider,
-  apiKey: getScopedApiKey(apiKeyScope(initialProvider)),
+  ...initialConnection,
+  apiKey: keyFromCache(initialConnection),
+  modelSettingsError: false,
+  modelKeyLoading: false,
   locale: initialLocale(),
   location: initialLocation(),
   themePreference: initialThemePreference(),
@@ -173,11 +139,55 @@ export const setTtsVoice = (ttsVoice: TtsVoice) => {
   useSettings.setState({ ttsVoice })
 }
 
-export const setApiKey = (apiKey: string | null) => {
-  const scope = apiKeyScope(useSettings.getState())
-  apiKeys.set(scope, apiKey)
-  write(scope, apiKey)
-  useSettings.setState({ apiKey })
+let keyRevision = 0
+const currentConnection = (): ModelConnection => {
+  const { provider, providerBaseUrl, providerModel } = useSettings.getState()
+  return { provider, providerBaseUrl, providerModel }
+}
+
+export async function restoreModelSettings() {
+  const revision = ++keyRevision
+  try {
+    const { connection, apiKey } = await restoreModelPreferences()
+    if (revision === keyRevision) {
+      useSettings.setState({
+        ...connection,
+        apiKey,
+        modelSettingsError: false,
+        modelKeyLoading: false,
+      })
+    }
+  } catch {
+    if (revision === keyRevision) {
+      useSettings.setState({ modelSettingsError: true, modelKeyLoading: false })
+    }
+  }
+}
+
+export async function refreshModelKey() {
+  const config = currentConnection()
+  const revision = ++keyRevision
+  try {
+    const apiKey = await readModelKey(config)
+    if (revision === keyRevision) {
+      useSettings.setState({ apiKey, modelKeyLoading: false })
+    }
+  } catch {
+    if (revision === keyRevision) {
+      useSettings.setState({ modelSettingsError: true, modelKeyLoading: false })
+    }
+  }
+}
+
+export async function setApiKey(apiKey: string | null) {
+  const config = currentConnection()
+  ++keyRevision
+  await saveModelConnection(config)
+  await saveModelKey(config, apiKey)
+  if (apiKeyScope(currentConnection()) === apiKeyScope(config)) {
+    ++keyRevision
+    useSettings.setState({ apiKey, modelSettingsError: false, modelKeyLoading: false })
+  }
 }
 
 export const setThinking = (thinking: boolean) => {
@@ -195,9 +205,11 @@ export const setSiderCollapsed = (siderCollapsed: boolean) => {
   useSettings.setState({ siderCollapsed })
 }
 
-export const setProviderConfig = (config: ProviderConfig) => {
-  write(KEYS.provider, config.provider)
-  write(KEYS.providerBaseUrl, config.providerBaseUrl)
-  write(KEYS.providerModel, config.providerModel)
-  useSettings.setState({ ...config, apiKey: getScopedApiKey(apiKeyScope(config)) })
+export const setProviderConfig = (config: ModelConnection) => {
+  const changed = apiKeyScope(currentConnection()) !== apiKeyScope(config)
+  useSettings.setState({ ...config, ...(changed ? { apiKey: null, modelKeyLoading: true } : {}) })
+  void saveModelConnection(config).catch(() => useSettings.setState({ modelSettingsError: true }))
+  if (changed) {
+    void refreshModelKey()
+  }
 }

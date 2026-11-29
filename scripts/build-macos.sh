@@ -21,7 +21,7 @@ dotnet publish macos/Helper/WorkspaceHost.csproj -c Release -r osx-arm64 \
   -p:PublishAot=true -p:StripSymbols=true -o "$stage/helper" --nologo
 install -m 755 "$stage/helper/WorkspaceHost" "$contents/Helpers/WorkspaceHost"
 xcrun swiftc -O -swift-version 5 -target arm64-apple-macos14.0 \
-  macos/HostProcess.swift macos/WorkspaceApp.swift macos/main.swift -o "$contents/MacOS/Workspace"
+  macos/HostProcess.swift macos/ModelSettingsStore.swift macos/WorkspaceApp.swift macos/main.swift -o "$contents/MacOS/Workspace"
 for executable in "$contents/Helpers/WorkspaceHost" "$contents/MacOS/Workspace"; do
   [[ "$(lipo -archs "$executable")" == arm64 ]]
 done

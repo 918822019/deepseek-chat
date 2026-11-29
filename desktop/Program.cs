@@ -76,6 +76,7 @@ internal sealed class ChatWindow : Form
 
         var core = view.CoreWebView2;
         Configure(core, interactiveApp: true);
+        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.__workspaceModelSettings = 1");
         core.AddWebResourceRequestedFilter(IndexUrl, CoreWebView2WebResourceContext.Document,
             CoreWebView2WebResourceRequestSourceKinds.Document);
         core.WebResourceRequested += (_, args) =>

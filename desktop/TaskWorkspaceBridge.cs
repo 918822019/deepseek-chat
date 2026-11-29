@@ -15,6 +15,7 @@ internal sealed class TaskWorkspaceBridge : IDisposable
     private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
     private readonly WorkspaceCatalog catalog;
     private readonly PluginHost plugins = new PluginHost();
+    private readonly ModelSettingsStore modelSettings = new ModelSettingsStore();
     private readonly Dictionary<string, TaskWorkspace> scanned = new Dictionary<string, TaskWorkspace>();
     private bool selecting;
     private bool disposed;
@@ -42,6 +43,16 @@ internal sealed class TaskWorkspaceBridge : IDisposable
             return;
         }
         if (request is null || !Guid.TryParseExact(request.Id, "D", out var requestId)) return;
+        if (request.Type == ModelSettingsStore.Channel)
+        {
+            try
+            {
+                var value = modelSettings.Handle(request.Action, request.Scope, request.Value);
+                Reply(new { id = request.Id, channel = ModelSettingsStore.Channel, value });
+            }
+            catch { Reply(new { id = request.Id, channel = ModelSettingsStore.Channel, error = "storage" }); }
+            return;
+        }
         if (request.Type == PluginHost.Channel)
         {
             var response = await plugins.HandleAsync(requestId, request.Action ?? "", request.Payload ?? "{}");
@@ -151,6 +162,8 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         public string? Type { get; set; }
         public string? Action { get; set; }
         public string? Payload { get; set; }
+        public string? Scope { get; set; }
+        public string? Value { get; set; }
         public string? WorkspaceId { get; set; }
         public string? Locale { get; set; }
         public string? Name { get; set; }

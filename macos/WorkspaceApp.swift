@@ -11,6 +11,7 @@ final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     private(set) var web: WKWebView!
     private var entry: URL?
     private var choosing = false
+    private lazy var modelSettings = ModelSettingsStore(profile: profile)
 
     // The integration runner supplies a temporary WebKit context and operates the same native panel.
     var configureWeb: ((WKWebViewConfiguration) -> Void)?
@@ -28,6 +29,8 @@ final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     func applicationDidFinishLaunching(_ notification: Notification) {
         let config = WKWebViewConfiguration()
         configureWeb?(config)
+        config.userContentController.addUserScript(WKUserScript(source: "window.__workspaceModelSettings = 1",
+                                                               injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "workspace")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
@@ -83,6 +86,13 @@ final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
               let body = message.body as? [String: Any], let channel = body["Type"] as? String,
               let id = body["Id"] as? String, UUID(uuidString: id) != nil,
               let action = body["Action"] as? String else { replyHandler(nil, "Invalid workspace message"); return }
+        if channel == "model-settings" {
+            do {
+                let value = try modelSettings.handle(action: action, scope: body["Scope"] as? String, value: body["Value"] as? String)
+                replyHandler(["id": id, "channel": channel, "value": (value as Any?) ?? NSNull()], nil)
+            } catch { replyHandler(["id": id, "channel": channel, "error": "storage"], nil) }
+            return
+        }
         if channel == "workspace-plugins", ["connect", "call", "cancel", "disconnect"].contains(action),
            let payload = body["Payload"] as? String, payload.utf8.count <= 512 * 1024 {
             service.send(["Type": channel, "Id": id, "Action": action, "Payload": payload]) { response in

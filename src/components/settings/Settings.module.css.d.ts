@@ -29,6 +29,7 @@ declare const styles: {
   readonly "apiKeySaved": string;
   readonly "apiKeyInput": string;
   readonly "apiKeyMask": string;
+  readonly "apiKeyManage": string;
   readonly "divider": string;
   readonly "confirm": string;
   readonly "cellButton": string;
