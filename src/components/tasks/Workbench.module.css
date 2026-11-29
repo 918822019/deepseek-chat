@@ -11,6 +11,12 @@
   --muted: var(--dsw-alias-label-tertiary);
   --accent: var(--dsw-alias-brand-text);
 }
+.workbench[data-compose] { background: var(--panel); }
+.workbench[data-compose] .body { max-width: 940px; padding: clamp(62px, 15vh, 155px) clamp(20px, 4.5cqw, 60px) 45px; }
+.workbench[data-compose] .topbar { min-height: 48px; border-bottom: 0; }
+@container (max-width: 570px) {
+  .workbench[data-compose] .body { padding: clamp(38px, 8vh, 76px) 16px 32px; }
+}
 
 .pluginSources {
   margin-top: 16px;
@@ -77,27 +83,6 @@
 .includeLinks input {
   margin: 0;
   accent-color: var(--accent);
-}
-.research {
-  margin: 18px 0 0;
-  padding: 14px 0 0;
-  border-top: 1px solid var(--line);
-}
-.research label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  font-size: 14px;
-  cursor: pointer;
-}
-.research input {
-  margin: 0;
-  accent-color: var(--accent);
-}
-.research .note {
-  margin: 5px 0 0;
-  overflow-wrap: anywhere;
 }
 .sourceDialog {
   width: min(660px, calc(100vw - 28px));
@@ -201,7 +186,6 @@
 }
 .topAction,
 .textButton,
-.templates button,
 .tabs button,
 .recentFolders button {
   background: none;
@@ -252,14 +236,12 @@
   font-weight: 650;
   overflow-wrap: anywhere;
 }
-.composeGrid,
 .detailGrid {
   display: grid;
   gap: 18px;
   grid-template-columns: minmax(0, 1.24fr) minmax(260px, 1fr);
   align-items: start;
 }
-.card,
 .document,
 .historyList,
 .empty {
@@ -268,11 +250,6 @@
   border: 1px solid var(--line);
   border-radius: 16px;
 }
-.card {
-  min-width: 0;
-  padding: 20px;
-}
-.card h2,
 .sectionHeading h2,
 .info h2 {
   margin: 0;
@@ -289,52 +266,17 @@
 .cardTitle {
   min-height: 24px;
 }
-.objective {
-  display: block;
-  resize: vertical;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 126px;
-  margin: 16px 0 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  color: inherit;
-  font: inherit;
-  font-size: 15px;
-  line-height: 1.65;
-}
-.objective::placeholder,
 .search input::placeholder {
   color: var(--muted);
 }
-.templates,
 .actions,
 .recentFolders {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.templates button {
-  padding: 5px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  font-size: 12px;
-}
-.templates button:hover,
 .folder:hover {
   border-color: var(--accent);
-}
-.composeFooter {
-  margin-top: 20px;
-  padding-top: 15px;
-  border-top: 1px solid var(--line);
-}
-.composeFooter > button {
-  margin-top: 12px;
-  gap: 10px;
-  border-radius: 10px;
 }
 .note,
 .path,
@@ -368,9 +310,6 @@
 }
 .basedOn span {
   flex: 1;
-}
-.composeFooter .note {
-  margin: 0;
 }
 .folder {
   width: 100%;
@@ -499,9 +438,6 @@
   border-radius: 5px;
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
-}
-.recentTasks {
-  margin-top: 30px;
 }
 .sectionHeading {
   margin-bottom: 12px;
@@ -712,7 +648,6 @@
 }
 
 @container (max-width: 700px) {
-  .composeGrid,
   .detailGrid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -721,12 +656,6 @@
   }
   .body {
     padding-top: 24px;
-  }
-  .card {
-    padding: 16px;
-  }
-  .objective {
-    min-height: 90px;
   }
   .topbar {
     padding-right: 16px;

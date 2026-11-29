@@ -99,10 +99,10 @@ const activeProvider = () => {
   return resolveProvider(provider, { baseUrl: providerBaseUrl, model: providerModel })
 }
 
-const requestModels = (baseUrl: string, apiKey: string, signal?: AbortSignal) =>
+const requestModels = (baseUrl: string, apiKey: string | null, signal?: AbortSignal) =>
   request(`${baseUrl.replace(/\/+$/, '')}/models`, {
     method: 'GET',
-    headers: { Authorization: `Bearer ${apiKey}` },
+    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
     signal,
   })
 
@@ -128,9 +128,9 @@ const nonChatModelTypes = new Set([
   'text-to-video',
 ])
 
-export const listNvidiaChatModels = async (
+export const listChatModels = async (
   baseUrl: string,
-  apiKey: string,
+  apiKey: string | null,
   signal: AbortSignal
 ) => {
   const response = await requestModels(baseUrl, apiKey, signal)

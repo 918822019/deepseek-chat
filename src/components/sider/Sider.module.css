@@ -9,6 +9,18 @@
   border-right: 1px solid var(--dsw-alias-border-l1);
   background-color: var(--dsw-specific-sidebar-fill);
 }
+.sider[data-workspace] { width: 232px; padding: 8px 10px 0; background: var(--dsw-specific-sidebar-fill); font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif; }
+.sider[data-workspace].mobile { width: min(280px, 85vw); }
+.sider[data-workspace] .appName { display: flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-primary); font-size: 16px; font-weight: 650; }
+.sider[data-workspace] .top { margin-bottom: 13px; }
+.sider[data-workspace] .newChat, .sider[data-workspace] .historyNav {
+  justify-content: flex-start; height: 36px; min-height: 36px; margin: 1px 0; padding: 0 12px; gap: 10px;
+  border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--dsw-alias-label-secondary); font-size: 13px; font-weight: 450;
+}
+.sider[data-workspace] .newChat:hover, .sider[data-workspace] .historyNav:hover, .sider[data-workspace] button[aria-current='page'] { color: var(--dsw-alias-label-primary); background: var(--dsw-specific-sidebar-nav-item-hover); }
+.sider[data-workspace] .newChat[aria-current='page'] { font-weight: 600; background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, var(--dsw-specific-sidebar-fill)); }
+.sider[data-workspace] .newChatIcon { position: static; transform: none; width: 17px; height: 17px; }
+.sider[data-workspace] .listWrap { margin-top: 24px; }
 
 .top {
   display: flex;

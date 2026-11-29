@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
 import { PROVIDER_PRESETS } from '../../services/api/providers.js'
@@ -11,323 +11,279 @@ import {
 } from '../../services/tasks/store.js'
 import { usePlugins } from '../../services/plugins.js'
 import { researchCatalog } from '../../services/researchTools.js'
-import { ensureApiKey } from '../settings/settingsDialogState.js'
-import { Button } from '../base/Button.js'
-import { IconButton } from '../base/IconButton.js'
-import { IconRefreshOutline16, IconSearchOutline16 } from '../base/icons.js'
+import { ensureApiKey, openSettings } from '../settings/settingsDialogState.js'
 import { PluginCenter } from '../plugins/PluginCenter.js'
 import { PluginSourceList } from './PluginSourceList.js'
+import { TaskFiles, folderName } from './TaskFiles.js'
 import { TaskSourceDialog } from './TaskSourceDialog.js'
 import { TaskIcon } from './TaskIcon.js'
-import styles from './Workbench.module.css'
+import { TaskModelPicker } from './TaskModelPicker.js'
+import styles from './TaskEntry.module.css'
+import shared from './Workbench.module.css'
 
-const templates: [TranslationKey, TranslationKey][] = [
-  ['taskMeeting', 'taskMeetingGoal'],
-  ['taskWeekly', 'taskWeeklyGoal'],
-  ['taskCompare', 'taskCompareGoal'],
+const templates: [TranslationKey, TranslationKey, 'file' | 'calendar' | 'compare'][] = [
+  ['taskMeeting', 'taskMeetingGoal', 'file'],
+  ['taskWeekly', 'taskWeeklyGoal', 'calendar'],
+  ['taskCompare', 'taskCompareGoal', 'compare'],
 ]
-
-export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
 
 export function TaskComposer() {
   const t = useTranslate()
   const draft = useTaskStore((s) => s.draft)
   const workspace = useTaskStore((s) => s.workspace)
-  const runs = useTaskStore((s) => s.runs)
   const picking = useTaskStore((s) => s.picking)
   const ready = useTaskStore((s) => s.ready)
   const message = useTaskStore((s) => s.folderMessage)
   const provider = useSettings((s) => s.provider)
+  const loadingKey = useSettings((s) => s.modelKeyLoading)
   const configs = usePlugins((s) => s.configs)
   const catalog = useMemo(() => researchCatalog(configs), [configs])
   const research = researchEnabled(draft, catalog.length > 0)
-  const [query, setQuery] = useState('')
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const selected = new Set(draft.files)
-  const visible =
-    workspace?.files.filter((f) =>
-      f.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
-    ) ?? []
-  const allVisible = visible.length > 0 && visible.every((f) => selected.has(f.name))
-  const recent = [...new Map(runs.map((r) => [r.workspaceId, r.workspacePath])).entries()]
-    .filter(([id]) => id !== workspace?.id)
-    .slice(0, 3)
-
-  const toggle = (names: string[], checked: boolean) => {
-    const next = new Set(selected)
-    for (const name of names) {
-      if (checked) {
-        next.add(name)
-      } else {
-        next.delete(name)
-      }
+  const [panel, setPanel] = useState<'files' | 'plugins' | null>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const canStart =
+    ready &&
+    !loadingKey &&
+    !picking &&
+    workspace &&
+    draft.objective.trim() &&
+    (draft.basedOn ||
+      draft.files.length ||
+      draft.pluginSources?.some((s) => !research || !s.automatic) ||
+      (research && catalog.length))
+  const researchHint = catalog.length
+    ? t('researchCandidates', {
+        names: [...new Set(catalog.map((c) => c.config.name))].join(' · '),
+      })
+    : t('researchNoTools')
+  const submit = () => {
+    if (!canStart) {
+      return
     }
-    setDraft({ files: [...next] })
+    const { provider, providerBaseUrl, providerModel } = useSettings.getState()
+    if (provider === 'custom' && (!providerBaseUrl.trim() || !providerModel.trim())) {
+      openSettings('data')
+      return
+    }
+    if (ensureApiKey()) {
+      startTask()
+    }
   }
-
   return (
-    <>
-      <h1 className={styles.heading}>{t(draft.basedOn ? 'taskRevise' : 'newTask')}</h1>
-      <div className={styles.composeGrid}>
-        <form
-          className={styles.card}
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (ensureApiKey()) {
-              startTask()
-            }
-          }}
-        >
-          {draft.basedOn ? (
-            <div className={styles.basedOn}>
-              <TaskIcon name="file" size={17} />
+    <div className={styles.entry}>
+      <h1>{t(draft.basedOn ? 'taskRevise' : 'taskWelcome')}</h1>
+      {!draft.basedOn && (
+        <div className={styles.templates}>
+          {templates.map(([label, prompt, icon]) => (
+            <button
+              type="button"
+              key={label}
+              disabled={!ready || draft.objective.trimEnd().length + t(prompt).length + 1 > 4000}
+              onClick={() => {
+                const text = t(prompt)
+                setDraft({
+                  objective: draft.objective.trim()
+                    ? draft.objective.trimEnd() + '\n' + text
+                    : text,
+                })
+                input.current?.focus()
+              }}
+            >
+              <TaskIcon name={icon} size={15} />
+              {t(label)}
+            </button>
+          ))}
+        </div>
+      )}
+      <form
+        className={styles.shell}
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
+        }}
+      >
+        <div className={styles.surface}>
+          {draft.basedOn && (
+            <div className={shared.basedOn}>
+              <TaskIcon name="file" size={16} />
               <span>{t('taskBasedOn', { name: draft.basedOn.title })}</span>
               <button
                 type="button"
-                className={styles.textButton}
+                className={shared.textButton}
                 onClick={() => setDraft({ basedOn: undefined })}
               >
                 {t('taskRemoveReference')}
               </button>
             </div>
-          ) : null}
-          <h2>
-            <label htmlFor="task-objective">
-              {t(draft.basedOn ? 'taskRevisionGoal' : 'taskObjective')}
-            </label>
-          </h2>
+          )}
+          <label htmlFor="task-objective" className={styles.srOnly}>
+            {t(draft.basedOn ? 'taskRevisionGoal' : 'taskObjective')}
+          </label>
           <textarea
+            ref={input}
             id="task-objective"
-            className={styles.objective}
-            value={draft.objective}
+            rows={3}
             disabled={!ready}
             maxLength={4000}
-            placeholder={t(draft.basedOn ? 'taskRevisionExample' : 'taskObjectiveExample')}
-            onChange={(e) => setDraft({ objective: e.currentTarget.value })}
-          />
-          {!draft.basedOn && !draft.objective.trim() ? (
-            <div className={styles.templates}>
-              {templates.map(([label, prompt]) => (
-                <button
-                  key={label}
-                  type="button"
-                  disabled={!ready}
-                  onClick={() => setDraft({ objective: t(prompt) })}
-                >
-                  {t(label)}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <div className={styles.research}>
-            <label>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={research}
-                disabled={!ready || (!research && !catalog.length)}
-                aria-describedby="task-research-hint"
-                onChange={(e) => setDraft({ research: e.currentTarget.checked })}
-              />
-              {t('researchEnable')}
-            </label>
-            <p className={styles.note} id="task-research-hint">
-              {catalog.length
-                ? t('researchCandidates', {
-                    names: [...new Set(catalog.map((c) => c.config.name))].join(' · '),
-                  })
-                : t('researchNoTools')}
-            </p>
-          </div>
-          <div className={styles.composeFooter}>
-            <p className={styles.note}>
-              {t(draft.basedOn ? 'taskRevisionNotice' : 'taskDataNotice', {
-                provider: PROVIDER_PRESETS[provider].label,
-              })}
-            </p>
-            <Button
-              type="submit"
-              disabled={
-                !ready ||
-                picking ||
-                !workspace ||
-                (!selected.size &&
-                  !draft.basedOn &&
-                  !draft.pluginSources?.some((s) => !research || !s.automatic) &&
-                  !(research && catalog.length)) ||
-                !draft.objective.trim()
+            value={draft.objective}
+            placeholder={t(draft.basedOn ? 'taskRevisionExample' : 'taskComposePrompt')}
+            onChange={(event) => setDraft({ objective: event.target.value })}
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Enter' &&
+                (event.ctrlKey || event.metaKey) &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault()
+                submit()
               }
-            >
-              {t('taskStartAction')} <TaskIcon name="arrow" size={16} />
-            </Button>
-          </div>
-        </form>
-        <section className={styles.card}>
-          <div className={styles.cardTitle}>
-            <h2>{t('taskSources')}</h2>
-            {workspace ? (
-              <IconButton
-                icon={<IconRefreshOutline16 />}
-                disabled={picking}
-                tooltip={t('taskRefresh')}
-                onClick={() => void pickFolder(workspace.id, draft.files)}
-              />
-            ) : null}
-          </div>
-          <button
-            className={styles.folder}
-            type="button"
-            aria-label={t(workspace ? 'taskChangeFolder' : 'taskChooseFolder')}
-            disabled={picking || !ready}
-            onClick={() => {
-              setQuery('')
-              void pickFolder()
             }}
-          >
-            <span className={styles.folderIcon}>
-              <TaskIcon name="folder" size={23} />
-            </span>
-            <span className={styles.folderText}>
-              <strong>
-                {picking
-                  ? t('taskPickingFolder')
-                  : workspace
-                    ? folderName(workspace.path)
-                    : t('taskChooseFolder')}
-              </strong>
-              <small title={draft.path}>
-                {workspace?.path || draft.path || t('taskSourceTypes')}
-              </small>
-            </span>
-            {workspace ? (
-              <small className={styles.folderChange}>{t('taskChangeFolder')}</small>
-            ) : (
-              <TaskIcon name="arrow" size={15} />
-            )}
-          </button>
-          {workspace && workspace.files.length > 0 ? (
-            <div className={styles.filesPanel}>
-              <div className={styles.search}>
-                <IconSearchOutline16 />
-                <input
-                  type="search"
-                  value={query}
-                  aria-label={t('taskFindFiles')}
-                  placeholder={t('taskFindFiles')}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </div>
-              <div className={styles.selection}>
-                <span>
-                  {t('taskSelection', { selected: selected.size, total: workspace.files.length })}
-                </span>
+          />
+          {draft.files.length > 0 && (
+            <div className={styles.chips}>
+              {draft.files.slice(0, 3).map((name) => (
                 <button
+                  key={name}
                   type="button"
-                  className={styles.textButton}
-                  disabled={picking || !visible.length}
-                  onClick={() =>
-                    toggle(
-                      visible.map((f) => f.name),
-                      !allVisible
-                    )
+                  data-kind={
+                    /\.xlsx?$/i.test(name) ? 'sheet' : /\.docx?$/i.test(name) ? 'word' : undefined
                   }
+                  onClick={() => setPanel('files')}
+                  title={name}
                 >
-                  {t(allVisible ? 'taskUncheckVisible' : 'taskCheckVisible')}
-                </button>
-              </div>
-              <div className={styles.files}>
-                {visible.map((file) => (
-                  <label key={file.name} className={styles.file}>
-                    <input
-                      type="checkbox"
-                      disabled={picking}
-                      checked={selected.has(file.name)}
-                      onChange={(e) => toggle([file.name], e.currentTarget.checked)}
-                    />
-                    <span title={file.name}>{file.name}</span>
-                    <small>
-                      {file.bytes < 1024 * 1024
-                        ? Math.ceil(file.bytes / 1024) + ' KB'
-                        : (file.bytes / (1024 * 1024)).toFixed(1) + ' MB'}
-                    </small>
-                  </label>
-                ))}
-                {!visible.length ? <p className={styles.note}>{t('taskNoMatch')}</p> : null}
-              </div>
-            </div>
-          ) : workspace ? (
-            <p className={styles.note}>{t('taskNoSources')}</p>
-          ) : null}
-          {workspace?.limited ? <p className={styles.note}>{t('taskScanLimited')}</p> : null}
-          {workspace && workspace.skipped > 0 ? (
-            <p className={styles.note}>{t('taskSkippedFiles', { count: workspace.skipped })}</p>
-          ) : null}
-          {message ? (
-            <p className={styles.notice} role="status">
-              {t(message.key, message.params)}
-            </p>
-          ) : null}
-          {recent.length ? (
-            <div className={styles.recentFolders}>
-              <span>{t('taskRecentFolders')}</span>
-              {recent.map(([id, path]) => (
-                <button
-                  type="button"
-                  disabled={picking}
-                  key={id}
-                  title={path}
-                  onClick={() => {
-                    setQuery('')
-                    void pickFolder(id)
-                  }}
-                >
-                  <TaskIcon name="folder" size={15} />
-                  {folderName(path)}
+                  <TaskIcon name="file" size={14} />
+                  <span>{name}</span>
                 </button>
               ))}
+              {draft.files.length > 3 && (
+                <button
+                  type="button"
+                  onClick={() => setPanel('files')}
+                  aria-label={t('taskManageFiles')}
+                >
+                  +{draft.files.length - 3}
+                </button>
+              )}
             </div>
-          ) : null}
-          <div className={styles.pluginSources}>
-            <div className={styles.cardTitle}>
-              <h2>{t('pluginSources')}</h2>
-              <button
-                type="button"
-                className={styles.textButton}
-                disabled={!ready}
-                onClick={() => setPickerOpen(true)}
-              >
-                {t('pluginAddSource')}
-              </button>
-            </div>
-            {draft.pluginSources?.length ? (
+          )}
+          {!!draft.pluginSources?.length && (
+            <div className={styles.attached}>
               <PluginSourceList
                 sources={draft.pluginSources}
                 onRemove={(id) =>
                   setDraft({ pluginSources: draft.pluginSources?.filter((p) => p.id !== id) })
                 }
               />
-            ) : null}
-            {!research && !draft.citeSources && draft.pluginSources?.some((s) => s.url) && (
-              <label className={styles.includeLinks}>
-                <input
-                  type="checkbox"
-                  checked={draft.includePluginLinks !== false}
-                  onChange={(e) => setDraft({ includePluginLinks: e.currentTarget.checked })}
-                />
-                {t('pluginIncludeLinks')}
-              </label>
-            )}
-            {(draft.pluginSources?.length || research) && !workspace ? (
-              <p className={styles.note}>{t('pluginOutputFolder')}</p>
-            ) : null}
+              {!research && !draft.citeSources && draft.pluginSources.some((s) => s.url) && (
+                <label className={shared.includeLinks}>
+                  <input
+                    type="checkbox"
+                    checked={draft.includePluginLinks !== false}
+                    onChange={(e) => setDraft({ includePluginLinks: e.target.checked })}
+                  />
+                  {t('pluginIncludeLinks')}
+                </label>
+              )}
+            </div>
+          )}
+          <div className={styles.tools}>
+            <button
+              type="button"
+              className={styles.addPlugin}
+              disabled={!ready}
+              onClick={() => setPanel('plugins')}
+              aria-label={t('pluginAddSource')}
+              title={t('pluginAddSource')}
+            >
+              <TaskIcon name="add" size={18} />
+              <span>{t('pluginAddSource')}</span>
+            </button>
+            <TaskModelPicker />
+            <button
+              type="submit"
+              className={styles.send}
+              aria-label={t('taskStartAction')}
+              title={t('taskStartAction')}
+              disabled={!canStart}
+            >
+              <TaskIcon name="send" size={19} />
+              <span className={styles.srOnly}>{t('taskStartAction')}</span>
+            </button>
           </div>
-        </section>
-      </div>
-      {pickerOpen && (
-        <TaskSourceDialog title={t('pluginAddSource')} onClose={() => setPickerOpen(false)}>
-          <PluginCenter onAttached={() => setPickerOpen(false)} />
+        </div>
+        <div className={styles.workspaceBar}>
+          <button
+            className={styles.spaceChoice}
+            type="button"
+            disabled={picking || !ready}
+            aria-label={t(workspace ? 'taskChangeFolder' : 'taskChooseFolder')}
+            title={workspace?.path ?? t('taskChooseFolder')}
+            onClick={() => void pickFolder()}
+          >
+            <TaskIcon name="folder" size={15} />
+            <span>
+              {picking
+                ? t('taskPickingFolder')
+                : workspace
+                  ? folderName(workspace.path)
+                  : t('taskChooseFolder')}
+            </span>
+            <TaskIcon name="down" size={11} />
+          </button>
+          <button
+            className={styles.fileChoice}
+            type="button"
+            aria-label={t('taskManageFiles')}
+            onClick={() => setPanel('files')}
+          >
+            <TaskIcon name="files" size={15} />
+            <span>{t('taskFileCount', { count: draft.files.length })}</span>
+          </button>
+          <label className={styles.researchToggle} title={researchHint}>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={research}
+              disabled={!ready || (!research && !catalog.length)}
+              aria-describedby="task-research-hint"
+              onChange={(e) => setDraft({ research: e.target.checked })}
+            />
+            {t('researchEnable')}
+          </label>
+          <span id="task-research-hint" className={styles.srOnly}>
+            {researchHint}
+          </span>
+        </div>
+      </form>
+      {message && (
+        <p className={shared.notice} role="status">
+          {t(message.key, message.params)}
+        </p>
+      )}
+      {!workspace && draft.objective.trim() && (
+        <p className={styles.usage}>{t('pluginOutputFolder')}</p>
+      )}
+      {workspace && (
+        <details className={styles.usage}>
+          <summary>{t('taskProcessingInfo')}</summary>
+          <p>
+            {t(draft.basedOn ? 'taskRevisionNotice' : 'taskDataNotice', {
+              provider: PROVIDER_PRESETS[provider].label,
+            })}
+          </p>
+          {research && <p>{researchHint}</p>}
+        </details>
+      )}
+      {panel === 'files' && (
+        <TaskSourceDialog title={t('taskManageFiles')} onClose={() => setPanel(null)}>
+          <TaskFiles />
         </TaskSourceDialog>
       )}
-    </>
+      {panel === 'plugins' && (
+        <TaskSourceDialog title={t('pluginAddSource')} onClose={() => setPanel(null)}>
+          <PluginCenter onAttached={() => setPanel(null)} />
+        </TaskSourceDialog>
+      )}
+    </div>
   )
 }

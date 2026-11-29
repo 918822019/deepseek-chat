@@ -32,25 +32,37 @@ export async function researchTask(
   await progress({ key: 'researchPlanning', params: { count: catalog.length } })
   let plan
   try {
-    const text = await taskModelText(options, {
-      system: plannerInstructions,
-      maxTokens: 1000,
-      limit: 12000,
-      input: {
-        objective: options.objective,
-        catalog: catalog.map(({ id, config, tool }) => ({
-          id,
-          plugin: config.name,
-          tool: tool.name,
-          description: tool.description,
-          inputs: [
-            ...(tool.queryParam ? ['query'] : []),
-            ...(tool.repository ? ['repository'] : []),
-          ],
-        })),
-      },
-    })
-    plan = parseResearchPlan(text, catalog)
+    const requestPlan = (repair = false) =>
+      taskModelText(options, {
+        system:
+          plannerInstructions +
+          (repair
+            ? ' Recreate the plan as JSON only. The tool field must be a catalog ID such as T1, not a tool name. Use the listed inputs.'
+            : ''),
+        maxTokens: 4096,
+        limit: 12000,
+        input: {
+          objective: options.objective,
+          catalog: catalog.map(({ id, config, tool }) => ({
+            id,
+            plugin: config.name,
+            tool: tool.name,
+            description: tool.description,
+            inputs: [
+              ...(tool.queryParam ? ['query'] : []),
+              ...(tool.repository ? ['repository'] : []),
+            ],
+          })),
+        },
+      })
+    const text = await requestPlan()
+    try {
+      plan = parseResearchPlan(text, catalog)
+    } catch {
+      signal.throwIfAborted()
+      await progress({ key: 'researchRepairPlan' })
+      plan = parseResearchPlan(await requestPlan(true), catalog)
+    }
   } catch {
     signal.throwIfAborted()
     await progress({ key: 'researchPlanFailed' })

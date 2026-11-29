@@ -151,8 +151,11 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
         resolved === 'top'
           ? Math.max(VIEWPORT_PADDING, rect.top - offset - height)
           : rect.bottom + offset,
-      right: Math.max(VIEWPORT_PADDING, window.innerWidth - rect.right),
-      maxHeight: height,
+      left: clampLeft(
+        alignLeft(rect, floating.offsetWidth, align, alignOffset),
+        floating.offsetWidth
+      ),
+      maxHeight: Math.min(maxHeight, available),
     })
   }, [align, alignOffset, applyPosition, floatingRef, getAnchor, maxHeight, minSpace, offset, side])
 

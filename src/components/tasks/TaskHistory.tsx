@@ -2,17 +2,11 @@ import { useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
 import type { TaskRun } from '../../services/tasks/history.js'
-import {
-  goToHistory,
-  goToTasks,
-  taskLabels,
-  useTaskStore,
-  viewTask,
-} from '../../services/tasks/store.js'
+import { goToTasks, taskLabels, useTaskStore, viewTask } from '../../services/tasks/store.js'
 import { Button } from '../base/Button.js'
 import { IconSearchOutline16 } from '../base/icons.js'
 import { TaskIcon } from './TaskIcon.js'
-import { folderName } from './TaskComposer.js'
+import { folderName } from './TaskFiles.js'
 import styles from './Workbench.module.css'
 
 export function TaskStatus({ run }: { run: TaskRun }) {
@@ -26,7 +20,7 @@ export function TaskStatus({ run }: { run: TaskRun }) {
   )
 }
 
-export function TaskHistory({ recent = false }: { recent?: boolean }) {
+export function TaskHistory() {
   const t = useTranslate()
   const locale = useSettings((s) => s.locale)
   const runs = useTaskStore((s) => s.runs)
@@ -39,34 +33,20 @@ export function TaskHistory({ recent = false }: { recent?: boolean }) {
     hour: '2-digit',
     minute: '2-digit',
   })
-  if (recent && !runs.length) {
-    return null
-  }
-  const visible = recent
-    ? runs.slice(0, 4)
-    : runs.filter(
-        (run) =>
-          (!filter || run.status === filter) &&
-          [run.title, run.objective, run.workspacePath]
-            .join('\n')
-            .toLocaleLowerCase()
-            .includes(query.trim().toLocaleLowerCase())
-      )
+  const visible = runs.filter(
+    (run) =>
+      (!filter || run.status === filter) &&
+      [run.title, run.objective, run.workspacePath]
+        .join('\n')
+        .toLocaleLowerCase()
+        .includes(query.trim().toLocaleLowerCase())
+  )
   return (
-    <section className={recent ? styles.recentTasks : undefined}>
+    <section>
       <div className={styles.sectionHeading}>
-        {recent ? (
-          <h2>{t('taskLatest')}</h2>
-        ) : (
-          <h1 className={styles.heading}>{t('taskHistory')}</h1>
-        )}
-        {recent ? (
-          <button className={styles.textButton} onClick={goToHistory}>
-            {t('taskViewAll')} <TaskIcon name="arrow" size={14} />
-          </button>
-        ) : null}
+        <h1 className={styles.heading}>{t('taskHistory')}</h1>
       </div>
-      {!recent && runs.length ? (
+      {runs.length ? (
         <div className={styles.filters}>
           <div className={styles.search}>
             <IconSearchOutline16 />

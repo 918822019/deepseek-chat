@@ -4,8 +4,11 @@
  * 声明 deepseek_web_search / deepseek_read_url 或设置 safety_check.level 为 high 时进入扩展模式。
  */
 
-export type ChatModel = 'deepseek-flash' | 'deepseek-v4-pro'
-export const DEFAULT_CHAT_MODEL: ChatModel = 'deepseek-flash'
+export const CHAT_MODELS = ['deepseek-flash', 'deepseek-v4-pro'] as const
+export type ChatModel = (typeof CHAT_MODELS)[number]
+export const DEFAULT_CHAT_MODEL: ChatModel = CHAT_MODELS[0]
+export const selectedChatModel = (value: string) =>
+  CHAT_MODELS.find((id) => id === value) ?? DEFAULT_CHAT_MODEL
 
 // ---------- 响应：内容块 ----------
 

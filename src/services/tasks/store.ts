@@ -3,7 +3,7 @@ import type { TranslationKey, TranslationMessage } from '../../i18n/index.js'
 import { numberedReferences, sourceLabel, sourceReferences } from '../pluginResults.js'
 import { ApiError } from '../api/client.js'
 import { resolveProvider } from '../api/providers.js'
-import { DEFAULT_CHAT_MODEL } from '../api/types.js'
+import { selectedChatModel } from '../api/types.js'
 import { useSettings } from '../settings.js'
 import { usePlugins, type PluginSource, type PluginResult } from '../plugins.js'
 import { researchCatalog } from '../researchTools.js'
@@ -450,6 +450,7 @@ export function startTask() {
     return
   }
   const endpoint = resolveProvider(provider, { model: providerModel, baseUrl: providerBaseUrl })
+  const chatModel = selectedChatModel(providerModel)
   const id = crypto.randomUUID()
   const now = Date.now()
   let run: TaskRun = {
@@ -464,7 +465,7 @@ export function startTask() {
     research,
     citeSources,
     basedOn: draft.basedOn,
-    model: endpoint?.model ?? DEFAULT_CHAT_MODEL,
+    model: endpoint?.model ?? chatModel,
     createdAt: now,
     updatedAt: now,
     status: 'running',
@@ -548,6 +549,7 @@ export function startTask() {
         const warnings = await researchTask({
           apiKey,
           provider: endpoint,
+          chatModel,
           signal,
           objective,
           catalog,
@@ -600,8 +602,10 @@ export function startTask() {
       const markdown = await generateTaskMarkdown({
         apiKey,
         provider: endpoint,
+        chatModel,
         locale,
         objective,
+        externalLookupFailed: Boolean(run.researchWarnings && !sources.some((s) => s.origin)),
         sources,
         signal,
         priorTitle: run.basedOn?.title,

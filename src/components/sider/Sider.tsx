@@ -71,9 +71,9 @@ export const Sider = ({
   }, [])
 
   return (
-    <div className={clsx(styles.sider, mobile && styles.mobile)}>
+    <div className={clsx(styles.sider, mobile && styles.mobile)} data-workspace={onNewTask ? '' : undefined}>
       <div className={styles.top}>
-        <div className={styles.appName}>{t(onNewTask ? 'desktopWorkspace' : 'appName')}</div>
+        <div className={styles.appName}>{onNewTask && <TaskIcon name="layers" size={19} />}{t(onNewTask ? 'desktopWorkspace' : 'appName')}</div>
         <IconButton
           size="m"
           icon={<IconPanelLeftOutline16 />}
@@ -83,7 +83,7 @@ export const Sider = ({
         />
       </div>
       {onNewTask ? (
-        <button type="button" className={clsx(styles.newChat, styles.newTask)} onClick={onNewTask}>
+        <button type="button" className={clsx(styles.newChat, styles.newTask)} aria-current={page === 'compose' ? 'page' : undefined} onClick={onNewTask}>
           <span className={styles.newChatIcon}>
             <TaskIcon name="add" size={16} />
           </span>
@@ -137,7 +137,7 @@ export const Sider = ({
       ) : null}
       <div className={styles.listWrap}>
         <div className={styles.list}>
-          {onNewTask && (page === 'chat' || page === 'detail') && runs.length > 0 ? (
+          {onNewTask && runs.length > 0 ? (
             <div className={styles.section}>
               <div className={styles.sectionHeader}>{t('taskLatest')}</div>
               {runs.slice(0, 5).map((run) => (

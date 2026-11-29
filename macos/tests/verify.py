@@ -39,14 +39,22 @@ class Model(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', 'Authorization, Content-Type')
         self.end_headers()
+
+    def do_GET(self):
+        assert self.path == '/v1/models' and self.headers['Authorization'] == 'Bearer local-test-only'
+        self.send_response(200)
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Content-Type', 'application/json')
+        self.end_headers()
+        self.wfile.write(json.dumps({'data':[{'id':'workspace-ci'},{'id':'workspace-ci-selected'}]}).encode())
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         prompt = json.loads(request['messages'][-1]['content'])
-        assert self.path == '/v1/chat/completions' and request['model'] == 'workspace-ci'
+        assert self.path == '/v1/chat/completions' and request['model'] == 'workspace-ci-selected'
         assert self.headers['Authorization'] == 'Bearer local-test-only'
         if 'catalog' in prompt:
             assert set(prompt) == {'objective', 'catalog'}

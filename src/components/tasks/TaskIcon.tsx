@@ -7,6 +7,13 @@ const paths = {
   plugin: 'M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-12 0V8Zm6 9v4',
   arrow: 'M5 12h14 M14 7l5 5-5 5',
   add: 'M12 5v14 M5 12h14',
+  layers: 'm12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',
+  send: 'M12 19V5m-6 6 6-6 6 6',
+  calendar: 'M4 6h16v15H4z M4 10h16 M8 3v5 M16 3v5 M8 14h2 M13 14h3 M8 17h4',
+  compare: 'M4 4h7v14H4z M14 7h6v14h-6z M6 8h3 M6 11h3 M16 11h2 M16 14h2',
+  globe: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18 M12 3c4 4 4 14 0 18-4-4-4-14 0-18Z',
+  files: 'M8 3h8l4 4v13H8z M15 3v5h5 M5 7H3v15h12v-1',
+  down: 'm6 9 6 6 6-6',
 } as const
 
 export const TaskIcon = ({ name, size = 18 }: { name: keyof typeof paths; size?: number }) => (

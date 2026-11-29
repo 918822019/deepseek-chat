@@ -25,26 +25,31 @@ export function TaskWorkbench({ collapsed }: { collapsed: boolean }) {
     scroll.current?.scrollTo(0, 0)
   }, [page, selectedId])
   return (
-    <section className={styles.workbench}>
-      <header className={clsx(styles.topbar, collapsed && styles.collapsed)}>
-        <div className={styles.barLabel}>
-          {mobile ? (
-            <IconButton
-              size="m"
-              icon={<IconMenuOutline20 />}
-              aria-label={t('expandSiderbarButton')}
-              onClick={openMobileSider}
-            />
-          ) : (
-            <TaskIcon name="tasks" />
-          )}
-          <span>{t('taskWorkspace')}</span>
-        </div>
-        <button className={styles.topAction} onClick={page === 'history' ? goToTasks : goToHistory}>
-          <TaskIcon name={page === 'history' ? 'add' : 'history'} size={16} />
-          {t(page === 'history' ? 'newTask' : 'taskHistory')}
-        </button>
-      </header>
+    <section className={styles.workbench} data-compose={page === 'compose' ? '' : undefined}>
+      {(page !== 'compose' || mobile) && (
+        <header className={clsx(styles.topbar, collapsed && styles.collapsed)}>
+          <div className={styles.barLabel}>
+            {mobile ? (
+              <IconButton
+                size="m"
+                icon={<IconMenuOutline20 />}
+                aria-label={t('expandSiderbarButton')}
+                onClick={openMobileSider}
+              />
+            ) : (
+              <TaskIcon name="tasks" />
+            )}
+            <span>{t('taskWorkspace')}</span>
+          </div>
+          <button
+            className={styles.topAction}
+            onClick={page === 'history' ? goToTasks : goToHistory}
+          >
+            <TaskIcon name={page === 'history' ? 'add' : 'history'} size={16} />
+            {t(page === 'history' ? 'newTask' : 'taskHistory')}
+          </button>
+        </header>
+      )}
       <div className={styles.scroll} ref={scroll}>
         <div className={styles.body}>
           {historyError ? (
@@ -56,10 +61,7 @@ export function TaskWorkbench({ collapsed }: { collapsed: boolean }) {
             </div>
           ) : null}
           {page === 'compose' ? (
-            <>
-              <TaskComposer />
-              <TaskHistory recent />
-            </>
+            <TaskComposer />
           ) : page === 'plugins' ? (
             <PluginCenter />
           ) : page === 'detail' && run ? (

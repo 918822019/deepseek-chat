@@ -14,7 +14,12 @@ if (!window.isSecureContext || !crypto.randomUUID || !navigator.locks) throw Err
 const choose = await until(() => [...(main()?.querySelectorAll('button') ?? [])].find(b =>
   b.textContent.includes('选择本地文件夹') && !b.disabled), 'Folder picker')
 choose.click()
+const files = await until(() => main().querySelector('button[aria-label="选择任务文件"]') &&
+  main().querySelector('button[title="会议.docx"]'), 'Selected folder')
+files.click()
 await until(() => main()?.querySelectorAll('input[type="checkbox"]:not([role="switch"]):checked').length === 2, 'Word and Excel selection')
+active().querySelector('button[aria-label="关闭"]').click()
+await until(() => !main().querySelector('dialog[open]'), 'Return to task')
 const click = async name => (await until(() => button(name), name)).click()
 const field = async (label, value) => {
   const control = await until(() => [...active().querySelectorAll('label')].find(l => l.textContent.trim().startsWith(label))?.control, label)
@@ -24,6 +29,11 @@ const field = async (label, value) => {
 const goal = '汇总负责人和预算，标明资料文件名。'
 if (Object.keys(localStorage).some(key => key.startsWith('chat-demo:api-key'))) throw Error('Second launch must use Keychain in a fresh web profile')
 await field('任务目标', goal)
+main().querySelector('button[aria-label="选择模型"]').click()
+const chosen = await until(() => [...document.querySelectorAll('[role=option]')].find(o => o.textContent.trim() === 'workspace-ci-selected'), 'Live model catalogue')
+chosen.click()
+await until(() => main().querySelector('button[aria-label="选择模型"]')?.textContent.includes('workspace-ci-selected'), 'Task model updated')
+if (main().querySelector('#task-objective').value !== goal) throw Error('Model selection lost the task draft')
 const addSources = await until(() => button('添加插件资料'), 'Add plugin sources')
 addSources.focus()
 addSources.click()
