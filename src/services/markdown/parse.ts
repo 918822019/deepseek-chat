@@ -1,4 +1,4 @@
-import type { Node as MdAstNode, Nodes, Parent, RootContent, Root, Text } from 'mdast'
+import type { Link, Node as MdAstNode, Nodes, Parent, RootContent, Root, Text } from 'mdast'
 import { findAndReplace } from 'mdast-util-find-and-replace'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
@@ -33,7 +33,15 @@ const text = (value: string): Text => ({ type: 'text', value })
  */
 export function toMdAst(
   input: string,
-  { sources, disableLink }: { sources: Source[] | undefined; disableLink: boolean }
+  {
+    sources,
+    disableLink,
+    references,
+  }: {
+    sources: Source[] | undefined
+    disableLink: boolean
+    references?: ReadonlyMap<number, string>
+  }
 ): Root {
   const ast = fromMarkdown(input, {
     extensions: [
@@ -55,6 +63,19 @@ export function toMdAst(
         },
       ],
       { ignore: ['linkReference'] }
+    )
+  }
+  if (!disableLink && references?.size) {
+    findAndReplace(
+      ast,
+      [
+        /\[S([1-9]\d*)\]/g,
+        (marker: string, index: string): Link | false => {
+          const url = references.get(Number(index))
+          return url ? { type: 'link', url, children: [text(marker)] } : false
+        },
+      ],
+      { ignore: ['link', 'linkReference', 'image'] }
     )
   }
   const raw = (node: Nodes) => input.slice(node.position?.start.offset, node.position?.end.offset)

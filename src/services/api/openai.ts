@@ -12,6 +12,8 @@ export type OpenAIProvider = {
   thinkingTemplate?: boolean
 }
 
+export class OpenAIStreamInterrupted extends Error {}
+
 type OpenAIContent =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string } }
@@ -228,7 +230,7 @@ export async function* streamOpenAI(
     }
   }
   if (requireComplete && finishReason !== 'stop' && finishReason !== 'length') {
-    throw new Error('Model stream ended without a successful finish reason.')
+    throw new OpenAIStreamInterrupted('Model stream ended without a successful finish reason.')
   }
   for (const part of splitter.push('', true)) {
     yield* emit(part.kind, part.text)

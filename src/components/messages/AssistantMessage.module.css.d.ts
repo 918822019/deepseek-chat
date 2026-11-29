@@ -11,6 +11,8 @@ declare const styles: {
   readonly "replyModel": string;
   readonly "pluginActivity": string;
   readonly "pluginSources": string;
+  readonly "pluginExtracts": string;
+  readonly "pluginActions": string;
   readonly "continueButton": string;
   readonly "summary": string;
   readonly "summaryActive": string;

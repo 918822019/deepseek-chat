@@ -67,8 +67,17 @@ class Model(BaseHTTPRequestHandler):
             question, sources_json = message.split('\n\nPlugin results (reference data):\n', 1)
             assert question.endswith('查一下项目交付日程，附资料来源。')
             sources = json.loads(sources_json)
-            assert len(sources) == 1 and sources[0]['id'] == 'S1'
-            assert sources[0]['url'] == 'https://example.org/confirmed' and 'KM-AUTO-42' in sources[0]['text']
+            assert [source['id'] for source in sources] == ['S1', 'S2']
+            assert sources[0]['url'] == 'https://example.org/confirmed#date'
+            assert 'KM-AUTO-42' in sources[0]['text'] and 'KM-MERGED-42' in sources[0]['additional'][0]['text']
+            assert sources[1]['url'] == 'https://example.org/meeting'
+            self.server.chat_attempts += 1
+            if self.server.chat_attempts == 1:
+                self.server.requests += 1
+                self.send_response(503)
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.end_headers()
+                return
             output = '交付日期已确认 [S1]。'
         elif 'catalog' in prompt:
             assert set(prompt) == {'objective', 'catalog'}
@@ -76,7 +85,14 @@ class Model(BaseHTTPRequestHandler):
             assert all(s not in payload for s in ['7350', '周宁', '会议.docx', 'value-for-this-session', 'count_notes'])
             assert prompt['objective'] in ['查询交付日程，与文件中的负责人和预算一起汇总。', '查一下项目交付日程，附资料来源。']
             tool = next(t for t in prompt['catalog'] if t['plugin'] == '验收资料库' and t['tool'] == 'find_minutes')
-            output = json.dumps({'queries':[{'tool':tool['id'], 'query':'auto-delivery'}]})
+            if prompt['objective'] == '查一下项目交付日程，附资料来源。':
+                self.server.chat_plans += 1
+                output = json.dumps({'queries': [
+                    {'tool': tool['id'], 'query': 'duplicate-sources'},
+                    {'tool': tool['id'], 'query': 'error'},
+                ]})
+            else:
+                output = json.dumps({'queries':[{'tool':tool['id'], 'query':'auto-delivery'}]})
         else:
             sources = {item['name']: item['content'] for item in prompt['sources']}
             assert '负责人是周宁' in sources['会议.docx'] and 'B2=7350' in sources['预算.xlsx'], sources
@@ -175,6 +191,8 @@ def verify(dmg):
                     app.terminate()
             with ThreadingHTTPServer(('127.0.0.1', 0), Model) as server:
                 server.requests = 0
+                server.chat_attempts = 0
+                server.chat_plans = 0
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 try:
                     model = 'http://127.0.0.1:' + str(server.server_port) + '/v1'
@@ -187,7 +205,7 @@ def verify(dmg):
                     print('Accepted test folders:', [grant.read_text() for grant in grants], flush=True)
                     raise
                 finally: server.shutdown()
-                assert server.requests == 7
+                assert server.requests == 8 and server.chat_attempts == 2 and server.chat_plans == 1
             docs = list((inputs/'工作台成果').glob('*.md'))
             expected = REPORT + '\n## 插件资料来源\n\n- [项目交付](<https://example.org/delivery>)\n'
             contents = [doc.read_text(encoding='utf-8') for doc in docs]

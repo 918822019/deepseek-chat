@@ -1,16 +1,17 @@
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
-import { continueReply, regenerateReply } from '../../services/chat/store.js'
+import { searchSummary, sourceExtract } from '../../services/chat/research.js'
+import { continueReply, regenerateReply, type SearchRetry } from '../../services/chat/store.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
 import { ensureModelConnection, openSettings } from '../settings/settingsDialogState.js'
 import { modelName } from '../settings/modelChoices.js'
 import { showToast } from '../base/toastState.js'
-import { sourceUrl } from '../../services/pluginResults.js'
+import { numberedReferences, sourceUrl } from '../../services/pluginResults.js'
 import { IconButton } from '../base/IconButton.js'
 import { Button } from '../base/Button.js'
 import { Markdown } from '../markdown/Markdown.js'
@@ -56,17 +57,52 @@ export const AssistantMessage = memo(function AssistantMessage({
   const responseText = [answer?.text, notice?.presentation === 'response' ? notice.text : null]
     .filter(Boolean)
     .join('\n\n')
-  const copyText = responseText || notice?.text
   const waiting = streaming && view.steps.length === 0 && !view.answer && !message.thinking
   const summaryEntry = `${message.id}-summary`
   const research = message.pluginResearch
-  const latestResearch = research?.activity.at(-1)
+  const researchStatus = research && searchSummary(research, streaming)
+  const pluginSources = research?.sources
+  const referenceLinks = useMemo(
+    () =>
+      new Map(
+        (pluginSources ?? []).flatMap((source, index) => {
+          const url = sourceUrl(source.url)
+          return url ? [[index + 1, url.href] as const] : []
+        })
+      ),
+    [pluginSources]
+  )
+  const copyText =
+    responseText && !streaming && !refused && pluginSources?.length
+      ? responseText +
+        '\n' +
+        numberedReferences(
+          pluginSources.map((source, index) => ({
+            id: 'S' + (index + 1),
+            name: source.title,
+            url: source.url,
+            origin: source.plugin,
+          })),
+          t('chatPluginSources')
+        )
+      : responseText || notice?.text
+  const regenerate = (retry?: SearchRetry) => {
+    if (!ensureModelConnection()) {
+      return
+    }
+    const issue = regenerateReply(sessionId, message.id, retry)
+    if (issue) {
+      showToast(issue)
+      return
+    }
+    stopReadAloud()
+  }
   return (
     <div className={styles.message}>
-      {research && latestResearch && (
+      {research && researchStatus && (
         <details className={styles.pluginActivity}>
-          <summary>
-            {streaming ? t(latestResearch.key, latestResearch.params) : t('chatPluginActivity')}
+          <summary aria-label={t('chatPluginActivity')}>
+            {t(researchStatus.key, researchStatus.params)}
           </summary>
           <ul>
             {research.activity.map((entry, index) => (
@@ -91,6 +127,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           cacheKey={message.id}
           disableLink={false}
           sources={view.sources}
+          references={referenceLinks}
         />
       ) : null}
       {waiting ? (
@@ -155,13 +192,14 @@ export const AssistantMessage = memo(function AssistantMessage({
           </span>
         </div>
       ) : null}
-      {!!research?.sources.length && (
+      {!!pluginSources?.length && (
         <div className={styles.pluginSources}>
           <strong>{t('chatPluginSources')}</strong>
           <ol>
-            {research.sources.map((source, index) => {
+            {pluginSources.map((source, index) => {
               const url = sourceUrl(source.url)
               const label = `[S${index + 1}] ${source.title}`
+              const extracts = [source, ...(source.additional ?? [])]
               return (
                 <li key={index}>
                   {url ? (
@@ -172,10 +210,48 @@ export const AssistantMessage = memo(function AssistantMessage({
                     label
                   )}
                   <span>{source.plugin}</span>
+                  <details className={styles.pluginExtracts}>
+                    <summary>{t('chatSourceExtracts', { count: extracts.length })}</summary>
+                    {extracts.map((extract, extractIndex) => {
+                      const passage = sourceUrl(extract.url)
+                      return (
+                        <div key={extractIndex}>
+                          <pre>{sourceExtract(extract.text)}</pre>
+                          {passage && passage.href !== url?.href && (
+                            <a href={passage.href} target="_blank" rel="noreferrer">
+                              {t('chatSourcePassage')}
+                            </a>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </details>
                 </li>
               )
             })}
           </ol>
+        </div>
+      )}
+      {research && !streaming && !refused && (
+        <div className={styles.pluginActions}>
+          {!!pluginSources?.length && (
+            <Button
+              variant={message.status === 'error' ? 'primary' : 'outlined'}
+              size="s"
+              disabled={busy}
+              title={t('chatSearchReuseHint')}
+              onClick={() => regenerate('reuse')}
+            >
+              {t(
+                message.status === 'error' || message.status === 'stopped'
+                  ? 'chatSearchRetry'
+                  : 'chatSearchReuse'
+              )}
+            </Button>
+          )}
+          <Button variant="outlined" size="s" disabled={busy} onClick={() => regenerate('refresh')}>
+            {t('chatSearchRefresh')}
+          </Button>
         </div>
       )}
       {streaming ? null : (
@@ -191,17 +267,7 @@ export const AssistantMessage = memo(function AssistantMessage({
               tooltip={t('regenerate')}
               tooltipPlacement="bottom"
               disabled={busy || refused}
-              onClick={() => {
-                if (!ensureModelConnection()) {
-                  return
-                }
-                const notice = regenerateReply(sessionId, message.id)
-                if (notice) {
-                  showToast(notice)
-                  return
-                }
-                stopReadAloud()
-              }}
+              onClick={() => regenerate()}
             />
           </div>
           {message.provider && message.model && (

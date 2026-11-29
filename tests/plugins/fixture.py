@@ -37,6 +37,12 @@ def respond(message):
                 result = {'content': [], 'structuredContent': {'results': [
                     {'title': '交付日程', 'content': 'KM-AUTO-42 已确认交付日程。', 'url': 'https://example.org/confirmed'}
                 ]}}
+            elif query == 'duplicate-sources':
+                result = {'content': [], 'structuredContent': {'results': [
+                    {'title': '交付日程', 'content': 'KM-AUTO-42 已确认交付日程。', 'url': 'https://example.org/confirmed#date'},
+                    {'title': '交付负责人', 'content': 'KM-MERGED-42 已确认负责人。', 'url': 'https://example.org/confirmed?utm_source=fixture#owner'},
+                    {'title': '验收纪要', 'content': 'KM-NOTES-42 验收规则。', 'url': 'https://example.org/meeting'}
+                ]}}
             elif query == 'sources':
                 result = {'content': [], 'structuredContent': {'results': [
                     {'title': '项目交付', 'content': 'KM-42 交付记录', 'contentUrl': 'https://example.org/delivery',

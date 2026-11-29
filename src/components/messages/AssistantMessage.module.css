@@ -152,6 +152,38 @@
   margin-inline-start: 8px;
 }
 
+.pluginSources li + li {
+  margin-top: 6px;
+}
+
+.pluginExtracts {
+  padding: 2px 0 3px;
+}
+
+.pluginExtracts summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.pluginExtracts pre {
+  max-height: 150px;
+  overflow: auto;
+  margin: 4px 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pluginActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .continueButton {
   margin-left: auto;
 }

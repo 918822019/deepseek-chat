@@ -18,6 +18,7 @@ export const Markdown = memo(function Markdown({
   className,
   disableLink,
   sources,
+  references,
 }: {
   content: string
   loading: boolean
@@ -25,12 +26,14 @@ export const Markdown = memo(function Markdown({
   className?: string
   disableLink: boolean
   sources?: Source[]
+  references?: ReadonlyMap<number, string>
 }) {
   const scrollToBottom = useScrollToBottom()
   const throttledMarkdown = useThrottleMarkdownRender(content, loading)
   const ast = useMemo(
-    () => (throttledMarkdown ? toMdAst(throttledMarkdown, { sources, disableLink }) : null),
-    [throttledMarkdown, sources, disableLink]
+    () =>
+      throttledMarkdown ? toMdAst(throttledMarkdown, { sources, disableLink, references }) : null,
+    [throttledMarkdown, sources, disableLink, references]
   )
   return ast ? (
     <MarkdownAstRenderer

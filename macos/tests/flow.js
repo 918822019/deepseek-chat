@@ -140,10 +140,16 @@ const question = await until(() => main()?.querySelector('textarea[placeholder="
 Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(question, '查一下项目交付日程，附资料来源。')
 question.dispatchEvent(new Event('input', { bubbles: true }))
 ;(await until(() => main()?.querySelector('button[aria-label="发送"][aria-disabled="false"]'), 'Send chat with search')).click()
-await until(() => main()?.querySelector('.ds-assistant-message-main-content')?.textContent.includes('交付日期已确认'), 'Chat used plugin search results')
-const citedSource = await until(() => main()?.querySelector('a[href="https://example.org/confirmed"]'), 'Chat source link')
-if (!citedSource.textContent.includes('[S1]')) throw Error('Search source must match the citation number')
-const activity = await until(() => [...main().querySelectorAll('summary')].find(item => item.textContent === '查看搜索过程'), 'Saved search activity')
+const restoreReply = await until(() => button('用已查资料重试'), 'Recovery after answer generation failure')
+await until(() => main().innerText.includes('已取得 2 个来源 · 1 项搜索异常'), 'Partial search status')
+const activity = await until(() => main().querySelector('summary[aria-label="查看搜索过程"]'), 'Saved search activity')
 activity.click()
-await until(() => activity.parentElement.innerText.includes('auto-delivery'), 'Recorded query')
-return 'conversation, revisions, artifact actions and chat plugin search completed'
+await until(() => activity.parentElement.innerText.includes('duplicate-sources') &&
+  activity.parentElement.innerText.includes('合并了 1 条同页结果') &&
+  activity.parentElement.innerText.includes('查询失败'), 'Recorded lookup, merge and failed query')
+restoreReply.click()
+await until(() => main()?.querySelector('.ds-assistant-message-main-content')?.textContent.includes('交付日期已确认'), 'Chat used plugin search results')
+const citedSource = await until(() => main()?.querySelector('.ds-assistant-message-main-content a[href="https://example.org/confirmed#date"]'), 'Inline link for chat citation')
+if (!citedSource.textContent.includes('[S1]')) throw Error('Search source must match the citation number')
+await until(() => main().innerText.includes('使用这轮已保存的 2 个来源'), 'Reuse stays visible in the new version')
+return 'conversation, revisions, artifact actions and chat search recovery completed'
