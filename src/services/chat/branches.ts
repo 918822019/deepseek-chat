@@ -34,6 +34,47 @@ export const getVisibleMessages = (session: Session): Message[] => {
   return path
 }
 
+/** 展开通往目标消息的祖先路径，保留目标之后及其他分支上已选中的版本。 */
+export const selectMessagePath = (session: Session, messageId: string): Session | null => {
+  if (session.rootMessageId === undefined) {
+    return session.messages.some((message) => message.id === messageId) ? session : null
+  }
+
+  const byId = new Map(session.messages.map((message) => [message.id, message]))
+  const changedChildren = new Map<string, string>()
+  const target = byId.get(messageId)
+  if (!target) {
+    return null
+  }
+  let message: Message = target
+  while (message.parentId !== null) {
+    byId.delete(message.id)
+    const parent = message.parentId === undefined ? undefined : byId.get(message.parentId)
+    if (!parent) {
+      return null
+    }
+    if (parent.selectedChildId !== message.id) {
+      changedChildren.set(parent.id, message.id)
+    }
+    message = parent
+  }
+
+  if (session.rootMessageId === message.id && changedChildren.size === 0) {
+    return session
+  }
+  return {
+    ...session,
+    rootMessageId: message.id,
+    messages:
+      changedChildren.size === 0
+        ? session.messages
+        : session.messages.map((item) => {
+            const childId = changedChildren.get(item.id)
+            return childId === undefined ? item : { ...item, selectedChildId: childId }
+          }),
+  }
+}
+
 export type MessageVersions = { ids: string[]; index: number }
 
 /** 一次遍历收集兄弟版本；版本列表未变化时复用旧对象与索引，避免流式正文更新重绘历史消息。 */

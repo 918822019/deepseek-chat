@@ -1,14 +1,14 @@
-# chat-demo
+# DeepSeek 对话
 
 [English](README.md) | 简体中文
 
-基于 DeepSeek API 的静态聊天示例。无需应用后端，浏览器直接请求配置的 API 服务。
+支持 DeepSeek 和兼容模型服务的聊天客户端。网页版可直接连接配置的 API 服务。
 
 本项目可从同一份前端构建 Web、Windows 桌面应用和 Android APK。自托管、打包和 API 设置见[三端构建与分发](docs/distribution.zh-CN.md)。
 
 [打开在线版](https://918822019.github.io/deepseek-chat/) · [下载各平台版本](https://github.com/918822019/deepseek-chat/releases)
 
-首次使用时，请在设置中填写 API Key。DeepSeek 提供[上游网页示例](https://deepseek-ai.github.io/chat-demo/)和[上游发布包](https://github.com/deepseek-ai/deepseek-chat-demo/releases)。
+首次使用时，可在聊天输入框下方添加 API Key，也可以打开「设置 → 模型连接」。DeepSeek 提供[上游网页版](https://deepseek-ai.github.io/chat-demo/)和[上游发布包](https://github.com/deepseek-ai/deepseek-chat-demo/releases)。
 
 ## 运行
 
@@ -77,7 +77,7 @@ Windows 和 Mac 桌面版的侧栏有「插件」入口。要试用，可以选�
 
 ## 数据
 
-在「设置 → 数据管理」选择服务商、地址和模型，输入 API Key 后点击「保存 Key」。重启、升级或从另一个安装目录打开桌面版时，同一系统用户会自动恢复配置。Windows 使用当前用户的 DPAPI 加密保存，Mac 使用登录钥匙串。旧版桌面工作台升级时会迁移当前网页缓存中已有的 Key。可单独点击「测试连接」，也可通过「修改 API Key」更换或移除密钥。
+在「设置 → 模型连接」选择服务商、地址和模型，输入 API Key 后点击「保存 Key」。重启、升级或从另一个安装目录打开桌面版时，同一系统用户会自动恢复配置。Windows 使用当前用户的 DPAPI 加密保存，Mac 使用登录钥匙串。旧版桌面工作台升级时会迁移当前网页缓存中已有的 Key。可单独点击「测试连接」，也可通过「修改 API Key」更换或移除密钥。
 
 网页版按浏览器和站点保存模型配置。会话及附件原件保存在 IndexedDB。发送对话、上传附件和使用语音功能时，相应内容会提交给所选的 API 服务。
 

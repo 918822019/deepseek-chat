@@ -14,15 +14,7 @@ import { TaskPreview } from './TaskPreview.js'
 import { TaskTurn } from './TaskTurn.js'
 import styles from './TaskDetail.module.css'
 
-export function TaskDetail({
-  thread,
-  collapsed,
-  mobile,
-}: {
-  thread: TaskThread
-  collapsed: boolean
-  mobile: boolean
-}) {
+export function TaskDetail({ thread, mobile }: { thread: TaskThread; mobile: boolean }) {
   const t = useTranslate()
   const locale = useSettings((s) => s.locale)
   const { first, latest, turns } = thread
@@ -71,7 +63,7 @@ export function TaskDetail({
 
   return (
     <div className={styles.detail} data-pane={pane} data-preview-open={previewOpen || undefined}>
-      <header className={styles.header} data-collapsed={(!mobile && collapsed) || undefined}>
+      <header className={styles.header}>
         {mobile && (
           <IconButton
             icon={<IconMenuOutline20 />}

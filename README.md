@@ -1,14 +1,14 @@
-# chat-demo
+# DeepSeek Chat
 
 English | [简体中文](README.zh-CN.md)
 
-A static chat demo powered by the DeepSeek API. No application backend is required: the browser connects directly to the configured API service.
+A chat client for DeepSeek and compatible model providers. The web app can connect directly to your configured API service.
 
-Build and distribute this client for the web, Windows, and Android using the [distribution guide (Chinese)](docs/distribution.zh-CN.md). Enter your API key in Settings before your first chat.
+Build and distribute this client for the web, Windows, and Android using the [distribution guide (Chinese)](docs/distribution.zh-CN.md). Add an API key below the message box or open Settings → Model connection.
 
 [Open the web app](https://918822019.github.io/deepseek-chat/) · [Download packages](https://github.com/918822019/deepseek-chat/releases)
 
-DeepSeek provides an [upstream web demo](https://deepseek-ai.github.io/chat-demo/) and [upstream releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases).
+DeepSeek provides an [upstream web app](https://deepseek-ai.github.io/chat-demo/) and [upstream releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases).
 
 ## Getting started
 

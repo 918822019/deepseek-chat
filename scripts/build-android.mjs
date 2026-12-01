@@ -20,5 +20,5 @@ const output = new URL('../release/android/', import.meta.url)
 mkdirSync(output, { recursive: true })
 copyFileSync(
   new URL('../android/app/build/outputs/apk/debug/app-debug.apk', import.meta.url),
-  new URL(`Chat-Demo-${version}-debug.apk`, output)
+  new URL(`DeepSeek-Chat-${version}-debug.apk`, output)
 )

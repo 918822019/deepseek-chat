@@ -9,24 +9,21 @@
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  height: 60px;
-  padding: 12px 18px 0;
+  height: 54px;
+  padding: 0 clamp(16px, 3vw, 40px);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
   box-sizing: border-box;
   background: var(--dsw-alias-bg-base);
 }
 
 .title {
-  max-width: 480px;
-  padding: 8px 12px;
+  min-width: 0;
+  margin: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   font: var(--dsw-font-s-strong-14);
   color: var(--dsw-alias-label-primary);
-}
-
-.withCollapsedSider {
-  margin-left: 113px;
 }
 
 .inputContainer {

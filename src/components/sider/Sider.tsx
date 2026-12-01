@@ -1,7 +1,12 @@
 import clsx from 'clsx'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type MouseEventHandler } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { IconPanelLeftOutline16, IconSettingsOutline16, NewChatIcon } from '../base/icons.js'
+import {
+  IconPanelLeftOutline16,
+  IconSearchOutline16,
+  IconSettingsOutline16,
+  NewChatIcon,
+} from '../base/icons.js'
 import { setSiderCollapsed } from '../../services/settings.js'
 import { groupSessions } from '../../services/chat/sessionGroups.js'
 import { newChat, removeSession, useChatStore } from '../../services/chat/store.js'
@@ -29,9 +34,11 @@ import styles from './Sider.module.css'
 export const Sider = ({
   mobile = false,
   onNewTask,
+  onSearch,
 }: {
   mobile?: boolean
   onNewTask?: () => void
+  onSearch?: MouseEventHandler<HTMLButtonElement>
 }) => {
   const t = useTranslate()
   const sessions = useChatStore((state) => state.sessions)
@@ -73,9 +80,14 @@ export const Sider = ({
   }, [])
 
   return (
-    <div className={clsx(styles.sider, mobile && styles.mobile)} data-workspace={onNewTask ? '' : undefined}>
+    <nav className={clsx(styles.sider, mobile && styles.mobile)} aria-label={t('mainNavigation')}>
       <div className={styles.top}>
-        <div className={styles.appName}>{onNewTask && <TaskIcon name="layers" size={19} />}{t(onNewTask ? 'desktopWorkspace' : 'appName')}</div>
+        <div className={styles.appName}>
+          <span className={styles.brandMark} aria-hidden="true">
+            {onNewTask ? <TaskIcon name="layers" size={20} /> : <NewChatIcon />}
+          </span>
+          <span>{t(onNewTask ? 'desktopWorkspace' : 'appName')}</span>
+        </div>
         <IconButton
           size="m"
           icon={<IconPanelLeftOutline16 />}
@@ -85,7 +97,12 @@ export const Sider = ({
         />
       </div>
       {onNewTask ? (
-        <button type="button" className={clsx(styles.newChat, styles.newTask)} aria-current={page === 'compose' ? 'page' : undefined} onClick={onNewTask}>
+        <button
+          type="button"
+          className={clsx(styles.newChat, styles.primaryAction)}
+          aria-current={page === 'compose' ? 'page' : undefined}
+          onClick={onNewTask}
+        >
           <span className={styles.newChatIcon}>
             <TaskIcon name="add" size={16} />
           </span>
@@ -94,7 +111,8 @@ export const Sider = ({
       ) : null}
       <button
         type="button"
-        className={styles.newChat}
+        className={clsx(styles.newChat, !onNewTask && styles.primaryAction)}
+        aria-current={(!onNewTask || page === 'chat') && activeId === null ? 'page' : undefined}
         onClick={() => {
           if (onNewTask) {
             goToChat()
@@ -107,6 +125,16 @@ export const Sider = ({
           <NewChatIcon />
         </span>
         {t('newChat')}
+      </button>
+      <button
+        type="button"
+        className={styles.historyNav}
+        disabled={!onSearch}
+        aria-haspopup="dialog"
+        onClick={onSearch}
+      >
+        <IconSearchOutline16 />
+        {t('chatHistorySearch')}
       </button>
       {onNewTask ? (
         <button
@@ -220,12 +248,18 @@ export const Sider = ({
           {t('deleteSessionWithFilesDescription')}
         </Modal>
       ) : null}
-    </div>
+    </nav>
   )
 }
 
 /** 移动端抽屉：浮在页面上方，点空白区域关闭。 */
-export const MobileSider = ({ onNewTask }: { onNewTask?: () => void }) => {
+export const MobileSider = ({
+  onNewTask,
+  onSearch,
+}: {
+  onNewTask?: () => void
+  onSearch?: MouseEventHandler<HTMLButtonElement>
+}) => {
   const open = useMobileSider((state) => state.open)
   if (!open) {
     return null
@@ -234,7 +268,7 @@ export const MobileSider = ({ onNewTask }: { onNewTask?: () => void }) => {
     <>
       <div className={styles.drawerMask} onClick={closeMobileSider} />
       <div className={styles.drawer}>
-        <Sider mobile onNewTask={onNewTask} />
+        <Sider mobile onNewTask={onNewTask} onSearch={onSearch} />
       </div>
     </>
   )

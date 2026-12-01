@@ -8,18 +8,6 @@ import { Select } from '../base/Select.js'
 import { NvidiaModelField } from './NvidiaModelField.js'
 import styles from './Settings.module.css'
 
-const inputStyle = {
-  width: '100%',
-  boxSizing: 'border-box',
-  padding: '8px 12px',
-  marginTop: 8,
-  borderRadius: 8,
-  border: '1px solid var(--border, #d0d0d0)',
-  background: 'transparent',
-  color: 'inherit',
-  font: 'inherit',
-} as const
-
 /** 后端选择：DeepSeek 官方，或 NVIDIA / ModelScope / 自定义的 OpenAI 兼容接口 */
 export const ProviderField = () => {
   const t = useTranslate()
@@ -52,7 +40,10 @@ export const ProviderField = () => {
           <Select
             ariaLabel={t('providerLabel')}
             value={provider}
-            options={PROVIDERS.map((p) => ({ value: p.id, label: p.label }))}
+            options={PROVIDERS.map((p) => ({
+              value: p.id,
+              label: p.id === 'custom' ? t('providerCustomLabel') : p.label,
+            }))}
             onChange={(value) => setProviderConfig(connectionFor(value))}
           />
           {connectionOptions ? (
@@ -66,14 +57,15 @@ export const ProviderField = () => {
         </div>
         {provider !== 'deepseek' ? (
           <>
-            <input
-              style={inputStyle}
-              aria-label="Base URL"
-              spellCheck={false}
-              placeholder={`Base URL（默认 ${preset.baseUrl || '必填'}）`}
-              value={providerBaseUrl}
-              onChange={(event) => update({ providerBaseUrl: event.target.value })}
-            />
+            <label className={styles.connectionField}>
+              {t('providerBaseUrl')}
+              <input
+                spellCheck={false}
+                placeholder={preset.baseUrl || t('connectionRequired')}
+                value={providerBaseUrl}
+                onChange={(event) => update({ providerBaseUrl: event.target.value })}
+              />
+            </label>
             {desktopNvidia && (
               <div className={styles.providerRoute}>
                 <span className={styles.description}>
@@ -97,13 +89,15 @@ export const ProviderField = () => {
                 onChange={(providerModel) => update({ providerModel })}
               />
             ) : (
-              <input
-                style={inputStyle}
-                spellCheck={false}
-                placeholder={`模型 ID（默认 ${preset.model || '必填'}）`}
-                value={providerModel}
-                onChange={(event) => update({ providerModel: event.target.value })}
-              />
+              <label className={styles.connectionField}>
+                {t('providerModelId')}
+                <input
+                  spellCheck={false}
+                  placeholder={preset.model || t('connectionRequired')}
+                  value={providerModel}
+                  onChange={(event) => update({ providerModel: event.target.value })}
+                />
+              </label>
             )}
           </>
         ) : null}

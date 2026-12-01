@@ -12,7 +12,10 @@
   --accent: var(--dsw-alias-brand-text);
 }
 .workbench[data-compose] { background: var(--panel); }
-.workbench[data-compose] .body { max-width: 940px; padding: clamp(62px, 15vh, 155px) clamp(20px, 4.5cqw, 60px) 45px; }
+.workbench[data-compose] .body {
+  max-width: var(--message-list-max-width);
+  padding: clamp(46px, 15vh, 152px) clamp(20px, 3cqw, 32px) 40px;
+}
 .workbench[data-compose] .topbar { min-height: 48px; border-bottom: 0; }
 @container (max-width: 570px) {
   .workbench[data-compose] .body { padding: clamp(38px, 8vh, 76px) 16px 32px; }
@@ -168,9 +171,6 @@
   background: var(--panel);
 }
 
-.topbar.collapsed {
-  padding-left: 155px;
-}
 .barLabel {
   gap: 9px;
   font-size: 14px;
@@ -535,9 +535,6 @@
     padding-right: 16px;
     padding-left: 16px;
   }
-  .topbar.collapsed {
-    padding-left: 150px;
-  }
   .historyRow {
     gap: 9px;
   }
@@ -551,9 +548,6 @@
   }
   .barLabel {
     gap: 3px;
-  }
-  .topbar.collapsed .barLabel {
-    visibility: hidden;
   }
   .docIcon {
     width: 29px;

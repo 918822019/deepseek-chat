@@ -2,9 +2,10 @@ declare const styles: {
   readonly "sider": string;
   readonly "top": string;
   readonly "appName": string;
+  readonly "brandMark": string;
   readonly "newChat": string;
   readonly "newChatIcon": string;
-  readonly "newTask": string;
+  readonly "primaryAction": string;
   readonly "historyNav": string;
   readonly "recentLink": string;
   readonly "listWrap": string;

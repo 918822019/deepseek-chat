@@ -1,6 +1,6 @@
 {
   "appId": "dev.chatdemo.client",
-  "appName": "Chat Demo",
+  "appName": "DeepSeek Chat",
   "webDir": "dist",
   "server": {
     "hostname": "chat-demo.localhost"

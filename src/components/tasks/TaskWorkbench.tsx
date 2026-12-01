@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef } from 'react'
-import clsx from 'clsx'
 import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import { goToHistory, goToTasks, retryHistory, useTaskStore } from '../../services/tasks/store.js'
@@ -14,7 +13,7 @@ import { TaskIcon } from './TaskIcon.js'
 import { PluginCenter } from '../plugins/PluginCenter.js'
 import styles from './Workbench.module.css'
 
-export function TaskWorkbench({ collapsed }: { collapsed: boolean }) {
+export function TaskWorkbench() {
   const t = useTranslate()
   const mobile = useIsMobile()
   const page = useTaskStore((s) => s.page)
@@ -39,14 +38,14 @@ export function TaskWorkbench({ collapsed }: { collapsed: boolean }) {
     return (
       <section className={styles.workbench}>
         {notice}
-        <TaskDetail key={thread.id} thread={thread} collapsed={collapsed} mobile={mobile} />
+        <TaskDetail key={thread.id} thread={thread} mobile={mobile} />
       </section>
     )
   }
   return (
     <section className={styles.workbench} data-compose={page === 'compose' ? '' : undefined}>
       {(page !== 'compose' || mobile) && (
-        <header className={clsx(styles.topbar, collapsed && styles.collapsed)}>
+        <header className={styles.topbar}>
           <div className={styles.barLabel}>
             {mobile ? (
               <IconButton

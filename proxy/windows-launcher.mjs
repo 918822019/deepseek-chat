@@ -32,11 +32,11 @@ async function start(openInBrowser) {
     const result = await new Promise((resolve, reject) => {
       timer = setTimeout(() => {
         child.kill()
-        reject(new Error('Chat Demo Web did not start in time.'))
+        reject(new Error('DeepSeek Chat did not start in time.'))
       }, 8000)
       child.once('message', resolve)
       child.once('error', reject)
-      child.once('exit', () => reject(new Error('Chat Demo Web exited before it started.')))
+      child.once('exit', () => reject(new Error('DeepSeek Chat exited before it started.')))
     }).finally(() => {
       clearTimeout(timer)
       child.unref()
@@ -52,14 +52,14 @@ async function start(openInBrowser) {
     return
   }
   await exec('cmd.exe', ['/d', '/c', 'start', '', url], { windowsHide: true }).catch(() => {
-    throw new Error(`Chat Demo Web is running. Open ${url} in your browser.`)
+    throw new Error(`DeepSeek Chat is running. Open ${url} in your browser.`)
   })
 }
 
 function stop() {
   return new Promise((resolve, reject) => {
     const socket = createConnection(controlPipe, () => socket.write('stop'))
-    socket.setTimeout(2500, () => socket.destroy(new Error('Chat Demo Web did not respond.')))
+    socket.setTimeout(2500, () => socket.destroy(new Error('DeepSeek Chat did not respond.')))
     socket.once('error', (error) => {
       if (error.code === 'ENOENT' || error.code === 'ECONNREFUSED') resolve()
       else reject(error)
@@ -69,7 +69,7 @@ function stop() {
     socket.on('data', (chunk) => { reply += chunk })
     socket.once('end', () => {
       if (reply === 'stopped') resolve()
-      else reject(new Error('Chat Demo Web could not be stopped.'))
+      else reject(new Error('DeepSeek Chat could not be stopped.'))
     })
   })
 }

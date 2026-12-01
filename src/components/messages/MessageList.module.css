@@ -35,3 +35,9 @@
   margin: 0 auto;
   padding-bottom: 24px;
 }
+
+.column > [data-chat-message]:focus {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 5px;
+  border-radius: 8px;
+}

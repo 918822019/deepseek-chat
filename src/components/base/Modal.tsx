@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type KeyboardEventHandler, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '../../i18n/index.js'
 import { IconCloseOutline16 } from './icons.js'
@@ -18,6 +18,7 @@ export const Modal = ({
   className,
   mainClassName,
   onClose,
+  onKeyDown,
 }: {
   title: ReactNode
   children?: ReactNode
@@ -28,6 +29,7 @@ export const Modal = ({
   /** 内容区的 class */
   mainClassName?: string
   onClose: () => void
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement>
 }) => {
   const t = useTranslate()
   const titleId = useId()
@@ -37,7 +39,7 @@ export const Modal = ({
     const token = {}
     openModals.push(token)
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && openModals.at(-1) === token) {
+      if (event.key === 'Escape' && !event.isComposing && openModals.at(-1) === token) {
         onCloseRef.current()
       }
     }
@@ -58,6 +60,7 @@ export const Modal = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        onKeyDown={onKeyDown}
       >
         <div className={styles.header}>
           <div id={titleId} className={styles.title}>

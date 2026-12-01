@@ -6,6 +6,7 @@ import {
   IconDownloadOutline16,
   IconFollowsystemOutline16,
   IconLightOutline16,
+  IconLinkOutline16,
   IconSettingsOutline16,
   IconUploadOutline14,
 } from '../base/icons.js'
@@ -35,11 +36,16 @@ import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { ProviderField } from './ProviderField.js'
-import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
+import {
+  closeSettings,
+  openSettings,
+  useSettingsDialog,
+  type SettingsSection,
+} from './settingsDialogState.js'
 import styles from './Settings.module.css'
 
 /**
- * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）与「数据管理」（API Key、导入、导出、删除）。
+ * 通用设置、模型连接和对话数据在同一弹窗内切换。
  * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
  */
 export const SettingsDialog = () => {
@@ -53,14 +59,14 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
     label: 'settingDialogAsideGeneralOptionLabel',
     icon: <IconSettingsOutline16 />,
   },
+  { value: 'connection', label: 'modelConnection', icon: <IconLinkOutline16 /> },
   { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
 ]
 
 const SettingsContent = () => {
   const t = useTranslate()
   const isMobile = useIsMobile()
-  // 打开时按调用方指定的分组选中，之后在弹窗内切换
-  const [section, setSection] = useState(() => useSettingsDialog.getState().section)
+  const section = useSettingsDialog((state) => state.section)
   // 切换分组不丢失正在输入的 API Key 与导入状态
   const apiKeyEditor = useApiKeyEditor()
   const historyImport = useHistoryImport()
@@ -80,22 +86,54 @@ const SettingsContent = () => {
           }
         }}
       >
-        <div role="tablist" className={styles.navigation}>
-          {sections.map((item) => (
+        <div
+          role="tablist"
+          aria-label={t('settings')}
+          aria-orientation={isMobile ? 'horizontal' : 'vertical'}
+          className={styles.navigation}
+        >
+          {sections.map((item, index) => (
             <button
               key={item.value}
               type="button"
               role="tab"
+              autoFocus={section === item.value}
+              id={`settings-tab-${item.value}`}
+              aria-controls="settings-panel"
+              tabIndex={section === item.value ? 0 : -1}
               aria-selected={section === item.value}
               className={clsx(styles.navItem, section === item.value && styles.navItemActive)}
-              onClick={() => setSection(item.value)}
+              onClick={() => openSettings(item.value)}
+              onKeyDown={(event) => {
+                const count = sections.length
+                const destinations: Record<string, number> = {
+                  Home: 0,
+                  End: count - 1,
+                  [isMobile ? 'ArrowLeft' : 'ArrowUp']: (index + count - 1) % count,
+                  [isMobile ? 'ArrowRight' : 'ArrowDown']: (index + 1) % count,
+                }
+                const target = destinations[event.key]
+                if (target === undefined) {
+                  return
+                }
+                event.preventDefault()
+                const tab = sections[target].value
+                openSettings(tab)
+                document.getElementById(`settings-tab-${tab}`)?.focus()
+              }}
             >
               {item.icon}
               {t(item.label)}
             </button>
           ))}
         </div>
-        <div role="tabpanel" className={styles.content}>
+        <div
+          key={section}
+          role="tabpanel"
+          id="settings-panel"
+          aria-labelledby={`settings-tab-${section}`}
+          className={styles.content}
+        >
           {section === 'general' ? (
             <>
               <ThemeSetting />
@@ -103,10 +141,14 @@ const SettingsContent = () => {
               <TtsVoiceSetting />
               <LocationSetting />
             </>
-          ) : (
+          ) : section === 'connection' ? (
             <>
               <ProviderField />
               <ApiKeyField editor={apiKeyEditor} />
+              {isMobile ? <ApiKeyConfirm editor={apiKeyEditor} /> : null}
+            </>
+          ) : (
+            <>
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
               <SettingCell
@@ -124,7 +166,6 @@ const SettingsContent = () => {
                   </Button>
                 }
               />
-              {isMobile ? <ApiKeyConfirm editor={apiKeyEditor} /> : null}
             </>
           )}
         </div>

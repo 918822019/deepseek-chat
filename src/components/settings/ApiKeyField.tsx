@@ -55,11 +55,11 @@ export const ApiKeyField = ({ editor }: { editor: ApiKeyEditor }) => {
           <div className={styles.apiKeyInput}>
             <input
               type="password"
+              aria-label={t('apiKeyPlaceholder')}
               placeholder={t('apiKeyPlaceholder')}
               autoComplete="off"
               spellCheck={false}
-              // 移动端打开设置时不弹键盘，点编辑后才聚焦
-              autoFocus={!isMobile || editing}
+              autoFocus={editing}
               value={form.value}
               onChange={(event) => form.setValue(event.target.value)}
               onKeyDown={(event) => {

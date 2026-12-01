@@ -63,7 +63,7 @@ if (!existsSync(path.join(goRoot, 'src', 'runtime'))) {
   delete goOptions.env.GOROOT
   goRoot = readGoRoot()
 }
-for (const [name, action] of [['Open Chat Demo.exe', 'start-service'], ['Stop Chat Demo.exe', 'stop']]) {
+for (const [name, action] of [['Open DeepSeek Chat.exe', 'start-service'], ['Stop DeepSeek Chat.exe', 'stop']]) {
   const output = path.join(cache, name)
   execFileSync('go', [
     'build', '-trimpath', `-ldflags=-H=windowsgui -s -X main.action=${action}`,
@@ -77,6 +77,6 @@ files['runtime/LICENSE'] = runtimeFiles[license]
 
 const release = path.join(root, 'release')
 mkdirSync(release, { recursive: true })
-const output = path.join(release, `Chat-Demo-${version}-web.zip`)
+const output = path.join(release, `DeepSeek-Chat-${version}-web.zip`)
 writeFileSync(output, zipSync(files, { level: 3 }))
 console.log(output)

@@ -44,7 +44,7 @@ if (process.argv.includes('--run')) {
     'makensis.exe'
   const release = path.join(root, 'release', 'windows')
   mkdirSync(release, { recursive: true })
-  const installer = path.join(release, 'Chat-Demo-' + version + '-x64-setup.exe')
+  const installer = path.join(release, 'Desktop-Workspace-' + version + '-x64-setup.exe')
   run(makensis, [
     '/INPUTCHARSET', 'UTF8', '/V3', '/DROOT=' + root, '/DSTAGE=' + stage,
     '/DAPP_VERSION=' + version, '/DOUTPUT=' + installer, path.join(root, 'desktop', 'setup.nsi'),

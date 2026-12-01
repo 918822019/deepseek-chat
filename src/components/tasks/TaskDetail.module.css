@@ -47,9 +47,6 @@
   border-bottom: 1px solid var(--line);
   gap: 10px;
 }
-.header[data-collapsed] {
-  padding-left: 152px;
-}
 .titleBlock {
   align-items: flex-start;
   flex: 1;
@@ -590,9 +587,6 @@
 @container (max-width: 435px) {
   .reuse span {
     display: none;
-  }
-  .header[data-collapsed] {
-    padding-left: 120px;
   }
   .turns {
     padding-inline: 14px;

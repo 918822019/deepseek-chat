@@ -62,7 +62,7 @@ export function TaskComposer() {
     }
     const { provider, providerBaseUrl, providerModel } = useSettings.getState()
     if (provider === 'custom' && (!providerBaseUrl.trim() || !providerModel.trim())) {
-      openSettings('data')
+      openSettings('connection')
       return
     }
     if (ensureApiKey()) {
@@ -72,29 +72,6 @@ export function TaskComposer() {
   return (
     <div className={styles.entry}>
       <h1>{t(draft.basedOn ? 'taskRevise' : 'taskWelcome')}</h1>
-      {!draft.basedOn && (
-        <div className={styles.templates}>
-          {templates.map(([label, prompt, icon]) => (
-            <button
-              type="button"
-              key={label}
-              disabled={!ready || draft.objective.trimEnd().length + t(prompt).length + 1 > 4000}
-              onClick={() => {
-                const text = t(prompt)
-                setDraft({
-                  objective: draft.objective.trim()
-                    ? draft.objective.trimEnd() + '\n' + text
-                    : text,
-                })
-                input.current?.focus()
-              }}
-            >
-              <TaskIcon name={icon} size={15} />
-              {t(label)}
-            </button>
-          ))}
-        </div>
-      )}
       <form
         className={styles.shell}
         onSubmit={(event) => {
@@ -273,6 +250,30 @@ export function TaskComposer() {
           </p>
           {research && <p>{researchHint}</p>}
         </details>
+      )}
+      {!draft.basedOn && (
+        <section className={styles.templates} aria-labelledby="task-shortcuts">
+          <h2 id="task-shortcuts">{t('taskTemplates')}</h2>
+          {templates.map(([label, prompt, icon]) => (
+            <button
+              key={label}
+              type="button"
+              disabled={!ready || draft.objective.trimEnd().length + t(prompt).length + 1 > 4000}
+              onClick={() => {
+                const text = t(prompt)
+                setDraft({
+                  objective: draft.objective.trim()
+                    ? draft.objective.trimEnd() + '\n' + text
+                    : text,
+                })
+                input.current?.focus()
+              }}
+            >
+              <TaskIcon name={icon} size={18} />
+              {t(label)}
+            </button>
+          ))}
+        </section>
       )}
       {panel === 'files' && (
         <TaskSourceDialog title={t('taskManageFiles')} onClose={() => setPanel(null)}>

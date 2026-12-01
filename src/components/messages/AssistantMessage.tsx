@@ -98,7 +98,7 @@ export const AssistantMessage = memo(function AssistantMessage({
     stopReadAloud()
   }
   return (
-    <div className={styles.message}>
+    <div className={styles.message} data-chat-message={message.id} tabIndex={-1}>
       {research && researchStatus && (
         <details className={styles.pluginActivity}>
           <summary aria-label={t('chatPluginActivity')}>
@@ -156,7 +156,7 @@ export const AssistantMessage = memo(function AssistantMessage({
                 <button
                   type="button"
                   className={styles.noticeAction}
-                  onClick={() => openSettings('data')}
+                  onClick={() => openSettings('connection')}
                 >
                   {t('changeApiKey')}
                 </button>

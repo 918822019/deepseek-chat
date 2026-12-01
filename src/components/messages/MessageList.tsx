@@ -5,7 +5,11 @@ import {
   getVisibleMessages,
   type MessageVersions,
 } from '../../services/chat/branches.js'
-import { selectMessageVersion } from '../../services/chat/store.js'
+import {
+  clearMessageReveal,
+  selectMessageVersion,
+  useChatStore,
+} from '../../services/chat/store.js'
 import type { Session } from '../../services/chat/types.js'
 import { closeSearchPanel } from '../search/searchPanelState.js'
 import { AssistantMessage } from './AssistantMessage.js'
@@ -59,6 +63,9 @@ export const MessageList = ({
   if (versions !== previousVersions) {
     setPreviousVersions(versions)
   }
+  const revealMessageId = useChatStore((state) =>
+    state.activeId === session.id && state.messageToReveal?.ready ? state.messageToReveal.id : null
+  )
   const lastMessageId = messages.at(-1)?.id
   const scrollToBottom = useCallback(() => {
     const el = scrollRef.current
@@ -138,6 +145,24 @@ export const MessageList = ({
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => el.removeEventListener('scroll', onScroll)
   }, [isMobile, scrollToBottom])
+
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current
+    if (!revealMessageId || !scroll) {
+      return
+    }
+    const target = scroll.querySelector<HTMLElement>(
+      `[data-chat-message="${CSS.escape(revealMessageId)}"]`
+    )
+    if (target) {
+      stickyRef.current = false
+      scroll.scrollTop +=
+        target.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 12
+      scrollTopRef.current = scroll.scrollTop
+      target.focus({ preventScroll: true })
+    }
+    clearMessageReveal(session.id, revealMessageId)
+  }, [session.id, revealMessageId])
 
   const lastIndex = messages.length - 1
   const uploadRetryId = getUploadRetryId(messages, streaming)

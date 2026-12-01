@@ -113,7 +113,7 @@ function ModelOptions({
       setProviderConfig(config)
     }
     close()
-    openSettings('data')
+    openSettings('connection')
   }
   const navigate = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) {

@@ -1,29 +1,56 @@
-import { IconPanelLeftOutline16, NewChatIcon } from '../base/icons.js'
+import type { MouseEventHandler } from 'react'
+import {
+  IconPanelLeftOutline16,
+  IconSearchOutline16,
+  IconSettingsOutline16,
+  NewChatIcon,
+} from '../base/icons.js'
 import { TaskIcon } from '../tasks/TaskIcon.js'
-import { goToChat } from '../../services/tasks/store.js'
+import { goToChat, goToHistory, goToPlugins, useTaskStore } from '../../services/tasks/store.js'
 import { useTranslate } from '../../i18n/index.js'
 import { setSiderCollapsed } from '../../services/settings.js'
-import { newChat } from '../../services/chat/store.js'
+import { newChat, useChatStore } from '../../services/chat/store.js'
 import { IconButton } from '../base/IconButton.js'
+import { openSettings } from '../settings/settingsDialogState.js'
 import styles from './Sider.module.css'
 
-/** 收起后左上角的按钮组 */
-export const CollapsedSider = ({ onNewTask }: { onNewTask?: () => void }) => {
+/** 收起的侧栏保留常用入口，标题区随内容列伸展。 */
+export const CollapsedSider = ({
+  onNewTask,
+  onSearch,
+}: {
+  onNewTask?: () => void
+  onSearch?: MouseEventHandler<HTMLButtonElement>
+}) => {
   const t = useTranslate()
+  const page = useTaskStore((s) => s.page)
+  const newConversation = useChatStore((s) => s.activeId === null)
   return (
-    <div className={styles.collapsed}>
+    <nav className={styles.collapsed} aria-label={t('mainNavigation')}>
       <div className={styles.collapsedGroup}>
         <IconButton
           size="m"
           tone="primary"
           icon={<IconPanelLeftOutline16 />}
           tooltip={t('expandSiderbarButton')}
+          tooltipPlacement="bottom"
           onClick={() => setSiderCollapsed(false)}
         />
+        {onNewTask && (
+          <IconButton
+            size="m"
+            tone="primary"
+            icon={<TaskIcon name="add" size={18} />}
+            aria-current={page === 'compose' ? 'page' : undefined}
+            tooltip={t('newTask')}
+            onClick={onNewTask}
+          />
+        )}
         <IconButton
           size="m"
           tone="primary"
           icon={<NewChatIcon />}
+          aria-current={newConversation && (!onNewTask || page === 'chat') ? 'page' : undefined}
           tooltip={t('newChat')}
           onClick={() => {
             if (onNewTask) {
@@ -32,16 +59,43 @@ export const CollapsedSider = ({ onNewTask }: { onNewTask?: () => void }) => {
             newChat()
           }}
         />
-        {onNewTask ? (
-          <IconButton
-            size="m"
-            tone="primary"
-            icon={<TaskIcon name="tasks" size={16} />}
-            tooltip={t('newTask')}
-            onClick={onNewTask}
-          />
-        ) : null}
+        <IconButton
+          size="m"
+          tone="primary"
+          icon={<IconSearchOutline16 />}
+          tooltip={t('chatHistorySearch')}
+          disabled={!onSearch}
+          aria-haspopup="dialog"
+          onClick={onSearch}
+        />
+        {onNewTask && (
+          <>
+            <IconButton
+              size="m"
+              tone="primary"
+              icon={<TaskIcon name="history" size={17} />}
+              aria-current={page === 'history' ? 'page' : undefined}
+              tooltip={t('taskHistory')}
+              onClick={goToHistory}
+            />
+            <IconButton
+              size="m"
+              tone="primary"
+              icon={<TaskIcon name="plugin" size={17} />}
+              aria-current={page === 'plugins' ? 'page' : undefined}
+              tooltip={t('plugins')}
+              onClick={goToPlugins}
+            />
+          </>
+        )}
       </div>
-    </div>
+      <IconButton
+        size="m"
+        tone="primary"
+        icon={<IconSettingsOutline16 />}
+        tooltip={t('settings')}
+        onClick={() => openSettings('general')}
+      />
+    </nav>
   )
 }

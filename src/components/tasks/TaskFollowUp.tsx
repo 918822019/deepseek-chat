@@ -57,7 +57,7 @@ export function TaskFollowUp({
     }
     const { provider, providerBaseUrl, providerModel } = useSettings.getState()
     if (provider === 'custom' && (!providerBaseUrl.trim() || !providerModel.trim())) {
-      openSettings('data')
+      openSettings('connection')
       return
     }
     if (!ensureApiKey()) {

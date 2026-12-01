@@ -1,10 +1,10 @@
-# 教程：把聊天 Demo 接到 NVIDIA / ModelScope 等免费 API
+# 在 DeepSeek 对话中连接 NVIDIA NIM 和 ModelScope
 
-本项目 fork 自 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT 协议），在原版基础上增加了 **OpenAI 兼容后端** 支持，可以直接使用 NVIDIA NIM、ModelScope 等提供的免费额度。
+本项目基于 [DeepSeek 上游项目](https://github.com/deepseek-ai/chat-demo)（MIT 协议），在原版基础上增加了 **OpenAI 兼容后端** 支持，可以直接使用 NVIDIA NIM、ModelScope 等提供的免费额度。
 
 ## 1. 原理
 
-原版前端只会说 DeepSeek 的 Anthropic 兼容协议（`/anthropic/v1/messages`）。我们没有改 UI 和存储层，只在请求层加了一个适配器：
+聊天界面与会话存储共用 Anthropic 事件格式。请求层会根据所选服务使用 DeepSeek 的 Anthropic 兼容接口（`/anthropic/v1/messages`）或 OpenAI 兼容接口。
 
 ```
 UI / 会话存储  ──(Anthropic 事件格式)──  client.ts
@@ -40,11 +40,11 @@ pnpm install
 pnpm dev          # http://localhost:8090
 ```
 
-打开页面 → 设置 → 数据管理页：
+打开 **设置 → 模型连接**。
 
 1. “模型后端”选择 `NVIDIA NIM` 或 `ModelScope`。
 2. Base URL 留空时使用所选服务的官方地址。网页版的 NVIDIA NIM 可以选择 **使用转发**，各版本也可以手动填写 Base URL。
-3. 填入 API Key，点确认（会先请求 `GET /models` 校验）。
+3. 填入 API Key，点 **保存 Key**。需要验证时点 **测试连接**。
 4. 使用 NVIDIA NIM 时，在自动加载的「NVIDIA 聊天模型」下拉框中选择模型，再回到聊天界面开始对话。
 
 ## 4. NVIDIA 在桌面端和网页端的连接方式
@@ -107,6 +107,6 @@ PORT=8080 node proxy/server.mjs     # 托管 dist/ 并提供 /proxy/nvidia 转�
 
 ## 9. 协议与致谢
 
-- 原项目：DeepSeek [chat-demo](https://github.com/deepseek-ai/chat-demo)，MIT 协议，© 2026 DeepSeek。
+- [DeepSeek 上游项目](https://github.com/deepseek-ai/chat-demo)采用 MIT 协议，© 2026 DeepSeek。
 - 本仓库保留原 `LICENSE` 文件及版权声明；新增部分同样以 MIT 发布。
 - 本项目与 DeepSeek、NVIDIA、ModelScope 没有隶属或官方背书关系。

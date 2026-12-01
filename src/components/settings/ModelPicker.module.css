@@ -5,13 +5,8 @@
   --picker-muted: var(--dsw-alias-label-secondary);
   --picker-border: var(--dsw-alias-border-l2);
   --picker-hover: var(--dsw-alias-interactive-bg-hover);
-  --picker-selected: color-mix(in srgb, var(--picker-surface) 90%, #408e78);
-  --picker-active: #216453;
-}
-[data-ds-dark-theme] .trigger,
-[data-ds-dark-theme] .menu {
-  --picker-selected: color-mix(in srgb, var(--picker-surface) 83%, #408e78);
-  --picker-active: #9bd0be;
+  --picker-selected: var(--dsw-alias-button-ghost-active-fill);
+  --picker-active: var(--dsw-alias-brand-text);
 }
 .trigger {
   display: inline-flex;

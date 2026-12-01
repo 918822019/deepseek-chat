@@ -8,6 +8,7 @@ declare const styles: {
   readonly "cell": string;
   readonly "row": string;
   readonly "providerSelectors": string;
+  readonly "connectionField": string;
   readonly "providerRoute": string;
   readonly "text": string;
   readonly "label": string;

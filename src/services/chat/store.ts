@@ -12,7 +12,13 @@ import { getDesktopBridge } from '../desktopBridge.js'
 import { usePlugins } from '../plugins.js'
 import { researchCatalog, type ResearchCandidate } from '../researchTools.js'
 import { useSettings } from '../settings.js'
-import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
+import {
+  appendBranch,
+  getVisibleMessages,
+  normalizeSession,
+  selectMessagePath,
+  selectVersion,
+} from './branches.js'
 import * as db from './db.js'
 import {
   clearAllDrafts,
@@ -79,6 +85,8 @@ type ChatState = {
   sessionSaveErrors: Record<string, boolean>
   /** null 表示新对话（欢迎页） */
   activeId: string | null
+  /** 详情与目标分支就绪后，消息列表接手滚动。 */
+  messageToReveal: { id: string; ready: boolean } | null
   /** 正在生成回复的会话 */
   streaming: Record<string, AbortController>
 }
@@ -92,6 +100,7 @@ export const useChatStore = create<ChatState>(() => ({
   sessionLoadErrors: {},
   sessionSaveErrors: {},
   activeId: null,
+  messageToReveal: null,
   streaming: {},
 }))
 
@@ -383,9 +392,45 @@ export const initChat = (): Promise<void> => {
   return initTask
 }
 
-/** 同一会话合并并发读取；切换只改变 activeId，旧请求不会把界面切回去。 */
+/** 目标分支与滚动请求一起提交；切换分支沿用生成期间的限制。 */
+const resolveMessageReveal = (id: string) => {
+  const state = get()
+  const target = state.messageToReveal
+  if (
+    state.activeId !== id ||
+    state.importingHistory ||
+    deletingSessions.has(id) ||
+    !target ||
+    target.ready
+  ) {
+    return false
+  }
+  const session = getSession(id)
+  if (!session) {
+    return false
+  }
+  const selected = selectMessagePath(session, target.id)
+  if (!selected) {
+    set({ messageToReveal: null })
+    return false
+  }
+  const branchChanged = selected !== session
+  if (branchChanged && getStreamController(id)) {
+    return false
+  }
+  set({
+    sessionCache: branchChanged ? { ...state.sessionCache, [id]: selected } : state.sessionCache,
+    messageToReveal: { id: target.id, ready: true },
+  })
+  return branchChanged
+}
+
+/** 同一会话合并并发读取；旧请求不会把界面切回去。 */
 const ensureSessionLoaded = (id: string): Promise<void> => {
   if (getSession(id)) {
+    if (resolveMessageReveal(id)) {
+      persist(id)
+    }
     return Promise.resolve()
   }
   const pending = sessionLoads.get(id)
@@ -414,7 +459,8 @@ const ensureSessionLoaded = (id: string): Promise<void> => {
       const session = sameSummary(settled, summary) ? settled : { ...settled, ...summary }
       touchSession(id)
       set((state) => ({ sessionCache: { ...state.sessionCache, [id]: session } }))
-      if (session !== stored) {
+      const branchChanged = resolveMessageReveal(id)
+      if (session !== stored || branchChanged) {
         persist(id)
       }
       trimSessionCache()
@@ -491,6 +537,7 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
       sessionLoadErrors: {},
       sessionSaveErrors: {},
       activeId: null,
+      messageToReveal: null,
     })
     return summaries.length
   } finally {
@@ -508,17 +555,39 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
 
 export const newChat = () => {
   if (!get().importingHistory) {
-    set({ activeId: null })
+    set({ activeId: null, messageToReveal: null })
     trimSessionCache()
   }
 }
 
-export const selectSession = (id: string) => {
-  if (!get().importingHistory && get().sessions.some((session) => session.id === id)) {
-    touchSession(id)
-    set({ activeId: id })
-    void ensureSessionLoaded(id)
-    trimSessionCache()
+export const selectSession = (id: string, messageId: string | null = null) => {
+  if (get().importingHistory || !get().sessions.some((session) => session.id === id)) {
+    return
+  }
+  touchSession(id)
+  set({
+    activeId: id,
+    messageToReveal: messageId === null ? null : { id: messageId, ready: false },
+  })
+  void ensureSessionLoaded(id)
+  trimSessionCache()
+  if (get().messageToReveal?.ready === false && getStreamController(id)) {
+    return 'waitingForReply' as const
+  }
+  return undefined
+}
+
+export const retryLoadActiveSession = () => {
+  const { activeId, importingHistory } = get()
+  if (activeId !== null && !importingHistory) {
+    void ensureSessionLoaded(activeId)
+  }
+}
+
+export const clearMessageReveal = (sessionId: string, messageId: string) => {
+  const { activeId, messageToReveal } = get()
+  if (activeId === sessionId && messageToReveal?.ready && messageToReveal.id === messageId) {
+    set({ messageToReveal: null })
   }
 }
 
@@ -587,6 +656,7 @@ const removeSessionData = async (id: string): Promise<boolean> => {
         Object.entries(state.sessionSaveErrors).filter(([key]) => key !== id)
       ),
       activeId: state.activeId === id ? null : state.activeId,
+      messageToReveal: state.activeId === id ? null : state.messageToReveal,
     }))
     return true
   } catch (error) {
@@ -654,6 +724,7 @@ export const sendMessage = (targetSessionId: string | null) => {
       sessions: [toSessionSummary(session), ...state.sessions],
       sessionCache: { ...state.sessionCache, [session.id]: session },
       activeId: session.id,
+      messageToReveal: null,
     }))
   }
   const current = getSession(sessionId)
@@ -1329,6 +1400,7 @@ const streamReply = async (
         Object.entries(state.streaming).filter(([id]) => id !== sessionId)
       ),
     }))
+    resolveMessageReveal(sessionId)
     persist(sessionId)
   }
 }

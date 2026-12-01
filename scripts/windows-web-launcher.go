@@ -23,7 +23,7 @@ var action = "start-service"
 
 func main() {
 	if err := run(); err != nil {
-		title, _ := syscall.UTF16PtrFromString("Chat Demo Web")
+		title, _ := syscall.UTF16PtrFromString("DeepSeek Chat")
 		message, _ := syscall.UTF16PtrFromString(err.Error())
 		messageBox := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
 		messageBox.Call(0, uintptr(unsafe.Pointer(message)), uintptr(unsafe.Pointer(title)), errorIcon)
@@ -49,7 +49,7 @@ func run() error {
 				return errors.New(message)
 			}
 		}
-		return fmt.Errorf("Could not run Chat Demo Web. Extract the full ZIP and try again.\n\n%w", err)
+		return fmt.Errorf("Could not run DeepSeek Chat. Extract the full ZIP and try again.\n\n%w", err)
 	}
 	if action == "stop" {
 		return nil
@@ -59,7 +59,7 @@ func run() error {
 	const localPrefix = "http://localhost:"
 	port, parseError := strconv.ParseUint(strings.TrimPrefix(url, localPrefix), 10, 16)
 	if !strings.HasPrefix(url, localPrefix) || parseError != nil || port == 0 {
-		return errors.New("Chat Demo Web did not provide a local URL.")
+		return errors.New("DeepSeek Chat did not provide a local URL.")
 	}
 	address, err := syscall.UTF16PtrFromString(url)
 	if err != nil {
@@ -68,7 +68,7 @@ func run() error {
 	open := syscall.NewLazyDLL("shell32.dll").NewProc("ShellExecuteW")
 	result, _, _ := open.Call(0, 0, uintptr(unsafe.Pointer(address)), 0, 0, showNormal)
 	if result <= 32 {
-		return fmt.Errorf("Chat Demo Web is running. Open %s in your browser.", url)
+		return fmt.Errorf("DeepSeek Chat is running. Open %s in your browser.", url)
 	}
 	return nil
 }

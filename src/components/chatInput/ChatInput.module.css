@@ -1,6 +1,6 @@
 .wrapper {
   --line-height: 24px;
-  --input-padding-top: 12px;
+  --input-padding-top: 15px;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -9,10 +9,14 @@
   cursor: text;
   font-size: 16px;
   line-height: var(--line-height);
-  border-radius: 24px;
-  border: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
+  border-radius: 18px;
+  border: 1px solid var(--dsw-alias-border-l3);
   background: var(--dsw-specific-input-major);
   overflow: hidden;
+}
+
+.wrapper:focus-within {
+  border-color: var(--dsw-alias-button-ghost-active-border);
 }
 
 .session {
@@ -23,9 +27,8 @@
 
 .home {
   box-shadow:
-    0 4px 12px 0 rgba(0, 0, 0, 0.02),
-    0 2px 2px 0 rgba(72, 104, 178, 0.01),
-    0 30px 60px 0 rgba(72, 104, 178, 0.03);
+    0 2px 5px rgb(25 42 77 / 4%),
+    0 10px 30px -8px rgb(25 42 77 / 10%);
 
   [data-ds-dark-theme] & {
     box-shadow: none;
@@ -176,7 +179,7 @@
   width: 100%;
   min-height: calc(var(--line-height) * 2 + var(--input-padding-top));
   margin: 0;
-  padding: var(--input-padding-top) 12px 0 16px;
+  padding: var(--input-padding-top) 18px 0;
   border: none;
   font: inherit;
   line-height: inherit;
@@ -197,7 +200,7 @@
   caret-color: var(--dsw-alias-brand-text);
 
   &::placeholder {
-    color: var(--dsw-alias-label-caption);
+    color: var(--dsw-alias-label-secondary);
     user-select: none;
   }
 }
@@ -237,7 +240,9 @@
 }
 
 .functionRow {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: 'toggles model actions';
   align-items: center;
   gap: 8px;
   margin-top: 4px;
@@ -246,7 +251,7 @@
 
 .toggles {
   display: flex;
-  flex: 1;
+  grid-area: toggles;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -303,6 +308,7 @@
 
 .right {
   display: flex;
+  grid-area: actions;
   flex-shrink: 0;
   align-items: center;
   gap: 4px;
@@ -310,6 +316,8 @@
 }
 
 .modelPicker {
+  grid-area: model;
+  justify-self: start;
   max-width: min(264px, 36cqi);
 }
 
@@ -319,33 +327,35 @@
   font-size: 12px;
 }
 
-@container (max-width: 390px) {
+@container (max-width: 540px) {
   .functionRow {
-    gap: 6px;
-    padding: 8px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'toggles toggles' 'model actions';
+    gap: 5px 8px;
+    padding: 6px 9px 8px;
   }
 
   .toggles {
-    gap: 4px;
+    gap: 6px;
   }
 
   .toggle {
-    width: 30px;
-    padding: 0;
-  }
-
-  .toggleLabel {
-    display: none;
-  }
-}
-
-@container (max-width: 320px) {
-  .right {
-    gap: 2px;
+    padding: 0 10px;
   }
 
   .modelPicker {
-    max-width: 29cqi;
+    max-width: 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .right button {
+    min-width: 42px;
+    min-height: 42px;
+  }
+
+  .toggle {
+    min-height: 38px;
   }
 }
 

@@ -1,8 +1,8 @@
 # Web、Windows 和 Android 构建
 
-各版本使用同一套聊天界面。每端首次运行时在设置中选择模型后端并填写自己的 API Key。Windows 和 macOS 的 NVIDIA NIM 默认由本机应用连接官方 API。网页版和 Android 版可以在 **设置 → 数据管理** 中选择 **连接方式 → 使用转发**。自定义服务地址可以填在 Base URL 中。设置和对话保存在各端自己的本地空间，可通过设置中的历史 ZIP 导入和导出迁移对话。导入会替换目标端的本地历史，API Key 需要在目标端重新填写。
+各版本使用同一套聊天界面。每端首次运行时在设置中选择模型后端并填写自己的 API Key。Windows 和 macOS 的 NVIDIA NIM 默认由本机应用连接官方 API。网页版和 Android 版可以在 **设置 → 模型连接** 中选择 **连接方式 → 使用转发**。自定义服务地址可以填在 Base URL 中。设置和对话保存在各端自己的本地空间，可通过设置中的历史 ZIP 导入和导出迁移对话。导入会替换目标端的本地历史，API Key 需要在目标端重新填写。
 
-发布与教程约定：在线 Web、本地 Web、Windows 桌面版和 Android APK 的内置聊天后端统一以 DeepSeek 系列作为默认模型。各后端填写自己接口实际支持的 DeepSeek 模型 ID，教程也用 DeepSeek 演示。
+在线 Web、本地 Web、Windows 桌面版和 Android APK 的内置聊天后端统一以 DeepSeek 系列作为默认模型。各后端填写自己接口实际支持的 DeepSeek 模型 ID，配置教程也沿用这一选择。
 
 在项目目录使用 Node.js 22.12+ 和 pnpm 安装依赖。项目的 Pages 工作流使用 Node.js 24。
 
@@ -12,7 +12,7 @@ pnpm install --frozen-lockfile
 
 ## Web
 
-在 Windows x64 上解压完整的 `Chat-Demo-版本-web.zip`，双击 `Open Chat Demo.exe`。它会在后台启动仅供本机访问的服务并用默认浏览器打开 `http://localhost:8080`，同时提供 NVIDIA 转发。关闭网页后服务继续运行，需要停止时双击 `Stop Chat Demo.exe`。两个 EXE 都不会创建命令窗口，压缩包已内置运行环境。
+在 Windows x64 上解压完整的 `DeepSeek-Chat-版本-web.zip`，双击 `Open DeepSeek Chat.exe`。它会在后台启动仅供本机访问的服务并用默认浏览器打开 `http://localhost:8080`，同时提供 NVIDIA 转发。关闭网页后服务继续运行，需要停止时双击 `Stop DeepSeek Chat.exe`。两个 EXE 都不会创建命令窗口，压缩包已内置运行环境。
 
 从源码重新生成这个 ZIP 需要 Go 工具链：
 

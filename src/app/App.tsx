@@ -1,10 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState, type MouseEventHandler } from 'react'
 import { useTranslate } from '../i18n/index.js'
 import { useSettings } from '../services/settings.js'
 import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport.js'
 import {
   bindChatPersistence,
   initChat,
+  retryLoadActiveSession,
   retrySaveSessions,
   selectSession,
   useChatStore,
@@ -14,18 +15,18 @@ import { closeSearchPanel } from '../components/search/searchPanelState.js'
 import { SessionView } from '../components/session/SessionView.js'
 import { MobileHeader } from '../components/session/MobileHeader.js'
 import { Welcome } from '../components/session/Welcome.js'
-import { ensureApiKey } from '../components/settings/settingsDialogState.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
 import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
 import { Button } from '../components/base/Button.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
+import { ChatHistorySearch } from '../components/sider/ChatHistorySearch.js'
 import { CollapsedSider } from '../components/sider/CollapsedSider.js'
 import { closeMobileSider } from '../components/sider/mobileSiderState.js'
 import { MobileSider, Sider } from '../components/sider/Sider.js'
 import { TaskWorkbench } from '../components/tasks/TaskWorkbench.js'
-import { goToTasks, initTasks, useTaskStore } from '../services/tasks/store.js'
+import { goToChat, goToTasks, initTasks, useTaskStore } from '../services/tasks/store.js'
 import { getDesktopBridge } from '../services/desktopBridge.js'
 import styles from './App.module.css'
 
@@ -62,13 +63,27 @@ export const App = () => {
       }
     : undefined
 
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchTrigger = useRef<HTMLButtonElement | null>(null)
+  const openChatSearch: MouseEventHandler<HTMLButtonElement> | undefined =
+    ready && !importingHistory
+      ? (event) => {
+          searchTrigger.current = event.currentTarget
+          setSearchOpen(true)
+        }
+      : undefined
+  const closeChatSearch = (restoreFocus = true) => {
+    setSearchOpen(false)
+    if (restoreFocus) {
+      searchTrigger.current?.focus()
+    }
+  }
+
   usePreventPageScroll(isMobile)
 
   useEffect(() => {
     document.documentElement.lang = locale
-    if (desktop) {
-      document.title = t('desktopWorkspace')
-    }
+    document.title = t(desktop ? 'desktopWorkspace' : 'appName')
   }, [locale, desktop, t])
 
   // 文件数、存储空间达到上限时，附件上只显示「上传失败」，原因用 toast 说明
@@ -86,8 +101,6 @@ export const App = () => {
     void initChat()
     if (desktop) {
       void initTasks()
-    } else {
-      ensureApiKey()
     }
   }, [desktop])
 
@@ -95,9 +108,11 @@ export const App = () => {
     <>
       <div ref={frameRef} className={styles.frame}>
         {isMobile ? (
-          <MobileSider onNewTask={openTask} />
-        ) : siderCollapsed ? null : (
-          <Sider onNewTask={openTask} />
+          <MobileSider onNewTask={openTask} onSearch={openChatSearch} />
+        ) : siderCollapsed ? (
+          <CollapsedSider onNewTask={openTask} onSearch={openChatSearch} />
+        ) : (
+          <Sider onNewTask={openTask} onSearch={openChatSearch} />
         )}
         <main className={styles.main}>
           {saveError ? (
@@ -114,9 +129,8 @@ export const App = () => {
             </div>
           ) : null}
           <div className={styles.content}>
-            {siderCollapsed ? <CollapsedSider onNewTask={openTask} /> : null}
             {taskOpen ? (
-              <TaskWorkbench collapsed={siderCollapsed} />
+              <TaskWorkbench />
             ) : !ready || (activeId !== null && !session) ? (
               <div className={styles.loadingView}>
                 {isMobile ? <MobileHeader /> : null}
@@ -133,8 +147,8 @@ export const App = () => {
                       onClick={() => {
                         if (!ready) {
                           void initChat()
-                        } else if (activeId !== null) {
-                          selectSession(activeId)
+                        } else {
+                          retryLoadActiveSession()
                         }
                       }}
                     >
@@ -144,11 +158,7 @@ export const App = () => {
                 </div>
               </div>
             ) : session ? (
-              <SessionView
-                session={session}
-                streaming={streaming}
-                siderCollapsed={siderCollapsed}
-              />
+              <SessionView session={session} streaming={streaming} />
             ) : (
               <Welcome />
             )}
@@ -156,6 +166,21 @@ export const App = () => {
         </main>
         {taskOpen ? null : <SearchPanel />}
       </div>
+      {searchOpen ? (
+        <ChatHistorySearch
+          onClose={closeChatSearch}
+          onSelect={(result) => {
+            closeChatSearch(!isMobile && result.role === 'title')
+            if (desktop) {
+              goToChat()
+            }
+            if (selectSession(result.sessionId, result.messageId) === 'waitingForReply') {
+              showToast({ key: 'chatHistorySearchWaitingForReply' })
+            }
+            closeMobileSider()
+          }}
+        />
+      ) : null}
       <SettingsDialog />
       <Toast />
     </>
