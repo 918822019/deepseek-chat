@@ -31,6 +31,18 @@ internal static class AssetServer
             await next(ctx);
         });
         app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(assets) });
+        app.MapGet(CivilServicePapers.Route, async (HttpContext ctx) => {
+            try
+            {
+                var bytes = await CivilServicePapers.Read(ctx.Request.Query["cls"], ctx.Request.Query["province"], ctx.RequestAborted);
+                ctx.Response.ContentType = "application/json; charset=utf-8";
+                ctx.Response.Headers.CacheControl = "no-store";
+                await ctx.Response.Body.WriteAsync(bytes, ctx.RequestAborted);
+            }
+            catch (ArgumentException) { ctx.Response.StatusCode = 400; }
+            catch (HttpRequestException) { ctx.Response.StatusCode = 502; }
+            catch (OperationCanceledException) when (!ctx.RequestAborted.IsCancellationRequested) { ctx.Response.StatusCode = 504; }
+        });
         app.MapGet("/proxy/nvidia/v1/models", (RequestDelegate)Relay);
         app.MapPost("/proxy/nvidia/v1/chat/completions", (RequestDelegate)Relay);
         await app.StartAsync();

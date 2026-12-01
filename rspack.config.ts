@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@rspack/cli'
 import { rspack, type Configuration } from '@rspack/core'
+import { serveExamPapers } from './proxy/exam-papers.mjs'
 
 const dev = process.env.NODE_ENV !== 'production'
 const targets = ['chrome >= 105', 'edge >= 105', 'safari >= 16', 'firefox >= 110']
@@ -88,12 +90,30 @@ export const createConfig = ({
       __NVIDIA_RELAY_BASE_URL__: JSON.stringify(nvidiaRelayBaseUrl),
     }),
     new rspack.CopyRspackPlugin({
-      patterns: [{ from: path.resolve(root, 'LICENSE'), to: 'LICENSE', toType: 'file' }],
+      patterns: [
+        { from: path.resolve(root, 'LICENSE'), to: 'LICENSE', toType: 'file' },
+        { from: path.resolve(root, 'resources/civil-service'), to: 'civil-service' },
+      ],
     }),
   ],
   performance: { hints: false },
   devServer: {
     port: 8090,
+    headers: { 'X-Exam-Paper-Api': '1' },
+    setupMiddlewares(middlewares) {
+      middlewares.unshift({
+        name: 'exam-paper-directory',
+        middleware(req: IncomingMessage, res: ServerResponse, next: () => void) {
+          const url = new URL(req.url ?? '/', 'http://localhost')
+          if (url.pathname === '/api/civil-service/papers') {
+            serveExamPapers(req, res, url)
+          } else {
+            next()
+          }
+        },
+      })
+      return middlewares
+    },
     // 选择 NVIDIA NIM 的转发方式时，开发服务器可提供本地转发。
     proxy: [
       {

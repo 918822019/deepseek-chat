@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { getVisibleMessages } from '../../services/chat/branches.js'
 import { useChatStore } from '../../services/chat/store.js'
@@ -15,6 +15,10 @@ import { isNoteReply } from '../../services/notebook/organize.js'
 import { IconBookOutline16 } from '../base/icons.js'
 import { openNotebook } from '../notebook/notebookState.js'
 import styles from './StudyPanel.module.css'
+
+const ExamResources = lazy(() =>
+  import('./ExamResources.js').then((module) => ({ default: module.ExamResources }))
+)
 
 type Shortcut = [TranslationKey, TranslationKey, StudyShortcut?]
 
@@ -61,6 +65,7 @@ export const StudyPanel = ({
 }) => {
   const t = useTranslate()
   const [choosingExercise, setChoosingExercise] = useState(false)
+  const [examOpen, setExamOpen] = useState(false)
   const session = useChatStore((state) =>
     sessionId !== null && !Object.hasOwn(state.streaming, sessionId)
       ? state.sessionCache[sessionId]
@@ -106,6 +111,11 @@ export const StudyPanel = ({
           ))}
         </div>
         <div className={styles.tools}>
+          {track === 'civil-service' && (
+            <button type="button" aria-haspopup="dialog" onClick={() => setExamOpen(true)}>
+              {t('examResources')}
+            </button>
+          )}
           <button
             type="button"
             aria-haspopup="dialog"
@@ -125,6 +135,15 @@ export const StudyPanel = ({
           </button>
         </div>
       </div>
+      {examOpen && track === 'civil-service' && (
+        <Suspense fallback={null}>
+          <ExamResources
+            canSend={!disabled && !shortcutDisabled}
+            onSend={onSend}
+            onClose={() => setExamOpen(false)}
+          />
+        </Suspense>
+      )}
       <p className={styles.status} role="status">
         {t(status)}
       </p>

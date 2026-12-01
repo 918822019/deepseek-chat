@@ -7,6 +7,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
+import { serveExamPapers } from './exam-papers.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist')
 export const port = Number(process.env.PORT ?? 8080)
@@ -17,6 +18,7 @@ const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
   '.ttf': 'font/ttf',
@@ -58,6 +60,9 @@ const proxy = async (req, res, target) => {
 
 export const createWebServer = () => createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost')
+  if (url.pathname === '/api/civil-service/papers') {
+    return serveExamPapers(req, res, url)
+  }
   for (const [prefix, upstream] of Object.entries(routes)) {
     if (url.pathname.startsWith(prefix)) {
       res.setHeader('vary', 'Origin')
@@ -87,6 +92,7 @@ export const createWebServer = () => createServer((req, res) => {
   if (file === path.join(root, 'index.html')) {
     res.setHeader(appHeader, '1')
   }
+  if (url.pathname === '/civil-service/papers.json') res.setHeader('X-Exam-Paper-Api', '1')
   res.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'application/octet-stream' })
   if (req.method === 'HEAD') {
     res.end()

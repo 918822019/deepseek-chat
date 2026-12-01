@@ -10,6 +10,14 @@
 
 首次使用时，可在聊天输入框下方添加 API Key，也可以打开「设置 → 模型连接」。DeepSeek 提供[上游网页版](https://deepseek-ai.github.io/chat-demo/)和[上游发布包](https://github.com/deepseek-ai/deepseek-chat-demo/releases)。
 
+## 考公备考
+
+在聊天输入框打开「学习模式 → 考公备考 → 考公题库与工具」。
+
+- **刷题**支持 C-Eval 公务员科目和 LogiQA 2.0 中文逻辑推理开发集。首次下载所选题库后，题目保存在本机，可以离线作答、核对答案和记入错题本。需要解析时可把本题、本人选择和题库答案交给当前聊天模型。两套题库按 CC BY-NC-SA 4.0 提供。[C-Eval](https://huggingface.co/datasets/ceval/ceval-exam) · [LogiQA 2.0](https://github.com/csitfun/LogiQA2.0)
+- **历年试卷**支持国考、联考及地方卷，涵盖行测、申论和公务员面试。随应用提供带日期的卷名、来源与原文链接。桌面版、Android 和自托管网页版可手动更新当前地区与科目的目录，静态网页版可打开出版方的最新目录。维护者安装 Python 的 requests 包后可运行 `python scripts/sync-exam-papers.py` 更新随附目录。[公开真题库接口](https://gwy.gkzhenti.cn/api)
+- **辅导技能与 MCP**提供行测解题、申论批改、结构化面试和错题复盘方法，教练会按当前练习选用相应参考内容。桌面端还可添加「申论复盘」与「国考岗位」两个本地 MCP。通过面板下载并解压所选版本，填入仓库根目录与 Python 解释器，然后在插件中心启动并选择工具。岗位插件默认读取 2025 年职位表，可指定表头兼容的其他年度 Excel 职位表。[技能来源（MIT）](https://github.com/KeWang0622/kaogong-skill) · [申论复盘 MCP](https://github.com/liuyuexi1987/shenlun-review-pro) · [国考岗位 MCP](https://github.com/Mouseminar/guokao_mcp)
+
 ## 运行
 
 准备 Node.js 22.12+ 和 pnpm：
