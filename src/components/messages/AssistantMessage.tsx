@@ -1,11 +1,14 @@
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
 import { memo, useMemo } from 'react'
-import { IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
+import { IconBookOutline16, IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
 import { searchSummary, sourceExtract } from '../../services/chat/research.js'
-import { continueReply, regenerateReply, type SearchRetry } from '../../services/chat/store.js'
+import { continueReply, regenerateReply, useChatStore, type SearchRetry } from '../../services/chat/store.js'
+import type { StudyTrack } from '../../services/chat/study.js'
+import { excerptNote, isNoteReply } from '../../services/notebook/organize.js'
+import { openNotebook } from '../notebook/notebookState.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
 import { ensureModelConnection, openSettings } from '../settings/settingsDialogState.js'
@@ -32,6 +35,7 @@ const TOP_UP_URL = 'https://platform.deepseek.com/top_up'
 
 export const AssistantMessage = memo(function AssistantMessage({
   sessionId,
+  studyTrack,
   message,
   isLast,
   streaming,
@@ -40,6 +44,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   onSelectVersion,
 }: {
   sessionId: string
+  studyTrack?: StudyTrack
   message: AssistantMessageType
   isLast: boolean
   streaming: boolean
@@ -258,6 +263,19 @@ export const AssistantMessage = memo(function AssistantMessage({
         <div className={styles.bottom}>
           <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />
           <div className={clsx(styles.actions, isLast && styles.alwaysShow)}>
+            {studyTrack && answer?.text && isNoteReply(message) && (
+              <IconButton
+                icon={<IconBookOutline16 />}
+                tooltip={t('notesCapture')}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  const session = useChatStore.getState().sessionCache[sessionId]
+                  if (session) {
+                    openNotebook({ page: 'edit', ...excerptNote(session, message, answer.text, studyTrack) })
+                  }
+                }}
+              />
+            )}
             {copyText ? <CopyButton text={copyText} /> : null}
             {responseText && !refused ? (
               <ReadAloudButton messageId={message.id} text={responseText} />

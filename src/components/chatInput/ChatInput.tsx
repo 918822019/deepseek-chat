@@ -1,6 +1,7 @@
 import clsx from 'clsx'
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
+  IconBookOutline16,
   IconGlobeLanguageOutline14,
   IconPaperclipOutline16,
   IconSendOutline16,
@@ -13,7 +14,8 @@ import { modelCapabilities } from '../../services/api/modelCapabilities.js'
 import { getDesktopBridge } from '../../services/desktopBridge.js'
 import { usePlugins } from '../../services/plugins.js'
 import { researchCatalog } from '../../services/researchTools.js'
-import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
+import { sendMessage, setStudyTrack, stopReply, useChatStore } from '../../services/chat/store.js'
+import type { StudyTrack } from '../../services/chat/study.js'
 import { inlineFileAccept, validateInlineFiles } from '../../services/chat/inlineFiles.js'
 import {
   addDraftFiles,
@@ -38,10 +40,11 @@ import { DraftAttachments } from './DraftAttachments.js'
 import { useVoiceInput } from './useVoiceInput.js'
 import { VoiceButton } from './VoiceButton.js'
 import { Spectrum } from './Spectrum.js'
+import { StudyPanel } from './StudyPanel.js'
 import { useTranslate } from '../../i18n/index.js'
 import styles from './ChatInput.module.css'
 
-/** 输入框：自适应高度的文本框 + 文件 + 深度思考与智能搜索开关 + 语音输入 + 发送 / 停止 */
+/** 聊天输入框，整合学习模式、模型工具、附件与语音输入。 */
 export const ChatInput = memo(function ChatInput({ sessionId }: { sessionId: string | null }) {
   // 切换目标时释放录音、转写和 DOM 状态；文字与附件由草稿服务保留。
   return <Input key={sessionId === null ? 'new' : `session:${sessionId}`} sessionId={sessionId} />
@@ -51,7 +54,15 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const t = useTranslate()
   const draft = useDrafts((state) => state.drafts.get(sessionId) ?? EMPTY_DRAFT)
   const { text, attachments } = draft
-  const setText = (value: string) => setDraftText(sessionId, value)
+  const [suggestedText, setSuggestedText] = useState<string>()
+  const setText = (value: string) => {
+    setSuggestedText(undefined)
+    setDraftText(sessionId, value)
+  }
+  const studyTrack = useChatStore((state) =>
+    sessionId === null ? state.newChatStudyTrack : state.sessionCache[sessionId]?.studyTrack
+  )
+  const studyPanelId = useId()
   const streaming = useChatStore(
     (state) => sessionId !== null && Object.hasOwn(state.streaming, sessionId)
   )
@@ -164,6 +175,23 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
   // 移动端录音时用频谱替代输入框内容
   const recording = voice.status === 'recording'
+  const studyDisabled = importingHistory || streaming || voice.status !== 'idle'
+  const changeTrack = (next: StudyTrack | undefined) => {
+    if (next === studyTrack || studyDisabled) {
+      return
+    }
+    if (next && suggestedText && getDraft(sessionId).text === suggestedText) {
+      setText('')
+    }
+    setStudyTrack(sessionId, next)
+  }
+  const placeholder = t(
+    studyTrack
+      ? sessionId === null
+        ? 'studyStartPlaceholder'
+        : 'studyAnswerPlaceholder'
+      : 'chatInputPlaceholderChat'
+  )
   const attachmentIssue = nativeTools
     ? undefined
     : validateInlineFiles(
@@ -219,6 +247,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     if (!ensureModelConnection() || !sendMessage(sessionId)) {
       return
     }
+    setSuggestedText(undefined)
     stopReadAloud()
     if (isMobile) {
       textareaRef.current?.blur()
@@ -236,6 +265,27 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         }
       }}
     >
+      {studyTrack && (
+        <StudyPanel
+          id={studyPanelId}
+          sessionId={sessionId}
+          track={studyTrack}
+          disabled={studyDisabled}
+          canSuggest={!text.trim() || text === suggestedText}
+          onTrackChange={changeTrack}
+          onSuggest={(prompt) => {
+            const current = getDraft(sessionId).text
+            if (current.trim() && current !== suggestedText) {
+              return
+            }
+            setSuggestedText(prompt)
+            setDraftText(sessionId, prompt)
+            if (!isMobile) {
+              textareaRef.current?.focus({ preventScroll: true })
+            }
+          }}
+        />
+      )}
       <DraftAttachments items={attachments} onRetry={retryFile} onRemove={removeFile} />
       {attachmentIssue && (
         <p id={attachmentNoticeId} role="status" className={styles.attachmentNotice}>
@@ -246,8 +296,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         <textarea
           ref={textareaRef}
           className={clsx(styles.textarea, recording && isMobile && styles.textareaHidden)}
-          placeholder={t('chatInputPlaceholderChat')}
-          aria-label={t('chatInputPlaceholderChat')}
+          placeholder={placeholder}
+          aria-label={placeholder}
           rows={2}
           // 移动端不自动聚焦，避免一打开就弹出键盘
           autoFocus={!isMobile}
@@ -283,8 +333,30 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         </div>
       </div>
       <div className={styles.functionRow}>
-        {/* 深度思考 / 智能搜索开关，tooltip 在按钮上方 */}
         <div ref={togglesRef} className={styles.toggles}>
+          <Tooltip content={t('studyMode')}>
+            <button
+              type="button"
+              className={clsx(styles.toggle, studyTrack && styles.selected)}
+              aria-label={t('studyMode')}
+              aria-pressed={Boolean(studyTrack)}
+              aria-controls={studyTrack ? studyPanelId : undefined}
+              disabled={studyDisabled}
+              onClick={(event) => {
+                changeTrack(studyTrack ? undefined : 'civil-service')
+                if (!studyTrack && event.detail === 0) {
+                  requestAnimationFrame(() =>
+                    document.getElementById(studyPanelId)
+                      ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+                      ?.focus({ preventScroll: true })
+                  )
+                }
+              }}
+            >
+              <IconBookOutline16 />
+              <span className={styles.toggleLabel}>{t('studyMode')}</span>
+            </button>
+          </Tooltip>
           <Tooltip content={thinkingHint}>
             <button
               type="button"

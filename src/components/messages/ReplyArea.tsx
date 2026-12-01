@@ -66,7 +66,10 @@ export const ReplyArea = memo(function ReplyArea({
 }) {
   useTranslate()
   const [expanded, setExpanded] = useState<boolean | null>(null)
-  const open = expanded ?? (!message.provider || message.provider === 'deepseek' || streaming)
+  // 练习题的思考过程可能提前透露答案，学习者可以自行展开。
+  const open =
+    expanded ??
+    (!message.studyTrack && (!message.provider || message.provider === 'deepseek' || streaming))
   const titleActive = streaming && !hasResponse
   useTicker(titleActive, 1000)
   if (view.steps.length === 0 && !(message.thinking && streaming)) {

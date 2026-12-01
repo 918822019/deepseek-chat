@@ -16,11 +16,12 @@ export const Welcome = () => {
   const needsKey = useSettings((s) => !s.modelKeyLoading && !s.apiKey)
   const recent = useChatStore((s) => s.sessions[0])
   const importing = useChatStore((s) => s.importingHistory)
+  const studying = useChatStore((s) => Boolean(s.newChatStudyTrack))
   return (
     <div className={styles.container}>
       {isMobile ? <MobileHeader /> : null}
       <div className={styles.welcome}>
-        <h1 className={styles.greeting}>{t('chatWelcome')}</h1>
+        <h1 className={styles.greeting}>{t(studying ? 'studyWelcome' : 'chatWelcome')}</h1>
         <ChatInput sessionId={null} />
         <div className={styles.utility}>
           {needsKey ? (

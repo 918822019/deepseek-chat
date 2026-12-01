@@ -1,3 +1,5 @@
+import type { StudyTrack } from '../study.js'
+
 /**
  * 历史会话导出产物（deepseek_data-*.zip）的类型定义。
  *
@@ -28,6 +30,7 @@ export type SessionIndexEntry = {
 export type SessionFile = {
   id: string
   title: string | null
+  study_track?: StudyTrack
   pinned: boolean
   /** 用户当前停留的消息，线性化消息树的唯一依据 */
   current_message_id: number
@@ -57,6 +60,7 @@ export type ChatMessage = {
   status: ChatMessageStatus
   thinking_enabled: boolean
   search_enabled: boolean
+  study_track?: StudyTrack
   /** 沿分支累计的上下文 token */
   accumulated_token_usage: number
   inserted_at: Iso8601Utc
