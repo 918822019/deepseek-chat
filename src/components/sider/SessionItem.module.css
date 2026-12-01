@@ -16,6 +16,19 @@
     color: var(--dsw-alias-brand-primary-invert);
   }
 
+  &.wrapTopic {
+    height: 52px;
+    padding-block: 8px;
+
+    .title {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+  }
+
   @media (hover: hover) {
     &:not(.active):hover {
       background-color: var(--dsw-specific-sidebar-nav-item-hover);
@@ -71,6 +84,10 @@
     padding: 11px 6px 11px 12px;
     border-radius: 16px;
     font-size: 16px;
+
+    &.wrapTopic {
+      height: 60px;
+    }
   }
 
   .title {

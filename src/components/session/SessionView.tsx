@@ -19,14 +19,17 @@ export const SessionView = ({
 }) => {
   const t = useTranslate()
   const isMobile = useIsMobile()
-  const title = session.title || t('untitledChat')
+  const title = session.title?.trim() || session.topicTitle || t('untitledChat')
   return (
     <div className={styles.view}>
       {isMobile ? (
         <MobileHeader title={title} />
       ) : (
         <div className={styles.header}>
-          <div className={clsx(styles.title, siderCollapsed && styles.withCollapsedSider)}>
+          <div
+            className={clsx(styles.title, siderCollapsed && styles.withCollapsedSider)}
+            title={title}
+          >
             {title}
           </div>
         </div>

@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { deriveSessionTopic } from './sessionTitle.js'
 import { toSessionSummary, type Session, type SessionSummary } from './types.js'
 
 /** IndexedDB 存储结构版本；新增或调整存储、索引时递增。 */
@@ -33,8 +34,12 @@ interface ChatDB extends DBSchema {
 
 let dbPromise: Promise<IDBPDatabase<ChatDB>> | null = null
 
+const needsTopicTitle = (summary: SessionSummary) =>
+  !summary.title?.trim() && summary.topicTitle === undefined
+
 const storedSummary = (session: Session): StoredSessionSummary => ({
   ...toSessionSummary(session),
+  ...(needsTopicTitle(session) ? { topicTitle: deriveSessionTopic(session) } : {}),
   fileIds: [
     ...new Set(
       session.messages.flatMap((message) =>
@@ -75,8 +80,37 @@ const getDB = () =>
     throw error
   }))
 
-export const loadSessionSummaries = async (): Promise<SessionSummary[]> =>
-  (await (await getDB()).getAll('sessionSummaries')).map(toSessionSummary)
+export const loadSessionSummaries = async (): Promise<SessionSummary[]> => {
+  const database = await getDB()
+  const initial = await database.getAll('sessionSummaries')
+  if (!initial.some(needsTopicTitle)) {
+    return initial.map(toSessionSummary)
+  }
+
+  const tx = database.transaction(['sessionSummaries', 'sessions'], 'readwrite')
+  const summaries = tx.objectStore('sessionSummaries')
+  const fill = async () => {
+    try {
+      const records = await summaries.getAll()
+      for (const summary of records.filter(needsTopicTitle)) {
+        const session = await tx.objectStore('sessions').get(summary.id)
+        summary.topicTitle = session ? deriveSessionTopic(session) : ''
+        await summaries.put(summary)
+      }
+      return records.map(toSessionSummary)
+    } catch (error) {
+      abortTransaction(tx)
+      throw error
+    }
+  }
+  try {
+    const [records] = await Promise.all([fill(), tx.done])
+    return records
+  } catch (error) {
+    reportStorageError('restore chat titles')(error)
+    return initial.map(toSessionSummary)
+  }
+}
 
 export const loadSession = async (id: string): Promise<Session | undefined> =>
   (await getDB()).get('sessions', id)
@@ -111,6 +145,9 @@ export const renameSession = async (id: string, title: string): Promise<void> =>
         const session = await sessions.get(id)
         if (session) {
           session.title = title
+          if (!title) {
+            session.topicTitle = ''
+          }
           await sessions.put(session)
           await tx.objectStore('sessionSummaries').put(storedSummary(session))
         }

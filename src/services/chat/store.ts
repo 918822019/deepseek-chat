@@ -24,6 +24,7 @@ import {
 import { createLatestReminder } from './latestReminder.js'
 import { readInlineFiles, validateInlineFiles } from './inlineFiles.js'
 import { noSearchSources, searchForChat, searchInstructions } from './research.js'
+import { refreshSessionTopic } from './sessionTitle.js'
 import {
   applyEvent,
   canContinueReply,
@@ -111,7 +112,10 @@ const getStreamController = (id: string) => {
 }
 
 const sameSummary = (a: SessionSummary, b: SessionSummary) =>
-  a.title === b.title && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt
+  a.title === b.title &&
+  a.topicTitle === b.topicTitle &&
+  a.createdAt === b.createdAt &&
+  a.updatedAt === b.updatedAt
 
 const sessionAccess = new Map<string, number>()
 const unsavedSessions = new Set<string>()
@@ -530,14 +534,17 @@ export const renameSession = (id: string, title: string) => {
   if (controller) {
     titleRequests.delete(controller)
   }
+  const rename = <T extends SessionSummary>(session: T): T => ({
+    ...session,
+    title,
+    ...(!title && { topicTitle: '' }),
+  })
   if (getSession(id)) {
-    updateSession(id, (session) => ({ ...session, title }))
+    updateSession(id, rename)
     persist(id)
   } else {
     set((state) => ({
-      sessions: state.sessions.map((session) =>
-        session.id === id ? { ...session, title } : session
-      ),
+      sessions: state.sessions.map((session) => (session.id === id ? rename(session) : session)),
     }))
     void db.renameSession(id, title).catch(db.reportStorageError('rename session'))
   }
@@ -676,10 +683,12 @@ export const sendMessage = (targetSessionId: string | null) => {
     createdAt: now,
   }
   const reply = createReply(connection)
-  updateSession(sessionId, (session) => ({
-    ...appendBranch(session, history.at(-1)?.id ?? null, [question, reply]),
-    updatedAt: now,
-  }))
+  updateSession(sessionId, (session) =>
+    refreshSessionTopic({
+      ...appendBranch(session, history.at(-1)?.id ?? null, [question, reply]),
+      updatedAt: now,
+    })
+  )
   if (files.length > 0) {
     pendingFiles.set(sessionId, [
       ...(pendingFiles.get(sessionId) ?? []),
@@ -733,10 +742,9 @@ export const regenerateReply = (
     ...createReply(connection),
     ...(savedResearch && { pluginResearch: { ...savedResearch, status: 'reused' } }),
   }
-  updateSession(sessionId, (s) => ({
-    ...appendBranch(s, question.id, [reply]),
-    updatedAt: Date.now(),
-  }))
+  updateSession(sessionId, (s) =>
+    refreshSessionTopic({ ...appendBranch(s, question.id, [reply]), updatedAt: Date.now() })
+  )
   persist(sessionId)
   void streamReply(sessionId, reply, { history, question }, connection)
   return undefined
@@ -770,10 +778,12 @@ export const editMessage = (sessionId: string, messageId: string, content: strin
     createdAt: Date.now(),
   }
   const reply = createReply(connection)
-  updateSession(sessionId, (s) => ({
-    ...appendBranch(s, path[index - 1]?.id ?? null, [question, reply]),
-    updatedAt: Date.now(),
-  }))
+  updateSession(sessionId, (s) =>
+    refreshSessionTopic({
+      ...appendBranch(s, path[index - 1]?.id ?? null, [question, reply]),
+      updatedAt: Date.now(),
+    })
+  )
   persist(sessionId)
   void streamReply(sessionId, reply, { history: path.slice(0, index), question }, connection)
   return true
@@ -786,7 +796,7 @@ export const selectMessageVersion = (sessionId: string, messageId: string) => {
   if (getStreamController(sessionId)) {
     return
   }
-  updateSession(sessionId, (session) => selectVersion(session, messageId))
+  updateSession(sessionId, (session) => refreshSessionTopic(selectVersion(session, messageId)))
   persist(sessionId)
 }
 
@@ -1108,7 +1118,7 @@ const streamReply = async (
 ) => {
   const { apiKey, endpoint, nativeModel } = connection
   const controller = new AbortController()
-  if (!getSession(sessionId)?.title) {
+  if (!endpoint && !getSession(sessionId)?.title?.trim()) {
     titleRequests.add(controller)
   }
   set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
@@ -1243,7 +1253,9 @@ const streamReply = async (
             !get().importingHistory
           ) {
             const title = event.delta.title.trim()
-            updateSession(sessionId, (session) => (session.title ? session : { ...session, title }))
+            updateSession(sessionId, (session) =>
+              session.title?.trim() ? session : { ...session, title }
+            )
             titleRequests.delete(controller)
           }
           reply = applyEvent(reply, event, Date.now(), blockIndexes)

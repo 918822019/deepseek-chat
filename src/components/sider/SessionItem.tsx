@@ -22,7 +22,9 @@ export const SessionItem = memo(function SessionItem({
 }) {
   const t = useTranslate()
   const [editing, setEditing] = useState(false)
-  const displayTitle = session.title || t('untitledChat')
+  const savedTitle = session.title?.trim()
+  const displayTitle = savedTitle || session.topicTitle || t('untitledChat')
+  const wrapTopic = !savedTitle && (session.topicTitle?.length ?? 0) > 24
 
   if (editing) {
     const finish = (title: string) => {
@@ -51,14 +53,16 @@ export const SessionItem = memo(function SessionItem({
 
   return (
     <div
-      className={clsx(styles.item, active && styles.active)}
+      className={clsx(styles.item, active && styles.active, wrapTopic && styles.wrapTopic)}
       onClick={() => {
         onOpen?.()
         selectSession(session.id)
         closeMobileSider()
       }}
     >
-      <div className={styles.title}>{displayTitle}</div>
+      <div className={styles.title} title={displayTitle}>
+        {displayTitle}
+      </div>
       <div className={styles.action} onClick={(event) => event.stopPropagation()}>
         <Menu
           options={[
