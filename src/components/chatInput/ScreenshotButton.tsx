@@ -160,11 +160,6 @@ function ScreenshotSelection({
     }
   }
 
-  const perimeter = `M0 0H${frame.width}V${frame.height}H0Z`
-  const cutout = region
-    ? `M${region.x} ${region.y}h${region.width}v${region.height}h${-region.width}Z`
-    : ''
-
   return createPortal(
     <dialog
       ref={dialog}
@@ -207,23 +202,20 @@ function ScreenshotSelection({
           onLostPointerCapture={cancelDrag}
         >
           <div ref={preview} />
-          <svg
-            className={styles.mask}
-            viewBox={`0 0 ${frame.width} ${frame.height}`}
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path d={perimeter + cutout} fill="black" fillOpacity={0.54} fillRule="evenodd" />
-            {region && (
-              <rect
-                {...region}
-                fill="none"
-                stroke="#64d5ff"
-                strokeWidth={2}
-                vectorEffect="non-scaling-stroke"
-              />
-            )}
-          </svg>
+          {region ? (
+            <div
+              aria-hidden="true"
+              className={styles.selection}
+              style={{
+                left: `${(region.x / frame.width) * 100}%`,
+                top: `${(region.y / frame.height) * 100}%`,
+                width: `${(region.width / frame.width) * 100}%`,
+                height: `${(region.height / frame.height) * 100}%`,
+              }}
+            />
+          ) : (
+            <div aria-hidden="true" className={styles.shade} />
+          )}
         </div>
       </div>
       <footer className={styles.toolbar}>

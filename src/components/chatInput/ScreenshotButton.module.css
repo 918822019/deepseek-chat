@@ -27,6 +27,7 @@
 }
 
 .surface {
+  --shade-color: rgb(0 0 0 / 54%);
   position: relative;
   overflow: hidden;
   cursor: crosshair;
@@ -40,13 +41,23 @@
   }
 }
 
-.mask {
+.shade,
+.selection {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
   pointer-events: none;
   forced-color-adjust: none;
+}
+
+.shade {
+  inset: 0;
+  background: var(--shade-color);
+}
+
+.selection {
+  background: transparent;
+  outline: 2px solid #64d5ff;
+  outline-offset: -1px;
+  box-shadow: 0 0 0 100vmax var(--shade-color);
 }
 
 .toolbar {
