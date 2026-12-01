@@ -29,6 +29,14 @@ internal sealed class ModelSettingsStore
         if (scope == null || scope.Length > 4096 || !Slot.IsMatch(scope) ||
             (action != "read" && action != "save" && action != "seed") ||
             (action != "read" && (value == null || value.Length > 32768))) throw new ArgumentException();
+        return Access(action!, scope, value);
+    }
+
+    internal string? CloudflareImageSettings(string? replacement = null) =>
+        Access(replacement == null ? "read" : "save", "image-generation:cloudflare", replacement);
+
+    private string? Access(string action, string scope, string? value)
+    {
         var file = Path.Combine(directory, Hash(scope) + ".dat");
         using var gate = new Mutex(false, @"Local\DesktopWorkspaceModel-" + Hash(file.ToUpperInvariant()));
         try { if (!gate.WaitOne(TimeSpan.FromSeconds(5))) throw new IOException(); }

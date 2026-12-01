@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslate } from '../i18n/index.js'
 import { useSettings } from '../services/settings.js'
 import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport.js'
@@ -27,6 +27,8 @@ import { MobileSider, Sider } from '../components/sider/Sider.js'
 import { TaskWorkbench } from '../components/tasks/TaskWorkbench.js'
 import { goToTasks, initTasks, useTaskStore } from '../services/tasks/store.js'
 import { getDesktopBridge } from '../services/desktopBridge.js'
+import { supportsCloudflareImages } from '../services/api/cloudflareImages.js'
+import { ImageGenerationDialog } from '../components/images/ImageGenerationDialog.js'
 import styles from './App.module.css'
 
 export const App = () => {
@@ -53,6 +55,13 @@ export const App = () => {
   )
   const activeId = useChatStore((state) => state.activeId)
   const desktop = Boolean(getDesktopBridge())
+  const [imageOpen, setImageOpen] = useState(false)
+  const openImage = supportsCloudflareImages()
+    ? () => {
+        closeMobileSider()
+        setImageOpen(true)
+      }
+    : undefined
   const page = useTaskStore((state) => state.page)
   const taskOpen = desktop && page !== 'chat'
   const openTask = desktop
@@ -95,9 +104,9 @@ export const App = () => {
     <>
       <div ref={frameRef} className={styles.frame}>
         {isMobile ? (
-          <MobileSider onNewTask={openTask} />
+          <MobileSider onNewTask={openTask} onGenerateImage={openImage} />
         ) : siderCollapsed ? null : (
-          <Sider onNewTask={openTask} />
+          <Sider onNewTask={openTask} onGenerateImage={openImage} />
         )}
         <main className={styles.main}>
           {saveError ? (
@@ -114,7 +123,9 @@ export const App = () => {
             </div>
           ) : null}
           <div className={styles.content}>
-            {siderCollapsed ? <CollapsedSider onNewTask={openTask} /> : null}
+            {siderCollapsed ? (
+              <CollapsedSider onNewTask={openTask} onGenerateImage={openImage} />
+            ) : null}
             {taskOpen ? (
               <TaskWorkbench collapsed={siderCollapsed} />
             ) : !ready || (activeId !== null && !session) ? (
@@ -156,6 +167,7 @@ export const App = () => {
         </main>
         {taskOpen ? null : <SearchPanel />}
       </div>
+      {imageOpen && <ImageGenerationDialog onClose={() => setImageOpen(false)} />}
       <SettingsDialog />
       <Toast />
     </>

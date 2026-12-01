@@ -8,7 +8,13 @@ import { IconButton } from '../base/IconButton.js'
 import styles from './Sider.module.css'
 
 /** 收起后左上角的按钮组 */
-export const CollapsedSider = ({ onNewTask }: { onNewTask?: () => void }) => {
+export const CollapsedSider = ({
+  onNewTask,
+  onGenerateImage,
+}: {
+  onNewTask?: () => void
+  onGenerateImage?: () => void
+}) => {
   const t = useTranslate()
   return (
     <div className={styles.collapsed}>
@@ -39,6 +45,15 @@ export const CollapsedSider = ({ onNewTask }: { onNewTask?: () => void }) => {
             icon={<TaskIcon name="tasks" size={16} />}
             tooltip={t('newTask')}
             onClick={onNewTask}
+          />
+        ) : null}
+        {onGenerateImage ? (
+          <IconButton
+            size="m"
+            tone="primary"
+            icon={<TaskIcon name="image" size={16} />}
+            tooltip={t('generateImage')}
+            onClick={onGenerateImage}
           />
         ) : null}
       </div>

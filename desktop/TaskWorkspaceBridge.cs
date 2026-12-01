@@ -16,6 +16,7 @@ internal sealed class TaskWorkspaceBridge : IDisposable
     private readonly WorkspaceCatalog catalog;
     private readonly PluginHost plugins = new PluginHost();
     private readonly ModelSettingsStore modelSettings = new ModelSettingsStore();
+    private readonly CloudflareImages images;
     private readonly Dictionary<string, TaskWorkspace> scanned = new Dictionary<string, TaskWorkspace>();
     private bool selecting;
     private bool disposed;
@@ -25,6 +26,7 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         this.view = view;
         this.chooseFolder = chooseFolder;
         this.openOutput = openOutput;
+        images = new CloudflareImages(modelSettings);
         catalog = new WorkspaceCatalog(view.Environment.UserDataFolder);
         view.WebMessageReceived += OnMessage;
     }
@@ -57,6 +59,12 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         {
             var response = await plugins.HandleAsync(requestId, request.Action ?? "", request.Payload ?? "{}");
             if (!disposed) view.PostWebMessageAsJson(response);
+            return;
+        }
+        if (request.Type == CloudflareImages.Channel)
+        {
+            var response = await images.Handle(requestId, request.Action, request.AccountId, request.ApiToken, request.Content);
+            if (response is not null) Reply(response);
             return;
         }
         if (request.Type != Channel) return;
@@ -152,6 +160,7 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         disposed = true;
         view.WebMessageReceived -= OnMessage;
         lifetime.Cancel();
+        images.Dispose();
         plugins.ShutdownAsync().GetAwaiter().GetResult();
         lifetime.Dispose();
     }
@@ -164,6 +173,8 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         public string? Payload { get; set; }
         public string? Scope { get; set; }
         public string? Value { get; set; }
+        public string? AccountId { get; set; }
+        public string? ApiToken { get; set; }
         public string? WorkspaceId { get; set; }
         public string? Locale { get; set; }
         public string? Name { get; set; }

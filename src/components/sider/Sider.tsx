@@ -29,9 +29,11 @@ import styles from './Sider.module.css'
 export const Sider = ({
   mobile = false,
   onNewTask,
+  onGenerateImage,
 }: {
   mobile?: boolean
   onNewTask?: () => void
+  onGenerateImage?: () => void
 }) => {
   const t = useTranslate()
   const sessions = useChatStore((state) => state.sessions)
@@ -137,6 +139,12 @@ export const Sider = ({
           {t('plugins')}
         </button>
       ) : null}
+      {onGenerateImage ? (
+        <button type="button" className={styles.historyNav} onClick={onGenerateImage}>
+          <TaskIcon name="image" size={17} />
+          {t('generateImage')}
+        </button>
+      ) : null}
       <div className={styles.listWrap}>
         <div className={styles.list}>
           {onNewTask && threads.length > 0 ? (
@@ -225,7 +233,13 @@ export const Sider = ({
 }
 
 /** 移动端抽屉：浮在页面上方，点空白区域关闭。 */
-export const MobileSider = ({ onNewTask }: { onNewTask?: () => void }) => {
+export const MobileSider = ({
+  onNewTask,
+  onGenerateImage,
+}: {
+  onNewTask?: () => void
+  onGenerateImage?: () => void
+}) => {
   const open = useMobileSider((state) => state.open)
   if (!open) {
     return null
@@ -234,7 +248,7 @@ export const MobileSider = ({ onNewTask }: { onNewTask?: () => void }) => {
     <>
       <div className={styles.drawerMask} onClick={closeMobileSider} />
       <div className={styles.drawer}>
-        <Sider mobile onNewTask={onNewTask} />
+        <Sider mobile onNewTask={onNewTask} onGenerateImage={onGenerateImage} />
       </div>
     </>
   )
