@@ -156,7 +156,7 @@ internal sealed class PluginHost
         else throw new Failure("invalid");
 
         session.Client = await McpClient.CreateAsync(transport, new McpClientOptions {
-            ClientInfo = new Implementation { Name = "desktop-workspace", Version = "0.7.5" }
+            ClientInfo = new Implementation { Name = "desktop-workspace", Version = "0.7.8" }
         }, cancellationToken: token).ConfigureAwait(false);
         var list = new JsonArray();
         if (session.Client.ServerCapabilities?.Tools != null)

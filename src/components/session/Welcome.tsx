@@ -1,6 +1,7 @@
 import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import { selectSession, useChatStore } from '../../services/chat/store.js'
+import { sessionDisplayTitle } from '../../services/chat/sessionTitle.js'
 import { useSettings } from '../../services/settings.js'
 import { IconChevronRightOutline14, IconLinkOutline16 } from '../base/icons.js'
 import { ChatInput } from '../chatInput/ChatInput.js'
@@ -42,7 +43,7 @@ export const Welcome = () => {
             >
               <TaskIcon name="history" size={16} />
               <span>
-                {t('resumeConversation')} · {recent.title || t('untitledChat')}
+                {t('resumeConversation')} · {sessionDisplayTitle(recent) || t('untitledChat')}
               </span>
               <IconChevronRightOutline14 />
             </button>

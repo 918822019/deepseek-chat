@@ -8,6 +8,7 @@
 .header {
   display: flex;
   align-items: center;
+  gap: 6px;
   flex-shrink: 0;
   height: 54px;
   padding: 0 clamp(16px, 3vw, 40px);
@@ -24,6 +25,21 @@
   text-overflow: ellipsis;
   font: var(--dsw-font-s-strong-14);
   color: var(--dsw-alias-label-primary);
+}
+
+.overviewBody {
+  display: grid;
+  gap: 10px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 0;
+  }
+}
+
+.overviewStatus {
+  color: var(--dsw-alias-label-secondary);
 }
 
 .inputContainer {

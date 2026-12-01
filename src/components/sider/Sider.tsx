@@ -35,10 +35,12 @@ export const Sider = ({
   mobile = false,
   onNewTask,
   onSearch,
+  onGenerateImage,
 }: {
   mobile?: boolean
   onNewTask?: () => void
   onSearch?: MouseEventHandler<HTMLButtonElement>
+  onGenerateImage?: () => void
 }) => {
   const t = useTranslate()
   const sessions = useChatStore((state) => state.sessions)
@@ -165,6 +167,12 @@ export const Sider = ({
           {t('plugins')}
         </button>
       ) : null}
+      {onGenerateImage ? (
+        <button type="button" className={styles.historyNav} onClick={onGenerateImage}>
+          <TaskIcon name="image" size={17} />
+          {t('generateImage')}
+        </button>
+      ) : null}
       <div className={styles.listWrap}>
         <div className={styles.list}>
           {onNewTask && threads.length > 0 ? (
@@ -256,9 +264,11 @@ export const Sider = ({
 export const MobileSider = ({
   onNewTask,
   onSearch,
+  onGenerateImage,
 }: {
   onNewTask?: () => void
   onSearch?: MouseEventHandler<HTMLButtonElement>
+  onGenerateImage?: () => void
 }) => {
   const open = useMobileSider((state) => state.open)
   if (!open) {
@@ -268,7 +278,7 @@ export const MobileSider = ({
     <>
       <div className={styles.drawerMask} onClick={closeMobileSider} />
       <div className={styles.drawer}>
-        <Sider mobile onNewTask={onNewTask} onSearch={onSearch} />
+        <Sider mobile onNewTask={onNewTask} onSearch={onSearch} onGenerateImage={onGenerateImage} />
       </div>
     </>
   )

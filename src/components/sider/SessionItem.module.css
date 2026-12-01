@@ -16,6 +16,25 @@
     color: var(--dsw-alias-brand-primary-invert);
   }
 
+  &.wrapTopic {
+    height: 52px;
+    padding-block: 8px;
+
+    .title {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+  }
+
+  &.withPreview {
+    height: auto;
+    min-height: 62px;
+    padding-block: 8px;
+  }
+
   @media (hover: hover) {
     &:not(.active):hover {
       background-color: var(--dsw-specific-sidebar-nav-item-hover);
@@ -31,10 +50,13 @@
   }
 }
 
-.title {
+.label {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-self: stretch;
   min-width: 0;
-  height: 100%;
   padding: 0 10px;
   border: 0;
   border-radius: inherit;
@@ -43,10 +65,43 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+.title {
+  display: block;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   line-height: 18px;
+}
+
+.preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 3px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.sources {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.sources + .preview {
+  -webkit-line-clamp: 2;
+}
+
+.active :is(.sources, .preview) {
+  color: inherit;
+  opacity: 0.86;
 }
 
 .action {
@@ -81,6 +136,14 @@
     padding: 0 4px 0 0;
     border-radius: 9px;
     font-size: 16px;
+
+    &.wrapTopic {
+      height: 60px;
+    }
+
+    &.withPreview {
+      height: auto;
+    }
   }
 
   .title {

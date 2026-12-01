@@ -1,5 +1,6 @@
 import { getVisibleMessages } from './branches.js'
 import { loadSession } from './db.js'
+import { sessionDisplayTitle } from './sessionTitle.js'
 import { useChatStore } from './store.js'
 import type { Message, SessionSummary } from './types.js'
 
@@ -61,7 +62,7 @@ export const searchChatHistory = async (
     if (signal.aborted || results.length > RESULT_LIMIT) {
       break
     }
-    const title = summary.title || untitled
+    const title = sessionDisplayTitle(summary) || untitled
     const titleExcerpt = findExcerpt(title, pattern)
     if (titleExcerpt) {
       results.push({ sessionId: summary.id, title, excerpt: titleExcerpt, role: 'title' })

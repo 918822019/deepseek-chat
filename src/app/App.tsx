@@ -28,6 +28,8 @@ import { MobileSider, Sider } from '../components/sider/Sider.js'
 import { TaskWorkbench } from '../components/tasks/TaskWorkbench.js'
 import { goToChat, goToTasks, initTasks, useTaskStore } from '../services/tasks/store.js'
 import { getDesktopBridge } from '../services/desktopBridge.js'
+import { supportsCloudflareImages } from '../services/api/cloudflareImages.js'
+import { ImageGenerationDialog } from '../components/images/ImageGenerationDialog.js'
 import styles from './App.module.css'
 
 export const App = () => {
@@ -54,6 +56,13 @@ export const App = () => {
   )
   const activeId = useChatStore((state) => state.activeId)
   const desktop = Boolean(getDesktopBridge())
+  const [imageOpen, setImageOpen] = useState(false)
+  const openImage = supportsCloudflareImages()
+    ? () => {
+        closeMobileSider()
+        setImageOpen(true)
+      }
+    : undefined
   const page = useTaskStore((state) => state.page)
   const taskOpen = desktop && page !== 'chat'
   const openTask = desktop
@@ -108,11 +117,15 @@ export const App = () => {
     <>
       <div ref={frameRef} className={styles.frame}>
         {isMobile ? (
-          <MobileSider onNewTask={openTask} onSearch={openChatSearch} />
+          <MobileSider onNewTask={openTask} onSearch={openChatSearch} onGenerateImage={openImage} />
         ) : siderCollapsed ? (
-          <CollapsedSider onNewTask={openTask} onSearch={openChatSearch} />
+          <CollapsedSider
+            onNewTask={openTask}
+            onSearch={openChatSearch}
+            onGenerateImage={openImage}
+          />
         ) : (
-          <Sider onNewTask={openTask} onSearch={openChatSearch} />
+          <Sider onNewTask={openTask} onSearch={openChatSearch} onGenerateImage={openImage} />
         )}
         <main className={styles.main}>
           {saveError ? (
@@ -181,6 +194,7 @@ export const App = () => {
           }}
         />
       ) : null}
+      {imageOpen && <ImageGenerationDialog onClose={() => setImageOpen(false)} />}
       <SettingsDialog />
       <Toast />
     </>

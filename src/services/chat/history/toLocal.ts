@@ -282,7 +282,7 @@ const buildTree = (file: SessionFile): Pick<Session, 'messages' | 'rootMessageId
 export const toLocalSession = (file: SessionFile): LocalSession => {
   const session: Session = {
     id: file.id,
-    // 空标题按「新对话」显示，导出时还原为 null。
+    // 空标题保留原归档含义，本机列表可从消息中提取显示标题。
     title: file.title ?? '',
     createdAt: time(file.inserted_at),
     updatedAt: time(file.updated_at),

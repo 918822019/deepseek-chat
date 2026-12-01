@@ -18,9 +18,11 @@ import styles from './Sider.module.css'
 export const CollapsedSider = ({
   onNewTask,
   onSearch,
+  onGenerateImage,
 }: {
   onNewTask?: () => void
   onSearch?: MouseEventHandler<HTMLButtonElement>
+  onGenerateImage?: () => void
 }) => {
   const t = useTranslate()
   const page = useTaskStore((s) => s.page)
@@ -88,6 +90,15 @@ export const CollapsedSider = ({
             />
           </>
         )}
+        {onGenerateImage ? (
+          <IconButton
+            size="m"
+            tone="primary"
+            icon={<TaskIcon name="image" size={16} />}
+            tooltip={t('generateImage')}
+            onClick={onGenerateImage}
+          />
+        ) : null}
       </div>
       <IconButton
         size="m"
