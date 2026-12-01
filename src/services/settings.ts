@@ -1,4 +1,5 @@
 ﻿import { create } from 'zustand'
+import { reasoningEfforts, type ReasoningEffort } from './api/modelCapabilities.js'
 import type { TtsVoice } from './api/speech.js'
 import type { ProviderId } from './api/providers.js'
 import {
@@ -32,6 +33,7 @@ type Settings = {
   location: UserLocation | null
   ttsVoice: TtsVoice
   thinking: boolean
+  reasoningByModel: Record<string, ReasoningEffort | undefined>
   search: boolean
   pluginSearch: boolean
   siderCollapsed: boolean
@@ -43,6 +45,7 @@ const KEYS = {
   themePreference: 'chat-demo:theme-preference',
   ttsVoice: 'chat-demo:tts-voice',
   thinking: 'chat-demo:thinking',
+  reasoningByModel: 'chat-demo:reasoning-by-model',
   search: 'chat-demo:search',
   pluginSearch: 'chat-demo:plugin-search',
   siderCollapsed: 'chat-demo:sider-collapsed',
@@ -107,6 +110,22 @@ const initialThemePreference = (): ThemePreference => {
 /** 未保存过时使用服务端默认音色 stella（海星） */
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
+const initialReasoning = (): Settings['reasoningByModel'] => {
+  try {
+    const value: unknown = JSON.parse(read(KEYS.reasoningByModel) ?? 'null')
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return Object.fromEntries(
+        Object.entries(value).filter(([, saved]) =>
+          reasoningEfforts.some((effort) => effort === saved)
+        )
+      )
+    }
+  } catch {
+    // Models with no saved preference use the service default.
+  }
+  return {}
+}
+
 export const useSettings = create<Settings>(() => ({
   ...initialConnection,
   apiKey: keyFromCache(initialConnection),
@@ -117,6 +136,7 @@ export const useSettings = create<Settings>(() => ({
   themePreference: initialThemePreference(),
   ttsVoice: initialTtsVoice(),
   thinking: read(KEYS.thinking) === 'true',
+  reasoningByModel: initialReasoning(),
   search: read(KEYS.search) === 'true',
   pluginSearch: read(KEYS.pluginSearch) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
@@ -197,6 +217,12 @@ export async function setApiKey(apiKey: string | null) {
 export const setThinking = (thinking: boolean) => {
   write(KEYS.thinking, String(thinking))
   useSettings.setState({ thinking })
+}
+
+export const setReasoningEffort = (key: string, effort: ReasoningEffort | undefined) => {
+  const reasoningByModel = { ...useSettings.getState().reasoningByModel, [key]: effort }
+  write(KEYS.reasoningByModel, JSON.stringify(reasoningByModel))
+  useSettings.setState({ reasoningByModel })
 }
 
 export const setSearch = (search: boolean) => {

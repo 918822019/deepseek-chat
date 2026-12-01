@@ -1,8 +1,9 @@
 import type { TranslationMessage } from '../../i18n/index.js'
 import type { ApiErrorKind } from '../api/client.js'
+import type { ReasoningEffort } from '../api/modelCapabilities.js'
 import type { ProviderId } from '../api/providers.js'
 import type { ChatResearch } from './research.js'
-import type { StudyTrack } from './study.js'
+import type { StudyAction, StudyTrack } from './study.js'
 import type {
   MessageUsage,
   ServerToolBlock,
@@ -83,10 +84,12 @@ export type AssistantMessage = MessageBranch & {
   provider?: ProviderId
   /** 请求时是否开启深度思考 */
   thinking?: boolean
+  reasoningEffort?: ReasoningEffort
   /** 请求时是否开启智能搜索 */
   search?: boolean
   /** 生成本回答时的学习方向，续写和重试沿用。 */
   studyTrack?: StudyTrack
+  studyAction?: StudyAction
   pluginResearch?: ChatResearch
   /** 本轮请求的系统信息快照；各回答版本独立保存，续写沿用。历史消息中缺省的快照保持为空。 */
   latestReminder?: string

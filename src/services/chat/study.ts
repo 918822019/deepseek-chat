@@ -1,11 +1,28 @@
 import type { TranslationKey } from '../../i18n/index.js'
+import type { Message } from './types.js'
 
 export const studyTracks = ['civil-service', 'english', 'general'] as const
 export type StudyTrack = (typeof studyTracks)[number]
 
+export const studyActions = [
+  'exercise',
+  'dialogue',
+  'attempt',
+  'dialogue-reply',
+  'hint',
+  'explain',
+  'review',
+] as const
+export type StudyAction = (typeof studyActions)[number]
+export type StudyShortcut = Exclude<StudyAction, 'attempt' | 'dialogue-reply'>
+export type StudyCommand =
+  | { track: StudyTrack; action: StudyShortcut; text: string }
+  | { track: StudyTrack; action: 'exercise'; text?: undefined }
+export type StudyPhase = 'start' | 'guided' | 'question' | 'dialogue' | 'feedback'
+
 type StudyProfile = {
   label: TranslationKey
-  exercises: [TranslationKey, TranslationKey][]
+  exercises: [TranslationKey, TranslationKey, ('exercise' | 'dialogue')?][]
   instruction: string
 }
 
@@ -16,7 +33,7 @@ export const studyProfiles: Record<StudyTrack, StudyProfile> = {
       ['studyReasoning', 'studyReasoningPrompt'],
       ['studyData', 'studyDataPrompt'],
       ['studySummary', 'studySummaryPrompt'],
-      ['studyInterview', 'studyInterviewPrompt'],
+      ['studyInterview', 'studyInterviewPrompt', 'dialogue'],
     ],
     instruction:
       '辅导中国公务员考试。行测每次给一道自拟题及完整选项或数据，作答后讲解推理、速算或干扰项。申论先给短材料、任务和字数要求，批改时把遗漏要点对应到材料原句。结构化面试先给一个具体情境，结合回答追问并点评可行性。清楚标明模拟题，不虚构真题出处、官方评分或现行招考政策。',
@@ -26,7 +43,7 @@ export const studyProfiles: Record<StudyTrack, StudyProfile> = {
     exercises: [
       ['studyVocabulary', 'studyVocabularyPrompt'],
       ['studyReading', 'studyReadingPrompt'],
-      ['studyConversation', 'studyConversationPrompt'],
+      ['studyConversation', 'studyConversationPrompt', 'dialogue'],
       ['studyWriting', 'studyWritingPrompt'],
     ],
     instruction:
@@ -34,17 +51,88 @@ export const studyProfiles: Record<StudyTrack, StudyProfile> = {
   },
   general: {
     label: 'studyGeneral',
-    exercises: [
-      ['studyConcept', 'studyConceptPrompt'],
-      ['studyRecall', 'studyRecallPrompt'],
-    ],
+    exercises: [],
     instruction:
       '根据学习者的科目和目标教学。概念用小例子解释，再请学习者用自己的话说明。检验掌握程度时给一道能迁移到新情境的问题。',
   },
 }
 
-export const studyInstructions = (track: StudyTrack | undefined): string =>
-  track
-    ? '你是当前对话的学习教练。优先使用学习者自己的题目或材料，目标明确就直接开始。每次只推进一个问题，先让学习者尝试，出题时把答案和解析留到作答后。请求提示时只给一个有用线索，明确请求解析时给出完整解答。收到作答后，结合具体内容指出做对的地方和需要改进的一步，再根据表现调整难度。复盘时只总结本对话里实际练过的内容。\n' +
-      studyProfiles[track].instruction
-    : ''
+/** 只根据当前分支上已完成的教学动作推进练习。提示不会结束本题。 */
+export function studyPhase(messages: readonly Message[], track: StudyTrack): StudyPhase {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const reply = messages[index]
+    if (reply.role !== 'assistant') {
+      continue
+    }
+    if (reply.studyTrack !== track) {
+      return 'start'
+    }
+    if (
+      reply.status !== 'done' ||
+      (reply.stopReason !== undefined && reply.stopReason !== 'end_turn') ||
+      !reply.blocks.some((block) => block.type === 'text' && !block.isTemplate && block.text.trim())
+    ) {
+      continue
+    }
+    switch (reply.studyAction) {
+      case 'exercise':
+        return 'question'
+      case 'dialogue':
+      case 'dialogue-reply':
+        return 'dialogue'
+      case 'attempt':
+      case 'explain':
+      case 'review':
+        return 'feedback'
+      case 'hint':
+        break
+      default:
+        return 'guided'
+    }
+  }
+  return 'start'
+}
+
+export function typedStudyAction(
+  messages: readonly Message[],
+  track: StudyTrack | undefined
+): StudyAction | undefined {
+  const phase = track ? studyPhase(messages, track) : 'start'
+  if (phase === 'question') {
+    return 'attempt'
+  }
+  if (phase === 'dialogue') {
+    return 'dialogue-reply'
+  }
+  return undefined
+}
+
+const studySteps: Record<StudyAction, string> = {
+  exercise:
+    '本轮只出一道可独立作答的题。把必要材料、题干和答题要求给齐，避免在例子或选项旁暗示答案。根据最近一次作答调整难度；同类练习要换材料或情境。等待作答。',
+  dialogue:
+    '本轮开始模拟。交代角色和场景，再给考生一道题或说一句角色台词，然后等学习者回应。保留范例和点评给后续回合。',
+  attempt:
+    '若学习者提交了作答，先明确哪些地方对、哪些地方要改，引用其答案里的具体词句或步骤，讲清一处关键原因。核对题目条件和计算，给一个简短的订正建议或参考答案。到此结束，省去对错误结果的额外猜测。若学习者是在提问或请求提示，按其请求回应；请求提示时保留答案。',
+  'dialogue-reply':
+    '若学习者正在扮演角色或答题，针对这次回答给一条具体反馈，再追问一个问题或接一句角色台词，等待回应。学习者要求结束、讲解或纠正时，按其请求回应。',
+  hint:
+    '只给当前题的一条可执行线索，然后等待作答。保留正确选项、最终结论、关键计算结果和完整答案。',
+  explain:
+    '讲解当前题的参考答案和关键依据；如果学习者作答了，先定位其思路在哪一步成立或偏离。最后点出一个下次可用的方法。',
+  review:
+    '根据会话中具体的作答与反馈，简短写出已掌握的要点、还要复练的地方和一道自测方向。没有尝试过的内容不做掌握判断。',
+}
+
+export function studyInstructions(track: StudyTrack | undefined, action?: StudyAction): string {
+  if (!track) {
+    return ''
+  }
+  return [
+    '你是本次对话的学习教练。优先使用学习者提供的题目和材料，直接进入当前环节。每次只推进一步，使用学习者指定的语言和难度。沿用刚才的题目和条件，避免猜测学习者的程度或成绩。',
+    studyProfiles[track].instruction,
+    action
+      ? studySteps[action]
+      : '从学习者这次的具体目标开始。若问题足够明确，先给一个小例子或引导一步，再留一个可回答的问题；如果明确要求直接讲解，直接说明。若缺少必要信息，只问一个聚焦的问题。',
+  ].join('\n')
+}

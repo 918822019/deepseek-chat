@@ -1,36 +1,63 @@
 import { useMemo, useState } from 'react'
-import { useTranslate } from '../../i18n/index.js'
+import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { getVisibleMessages } from '../../services/chat/branches.js'
 import { useChatStore } from '../../services/chat/store.js'
-import { studyProfiles, studyTracks, type StudyTrack } from '../../services/chat/study.js'
+import {
+  studyPhase,
+  studyProfiles,
+  studyTracks,
+  type StudyCommand,
+  type StudyPhase,
+  type StudyShortcut,
+  type StudyTrack,
+} from '../../services/chat/study.js'
 import { isNoteReply } from '../../services/notebook/organize.js'
 import { IconBookOutline16 } from '../base/icons.js'
 import { openNotebook } from '../notebook/notebookState.js'
 import styles from './StudyPanel.module.css'
 
-const followUps = [
-  ['studyHint', 'studyHintPrompt'],
-  ['studyExplain', 'studyExplainPrompt'],
-  ['studySimilar', 'studySimilarPrompt'],
-  ['studyReview', 'studyReviewPrompt'],
-] as const
+type Shortcut = [TranslationKey, TranslationKey, StudyShortcut?]
+
+const hint: Shortcut = ['studyHint', 'studyHintPrompt', 'hint']
+const followUps: Record<Exclude<StudyPhase, 'start'>, Shortcut[]> = {
+  guided: [['studyRecall', 'studyRecallPrompt', 'exercise']],
+  question: [hint, ['studyExplain', 'studyExplainPrompt', 'explain']],
+  dialogue: [hint, ['studyDebrief', 'studyDebriefPrompt', 'explain']],
+  feedback: [
+    ['studySimilar', 'studySimilarPrompt', 'exercise'],
+    ['studyReview', 'studyReviewPrompt', 'review'],
+  ],
+}
+const phaseLabels: Record<StudyPhase, TranslationKey> = {
+  start: 'studyStartStatus',
+  guided: 'studyGuidedStatus',
+  question: 'studyQuestionStatus',
+  dialogue: 'studyDialogueStatus',
+  feedback: 'studyFeedbackStatus',
+}
 
 export const StudyPanel = ({
   id,
   sessionId,
   track,
   disabled,
-  canSuggest,
+  streaming,
+  shortcutDisabled,
+  hasHomeDraft,
+  canUseDraft,
   onTrackChange,
-  onSuggest,
+  onSend,
 }: {
   id: string
   sessionId: string | null
   track: StudyTrack
   disabled: boolean
-  canSuggest: boolean
+  streaming: boolean
+  shortcutDisabled: boolean
+  hasHomeDraft: boolean
+  canUseDraft: boolean
   onTrackChange: (track: StudyTrack) => void
-  onSuggest: (text: string) => void
+  onSend: (command: StudyCommand) => boolean
 }) => {
   const t = useTranslate()
   const [choosingExercise, setChoosingExercise] = useState(false)
@@ -40,14 +67,22 @@ export const StudyPanel = ({
       : undefined
   )
   const visible = useMemo(() => (session ? getVisibleMessages(session) : []), [session])
-  const last = visible.at(-1)
-  const hasExercise = last?.role === 'assistant' && last.studyTrack === track && isNoteReply(last)
+  const phase = studyPhase(visible, track)
+  const starters = studyProfiles[track].exercises
   const canOrganize = useMemo(
     () => visible.some((m) => m.role === 'assistant' && m.studyTrack === track && isNoteReply(m)),
     [visible, track]
   )
-  const followUp = hasExercise && !choosingExercise
-  const prompts = followUp ? followUps : studyProfiles[track].exercises
+  const showStarters = phase === 'start' || choosingExercise
+  const prompts = showStarters ? starters : followUps[phase]
+  const useDraft = showStarters && (track === 'general' || canUseDraft)
+  const status = streaming
+    ? 'studyGenerating'
+    : showStarters && track === 'general'
+      ? 'studyGeneralStart'
+      : showStarters
+        ? 'studyStartStatus'
+        : phaseLabels[phase]
 
   return (
     <section id={id} className={styles.panel} aria-label={t('studyMode')}>
@@ -90,32 +125,52 @@ export const StudyPanel = ({
           </button>
         </div>
       </div>
-      {canSuggest && !disabled && (
+      <p className={styles.status} role="status">
+        {t(status)}
+      </p>
+      {!streaming && (useDraft || prompts.length > 0 || starters.length > 0) && (
         <div
           className={styles.prompts}
           role="group"
-          aria-label={t(followUp ? 'studyFollowUps' : 'studyExercises')}
+          aria-label={t(showStarters ? 'studyExercises' : 'studyFollowUps')}
         >
-          {prompts.map(([label, prompt]) => (
+          {prompts.map(([label, prompt, action = 'exercise']) => (
             <button
               key={label}
               type="button"
-              title={t(prompt)}
+              disabled={disabled || shortcutDisabled}
+              title={t(hasHomeDraft ? 'studySendDraftFirst' : prompt)}
               onClick={() => {
-                onSuggest(t(prompt))
-                setChoosingExercise(false)
+                if (onSend({ track, action, text: t(prompt) })) {
+                  setChoosingExercise(false)
+                }
               }}
             >
               {t(label)}
             </button>
           ))}
-          {hasExercise && (
+          {useDraft && (
+            <button
+              type="button"
+              className={styles.practiceFromDraft}
+              disabled={!canUseDraft}
+              onClick={() => {
+                if (onSend({ track, action: 'exercise' })) {
+                  setChoosingExercise(false)
+                }
+              }}
+            >
+              {t('studyPracticeFromDraft')}
+            </button>
+          )}
+          {phase !== 'start' && starters.length > 0 && (
             <button
               type="button"
               className={styles.change}
+              disabled={disabled}
               onClick={() => setChoosingExercise(!choosingExercise)}
             >
-              {t(followUp ? 'studyChooseExercise' : 'studyBackToQuestion')}
+              {t(showStarters ? 'studyBackToQuestion' : 'studyChooseExercise')}
             </button>
           )}
         </div>

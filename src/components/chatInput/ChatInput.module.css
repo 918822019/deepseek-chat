@@ -306,6 +306,48 @@
   }
 }
 
+.thinkingStatus {
+  color: var(--dsw-alias-label-secondary);
+  cursor: default;
+
+  &:hover:not(:disabled) {
+    background: transparent;
+  }
+}
+
+.thinkingSelect {
+  position: relative;
+  padding: 0;
+
+  select {
+    height: 100%;
+    padding: 0 24px 0 27px;
+    border: 0;
+    border-radius: inherit;
+    appearance: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: inherit;
+  }
+
+  option {
+    background: var(--dsw-alias-bg-layer-2);
+    color: var(--dsw-alias-label-primary);
+  }
+
+  > svg {
+    position: absolute;
+    left: 8px;
+    pointer-events: none;
+  }
+
+  > svg:last-child {
+    right: 7px;
+    left: auto;
+  }
+}
+
 .right {
   display: flex;
   grid-area: actions;
@@ -341,6 +383,10 @@
 
   .toggle {
     padding: 0 10px;
+  }
+
+  .thinkingSelect {
+    padding: 0;
   }
 
   .modelPicker {

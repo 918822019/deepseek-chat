@@ -117,4 +117,45 @@ globalThis.window = {}
 await fetchWithDesktopNvidia(NVIDIA_BASE_URL + '/models', get)
 assert.equal(webRequests.at(-1).url, NVIDIA_BASE_URL + '/models')
 assert.deepEqual(normalizeModelConnection(old), old)
+
+const { resolveProvider } = await import('../../src/services/api/providers.ts')
+const { streamOpenAI } = await import('../../src/services/api/openai.ts')
+const reasoningCases = [
+  [model, '', false, 'none', {}],
+  ['nvidia/nemotron-3.5-lightning-30b-a3b', '', true, undefined, { chat_template_kwargs: { enable_thinking: true } }],
+  ['nvidia/nemotron-3-super-120b-a12b', '', false, undefined, { chat_template_kwargs: { enable_thinking: false } }],
+  ['nvidia/nemotron-3-ultra-550b-a55b', NVIDIA_LOCAL_PATH + '/', true, 'medium', {
+    chat_template_kwargs: { enable_thinking: true, medium_effort: true },
+  }],
+  ['mistralai/mistral-large-4-1t-a52b', '', false, 'none', { reasoning_effort: 'none' }],
+  ['moonshotai/kimi-k3.1-pro', '', true, 'max', { reasoning_effort: 'max' }],
+  ['moonshotai/kimi-k3.1-pro', '', false, 'none', {}],
+  ['openai/gpt-oss-20b', '', true, 'low', { reasoning_effort: 'low' }],
+  ['openai/gpt-oss-20b', gateway, true, 'low', {}],
+  ['unlisted/model', '', true, 'high', {}],
+]
+for (const [id, baseUrl, enabled, effort, expected] of reasoningCases) {
+  const provider = resolveProvider('nvidia', { baseUrl, model: id })
+  const request = {
+    system: '',
+    messages: [{ role: 'user', content: 'Sample question' }],
+    thinking: { type: enabled ? 'enabled' : 'disabled' },
+  }
+  const events = streamOpenAI(provider, 'fixture', request, new AbortController().signal, async (url, init) => {
+    assert.equal(url, (baseUrl.replace(/\/+$/, '') || NVIDIA_BASE_URL) + '/chat/completions')
+    const { messages, stream, model: sentModel, ...options } = JSON.parse(init.body)
+    assert.equal(sentModel, id)
+    assert.equal(stream, true)
+    assert.equal(messages.at(-1).content, 'Sample question')
+    assert.deepEqual(options, expected, id)
+    return new Response(
+      'data: {"choices":[{"delta":{"reasoning_content":"work","content":"answer"},"finish_reason":"stop"}]}\n\n'
+    )
+  }, true, effort)
+  const eventsReceived = await Array.fromAsync(events)
+  assert.ok(eventsReceived.some((event) => event.delta?.type === 'thinking_delta'))
+  assert.ok(eventsReceived.some((event) => event.delta?.type === 'text_delta'))
+  assert.equal(eventsReceived.at(-1).type, 'message_stop')
+}
 console.log('PASS NVIDIA native listing and streaming, auth errors, cancellation, legacy settings, and browser or gateway routing')
+console.log('PASS per-model reasoning controls and reasoning/text stream separation')

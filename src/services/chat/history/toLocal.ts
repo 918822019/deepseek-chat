@@ -226,8 +226,10 @@ const toAssistant = (message: ChatMessage): AssistantMessage => {
     createdAt: time(message.inserted_at),
     model: null,
     thinking: message.thinking_enabled,
+    reasoningEffort: message.reasoning_effort,
     search: message.search_enabled,
     studyTrack: message.study_track,
+    studyAction: message.study_action,
     prefix: false,
     status: replyStatus[message.status],
     // 拒绝回复丢弃模型正文和思考，保留模板提示与工具步骤。

@@ -3,13 +3,18 @@
  * 应用内部使用 Anthropic Messages 的请求/流式事件格式；这里把请求转成
  * /chat/completions，再把 SSE 分片还原成 MessageStreamEvent，UI 与存储层无需改动。
  */
+import {
+  openAIReasoningParams,
+  type ReasoningControl,
+  type ReasoningEffort,
+} from './modelCapabilities.js'
 import { readServerSentEvents } from './sse.js'
 import type { CreateMessageRequest, MessageStreamEvent } from './types.js'
 
 export type OpenAIProvider = {
   baseUrl: string
   model: string
-  thinkingTemplate?: boolean
+  reasoning?: ReasoningControl
 }
 
 export class OpenAIStreamInterrupted extends Error {}
@@ -124,7 +129,8 @@ export async function* streamOpenAI(
   body: CreateMessageRequest,
   signal: AbortSignal,
   fetcher: (url: string, init: RequestInit) => Promise<Response>,
-  requireComplete: boolean
+  requireComplete: boolean,
+  reasoningEffort?: ReasoningEffort
 ): AsyncGenerator<MessageStreamEvent> {
   const response = await fetcher(`${provider.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
     method: 'POST',
@@ -136,9 +142,7 @@ export async function* streamOpenAI(
     body: JSON.stringify({
       model: provider.model,
       messages: toOpenAIMessages(body),
-      ...(provider.thinkingTemplate && {
-        chat_template_kwargs: { enable_thinking: body.thinking.type === 'enabled' },
-      }),
+      ...openAIReasoningParams(provider.reasoning, body.thinking.type === 'enabled', reasoningEffort),
       ...(body.max_tokens ? { max_tokens: body.max_tokens } : {}),
       stream: true,
     }),

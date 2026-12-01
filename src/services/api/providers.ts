@@ -50,6 +50,6 @@ export const resolveProvider = (
   return {
     baseUrl: override.baseUrl.trim() || preset.baseUrl,
     model,
-    ...(modelCapabilities(id, model).reasoning === 'template' && { thinkingTemplate: true }),
+    reasoning: modelCapabilities(id, model, override.baseUrl).reasoning,
   }
 }

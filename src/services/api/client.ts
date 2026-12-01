@@ -1,6 +1,7 @@
 import { translate, type TranslationMessage } from '../../i18n/index.js'
 import { readMessageEvent } from './parseEvent.js'
 import { useSettings } from '../settings.js'
+import type { ReasoningEffort } from './modelCapabilities.js'
 import { streamOpenAI, type OpenAIProvider } from './openai.js'
 import { resolveProvider } from './providers.js'
 import { readServerSentEvents } from './sse.js'
@@ -207,10 +208,18 @@ export async function* streamMessage(
   apiKey: string,
   body: CreateMessageRequest,
   signal: AbortSignal,
-  { requireComplete = false, provider = activeProvider() }: { requireComplete?: boolean; provider?: OpenAIProvider | null } = {}
+  {
+    requireComplete = false,
+    provider = activeProvider(),
+    reasoningEffort,
+  }: {
+    requireComplete?: boolean
+    provider?: OpenAIProvider | null
+    reasoningEffort?: ReasoningEffort
+  } = {}
 ): AsyncGenerator<MessageStreamEvent> {
   if (provider) {
-    yield* streamOpenAI(provider, apiKey, body, signal, request, requireComplete)
+    yield* streamOpenAI(provider, apiKey, body, signal, request, requireComplete, reasoningEffort)
     return
   }
   const response = await request(`${ANTHROPIC_BASE_URL}/messages`, {

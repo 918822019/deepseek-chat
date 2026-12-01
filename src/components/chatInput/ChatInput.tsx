@@ -1,21 +1,20 @@
 import clsx from 'clsx'
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react'
 import {
   IconBookOutline16,
   IconGlobeLanguageOutline14,
   IconPaperclipOutline16,
   IconSendOutline16,
   IconStopFill16,
-  IconThinkOutline14,
 } from '../base/icons.js'
-import { setPluginSearch, setSearch, setThinking, useSettings } from '../../services/settings.js'
+import { setPluginSearch, setSearch, useSettings } from '../../services/settings.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { modelCapabilities } from '../../services/api/modelCapabilities.js'
 import { getDesktopBridge } from '../../services/desktopBridge.js'
 import { usePlugins } from '../../services/plugins.js'
 import { researchCatalog } from '../../services/researchTools.js'
 import { sendMessage, setStudyTrack, stopReply, useChatStore } from '../../services/chat/store.js'
-import type { StudyTrack } from '../../services/chat/study.js'
+import type { StudyCommand, StudyTrack } from '../../services/chat/study.js'
 import { inlineFileAccept, validateInlineFiles } from '../../services/chat/inlineFiles.js'
 import {
   addDraftFiles,
@@ -41,6 +40,7 @@ import { useVoiceInput } from './useVoiceInput.js'
 import { VoiceButton } from './VoiceButton.js'
 import { Spectrum } from './Spectrum.js'
 import { StudyPanel } from './StudyPanel.js'
+import { ThinkingControl } from './ThinkingControl.js'
 import { useTranslate } from '../../i18n/index.js'
 import styles from './ChatInput.module.css'
 
@@ -54,11 +54,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const t = useTranslate()
   const draft = useDrafts((state) => state.drafts.get(sessionId) ?? EMPTY_DRAFT)
   const { text, attachments } = draft
-  const [suggestedText, setSuggestedText] = useState<string>()
-  const setText = (value: string) => {
-    setSuggestedText(undefined)
-    setDraftText(sessionId, value)
-  }
+  const setText = (value: string) => setDraftText(sessionId, value)
   const studyTrack = useChatStore((state) =>
     sessionId === null ? state.newChatStudyTrack : state.sessionCache[sessionId]?.studyTrack
   )
@@ -71,15 +67,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     (state) => prepareDraftMessage(draft, state.tasks, nativeTools) !== null
   )
   const modelKeyLoading = useSettings((state) => state.modelKeyLoading)
-  const reasoning = useSettings(
-    (state) => modelCapabilities(state.provider, effectiveModel(state)).reasoning
-  )
+  const model = useSettings(effectiveModel)
   const allowedImages = useSettings(
     (state) => modelCapabilities(state.provider, effectiveModel(state)).images
   )
-  const canSetThinking = reasoning === 'native' || reasoning === 'template'
-  const alwaysThinking = reasoning === 'always'
-  const thinking = useSettings((state) => alwaysThinking || (canSetThinking && state.thinking))
   const importingHistory = useChatStore((state) => state.importingHistory)
   const isMobile = useIsMobile()
   const search = useSettings((state) => (nativeTools ? state.search : state.pluginSearch))
@@ -106,7 +97,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     const observer = new ResizeObserver(updateLabels)
     observer.observe(toggles)
     return () => observer.disconnect()
-  }, [t])
+  }, [model, t])
 
   const acceptFiles = (files: File[]) => {
     if (files.length === 0 || useChatStore.getState().importingHistory) {
@@ -176,35 +167,20 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   // 移动端录音时用频谱替代输入框内容
   const recording = voice.status === 'recording'
   const studyDisabled = importingHistory || streaming || voice.status !== 'idle'
+  const hasHomeDraft = sessionId === null && Boolean(text.trim() || attachments.length)
   const changeTrack = (next: StudyTrack | undefined) => {
     if (next === studyTrack || studyDisabled) {
       return
     }
-    if (next && suggestedText && getDraft(sessionId).text === suggestedText) {
-      setText('')
-    }
     setStudyTrack(sessionId, next)
   }
-  const placeholder = t(
-    studyTrack
-      ? sessionId === null
-        ? 'studyStartPlaceholder'
-        : 'studyAnswerPlaceholder'
-      : 'chatInputPlaceholderChat'
-  )
+  const placeholder = t(studyTrack ? 'studyAnswerPlaceholder' : 'chatInputPlaceholderChat')
   const attachmentIssue = nativeTools
     ? undefined
     : validateInlineFiles(
         attachments.map((item) => item.file),
         allowedImages
       )
-  const thinkingHint = t(
-    canSetThinking
-      ? 'deactivatedThinkTooltip'
-      : alwaysThinking
-        ? 'chatThinkingAlwaysHint'
-        : 'chatThinkingProvider'
-  )
   const searchHint = t(
     nativeTools
       ? 'deactivatedSearchTooltip'
@@ -222,7 +198,16 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     voice.status === 'idle' &&
     draftReady
 
-  const send = () => {
+  const finishSend = () => {
+    stopReadAloud()
+    if (isMobile) {
+      textareaRef.current?.blur()
+    } else {
+      textareaRef.current?.focus()
+    }
+  }
+
+  const send = (command?: StudyCommand): boolean => {
     const currentDraft = getDraft(sessionId)
     const current = useSettings.getState()
     const native = current.provider === 'deepseek'
@@ -234,26 +219,21 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         )
     if (fileIssue) {
       showToast(fileIssue)
-      return
+      return false
     }
     if (
       useChatStore.getState().importingHistory ||
       voice.status !== 'idle' ||
       !prepareDraftMessage(currentDraft, useUploads.getState().tasks, native)
     ) {
-      return
+      return false
     }
     // 文本与上传完成态由提交动作读取最新快照，不使用上一次渲染的草稿。
-    if (!ensureModelConnection() || !sendMessage(sessionId)) {
-      return
+    if (!ensureModelConnection() || !sendMessage(sessionId, command)) {
+      return false
     }
-    setSuggestedText(undefined)
-    stopReadAloud()
-    if (isMobile) {
-      textareaRef.current?.blur()
-    } else {
-      textareaRef.current?.focus()
-    }
+    finishSend()
+    return true
   }
 
   return (
@@ -271,18 +251,20 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           sessionId={sessionId}
           track={studyTrack}
           disabled={studyDisabled}
-          canSuggest={!text.trim() || text === suggestedText}
+          streaming={streaming}
+          shortcutDisabled={hasHomeDraft || modelKeyLoading}
+          hasHomeDraft={hasHomeDraft}
+          canUseDraft={canSend}
           onTrackChange={changeTrack}
-          onSuggest={(prompt) => {
-            const current = getDraft(sessionId).text
-            if (current.trim() && current !== suggestedText) {
-              return
+          onSend={(command) => {
+            if (command.text === undefined) {
+              return !studyDisabled && send(command)
             }
-            setSuggestedText(prompt)
-            setDraftText(sessionId, prompt)
-            if (!isMobile) {
-              textareaRef.current?.focus({ preventScroll: true })
+            if (studyDisabled || !ensureModelConnection() || !sendMessage(sessionId, command)) {
+              return false
             }
+            finishSend()
+            return true
           }}
         />
       )}
@@ -343,7 +325,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               aria-controls={studyTrack ? studyPanelId : undefined}
               disabled={studyDisabled}
               onClick={(event) => {
-                changeTrack(studyTrack ? undefined : 'civil-service')
+                changeTrack(studyTrack ? undefined : 'general')
                 if (!studyTrack && event.detail === 0) {
                   requestAnimationFrame(() =>
                     document.getElementById(studyPanelId)
@@ -357,22 +339,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               <span className={styles.toggleLabel}>{t('studyMode')}</span>
             </button>
           </Tooltip>
-          <Tooltip content={thinkingHint}>
-            <button
-              type="button"
-              className={clsx(styles.toggle, thinking && styles.selected)}
-              aria-label={t('thinkingSwitch')}
-              aria-pressed={thinking}
-              title={thinkingHint}
-              disabled={importingHistory || !canSetThinking}
-              onClick={() => setThinking(!thinking)}
-            >
-              <IconThinkOutline14 />
-              <span className={styles.toggleLabel}>
-                {t(alwaysThinking ? 'chatThinkingAlways' : 'thinkingSwitch')}
-              </span>
-            </button>
-          </Tooltip>
+          <ThinkingControl model={model} disabled={importingHistory} />
           <Tooltip content={searchHint}>
             <button
               type="button"
@@ -457,7 +424,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               aria-label={t('send')}
               aria-disabled={!canSend}
               aria-describedby={attachmentIssue ? attachmentNoticeId : undefined}
-              onClick={send}
+              onClick={() => send()}
             >
               <IconSendOutline16 />
             </button>

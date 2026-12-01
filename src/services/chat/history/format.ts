@@ -1,4 +1,5 @@
-import type { StudyTrack } from '../study.js'
+import type { ReasoningEffort } from '../../api/modelCapabilities.js'
+import type { StudyAction, StudyTrack } from '../study.js'
 
 /**
  * 历史会话导出产物（deepseek_data-*.zip）的类型定义。
@@ -59,8 +60,10 @@ export type ChatMessage = {
   role: ChatRole
   status: ChatMessageStatus
   thinking_enabled: boolean
+  reasoning_effort?: ReasoningEffort
   search_enabled: boolean
   study_track?: StudyTrack
+  study_action?: StudyAction
   /** 沿分支累计的上下文 token */
   accumulated_token_usage: number
   inserted_at: Iso8601Utc
