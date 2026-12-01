@@ -1,3 +1,18 @@
+export const IconBookOutline16 = () => (
+  <svg
+    aria-hidden="true"
+    width={16}
+    height={16}
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.25}
+    strokeLinejoin="round"
+  >
+    <path d="M8 4C6.3 2.6 3.9 2.4 1.5 3v9.1c2.4-.6 4.8-.4 6.5 1 1.7-1.4 4.1-1.6 6.5-1V3C12.1 2.4 9.7 2.6 8 4Zm0 0v9.1" />
+  </svg>
+)
+
 export const IconCheckOutline16 = () => (
   <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path

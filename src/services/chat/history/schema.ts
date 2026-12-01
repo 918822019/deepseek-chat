@@ -1,4 +1,5 @@
 import { BackupError, fail } from './errors.js'
+import { studyTracks } from '../study.js'
 import {
   EXPORT_FORMAT_VERSION,
   type ChatMessage,
@@ -67,6 +68,7 @@ const oneOf =
 
 const tipStyle = oneOf('INFO', 'WARNING', 'CAUTION')
 const searchStatus = oneOf('WIP', 'FINISHED', 'FAILED')
+const studyTrack = oneOf(...studyTracks)
 const toolMetadata = (item: Record<string, unknown>) => ({
   ...('stage_id' in item ? { stage_id: count(item.stage_id) } : {}),
   ...('group_id' in item ? { group_id: count(item.group_id) } : {}),
@@ -214,6 +216,7 @@ const message: Read<ChatMessage> = (value) => {
     )(item.status),
     thinking_enabled: boolean(item.thinking_enabled),
     search_enabled: boolean(item.search_enabled),
+    study_track: item.study_track === undefined ? undefined : studyTrack(item.study_track),
     accumulated_token_usage: count(item.accumulated_token_usage),
     inserted_at: time(item.inserted_at),
     fragments: list(fragment)(item.fragments).filter((item): item is Fragment => item !== null),
@@ -254,6 +257,7 @@ export const readSessionFile: Read<SessionFile> = (value) => {
   return {
     id: sessionId(item.id),
     title: nullable(string)(item.title),
+    study_track: item.study_track === undefined ? undefined : studyTrack(item.study_track),
     pinned: false,
     current_message_id: count(item.current_message_id),
     inserted_at: time(item.inserted_at),

@@ -227,6 +227,7 @@ const toAssistant = (message: ChatMessage): AssistantMessage => {
     model: null,
     thinking: message.thinking_enabled,
     search: message.search_enabled,
+    studyTrack: message.study_track,
     prefix: false,
     status: replyStatus[message.status],
     // 拒绝回复丢弃模型正文和思考，保留模板提示与工具步骤。
@@ -284,6 +285,7 @@ export const toLocalSession = (file: SessionFile): LocalSession => {
     id: file.id,
     // 空标题保留原归档含义，本机列表可从消息中提取显示标题。
     title: file.title ?? '',
+    studyTrack: file.study_track,
     createdAt: time(file.inserted_at),
     updatedAt: time(file.updated_at),
     ...buildTree(file),

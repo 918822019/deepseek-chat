@@ -33,6 +33,8 @@ The output is written to `dist/`. Deploy it to a static web server or open `dist
 
 ## Features
 
+- Select **Study mode** in the chat composer to practice for the Chinese civil service exam, learn English, or study another subject. Choose an exercise and edit the prompt before sending, or bring your own question. Ask for a hint, an explanation, a similar exercise, or a review. Each chat remembers its study focus.
+- Open **Study notebook** from the sidebar or study controls. Write notes, save a question and reply, or use the configured model to organize the current subject and branch into editable drafts. Search key concepts, mistakes, and vocabulary, then review them with the answer hidden. Notes are stored locally and survive deletion of their source chat. Export the filtered notebook as Markdown, or copy it on Android and macOS desktop.
 - Multiple conversations with automatic titles, renaming, and deletion; edit prompts, regenerate replies, and switch between message branches.
 - Streaming replies, deep thinking, smart search, link reading, and source citations; stop generation or continue eligible replies.
 - Upload, paste, or drag and drop attachments; use voice input and read replies aloud. A live audio spectrum appears in the first row of the input area while recording on mobile.

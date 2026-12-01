@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { useEffect, useMemo, useState, type MouseEventHandler } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
+  IconBookOutline16,
   IconPanelLeftOutline16,
   IconSearchOutline16,
   IconSettingsOutline16,
@@ -16,6 +17,7 @@ import { IconButton } from '../base/IconButton.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import { openSettings } from '../settings/settingsDialogState.js'
+import { openNotebook } from '../notebook/notebookState.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
 import {
@@ -137,6 +139,10 @@ export const Sider = ({
       >
         <IconSearchOutline16 />
         {t('chatHistorySearch')}
+      </button>
+      <button type="button" className={styles.historyNav} aria-haspopup="dialog"
+        onClick={() => { closeMobileSider(); openNotebook() }}>
+        <IconBookOutline16 />{t('notesLibrary')}
       </button>
       {onNewTask ? (
         <button

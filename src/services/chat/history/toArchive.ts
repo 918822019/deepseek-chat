@@ -249,6 +249,7 @@ export const toSessionFile = (original: Session, exportImage: ExportImage): Sess
       status: message.role === 'user' ? 'FINISHED' : replyStatus(message),
       thinking_enabled: reply?.thinking ?? false,
       search_enabled: reply?.search ?? false,
+      study_track: message.role === 'assistant' ? message.studyTrack : undefined,
       accumulated_token_usage: message.role === 'user' ? 0 : contextTokens(message),
       inserted_at: iso(message.createdAt),
       fragments:
@@ -259,6 +260,7 @@ export const toSessionFile = (original: Session, exportImage: ExportImage): Sess
   return {
     id: session.id,
     title: session.title || null,
+    study_track: session.studyTrack,
     pinned: false,
     // 格式要求非空；空会话没有消息可指向，写 0。
     current_message_id: current ? id(current) : 0,

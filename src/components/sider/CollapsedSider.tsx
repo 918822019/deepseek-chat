@@ -1,5 +1,6 @@
 import type { MouseEventHandler } from 'react'
 import {
+  IconBookOutline16,
   IconPanelLeftOutline16,
   IconSearchOutline16,
   IconSettingsOutline16,
@@ -12,6 +13,7 @@ import { setSiderCollapsed } from '../../services/settings.js'
 import { newChat, useChatStore } from '../../services/chat/store.js'
 import { IconButton } from '../base/IconButton.js'
 import { openSettings } from '../settings/settingsDialogState.js'
+import { openNotebook } from '../notebook/notebookState.js'
 import styles from './Sider.module.css'
 
 /** 收起的侧栏保留常用入口，标题区随内容列伸展。 */
@@ -70,6 +72,8 @@ export const CollapsedSider = ({
           aria-haspopup="dialog"
           onClick={onSearch}
         />
+        <IconButton size="m" tone="primary" icon={<IconBookOutline16 />} tooltip={t('notesLibrary')}
+          aria-haspopup="dialog" onClick={() => openNotebook()} />
         {onNewTask && (
           <>
             <IconButton

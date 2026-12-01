@@ -2,6 +2,7 @@ import type { TranslationMessage } from '../../i18n/index.js'
 import type { ApiErrorKind } from '../api/client.js'
 import type { ProviderId } from '../api/providers.js'
 import type { ChatResearch } from './research.js'
+import type { StudyTrack } from './study.js'
 import type {
   MessageUsage,
   ServerToolBlock,
@@ -84,6 +85,8 @@ export type AssistantMessage = MessageBranch & {
   thinking?: boolean
   /** 请求时是否开启智能搜索 */
   search?: boolean
+  /** 生成本回答时的学习方向，续写和重试沿用。 */
+  studyTrack?: StudyTrack
   pluginResearch?: ChatResearch
   /** 本轮请求的系统信息快照；各回答版本独立保存，续写沿用。历史消息中缺省的快照保持为空。 */
   latestReminder?: string
@@ -122,6 +125,7 @@ export type Session = {
   /** 从本机消息提取，接口或用户未提供标题时使用。 */
   topicTitle?: string
   overview?: ChatOverview
+  studyTrack?: StudyTrack
   createdAt: number
   updatedAt: number
   /** 包含所有分支的消息，按创建顺序存储。 */
