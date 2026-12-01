@@ -24,7 +24,8 @@ import {
 import { createLatestReminder } from './latestReminder.js'
 import { readInlineFiles, validateInlineFiles } from './inlineFiles.js'
 import { noSearchSources, searchForChat, searchInstructions } from './research.js'
-import { refreshSessionTopic } from './sessionTitle.js'
+import { generateChatOverview, overviewTranscript } from './sessionOverview.js'
+import { overviewSearchSourceCount, refreshSessionTopic } from './sessionTitle.js'
 import {
   applyEvent,
   canContinueReply,
@@ -36,6 +37,7 @@ import {
 import {
   toSessionSummary,
   type AssistantMessage,
+  type ChatOverview,
   type FileAttachment,
   type Message,
   type Session,
@@ -68,6 +70,14 @@ const serverTools = (search: boolean): CreateMessageRequest['tools'] => {
 /** 允许自动补标题的请求；手动重命名后取消本轮标题写入，包含主动清空标题的情况。 */
 const titleRequests = new Set<AbortController>()
 
+type OverviewStatus =
+  | 'chatOverviewWorking'
+  | 'chatOverviewFailed'
+  | 'chatOverviewModelRequired'
+  | 'chatOverviewEmpty'
+  | 'chatOverviewRateLimited'
+  | 'chatOverviewTimedOut'
+
 type ChatState = {
   ready: boolean
   initError: boolean
@@ -82,6 +92,7 @@ type ChatState = {
   activeId: string | null
   /** 正在生成回复的会话 */
   streaming: Record<string, AbortController>
+  overviewStatus: Record<string, OverviewStatus>
 }
 
 export const useChatStore = create<ChatState>(() => ({
@@ -94,6 +105,7 @@ export const useChatStore = create<ChatState>(() => ({
   sessionSaveErrors: {},
   activeId: null,
   streaming: {},
+  overviewStatus: {},
 }))
 
 const { getState: get, setState: set } = useChatStore
@@ -111,9 +123,21 @@ const getStreamController = (id: string) => {
   return Object.hasOwn(streams, id) ? streams[id] : undefined
 }
 
+const sameOverview = (a: ChatOverview | undefined, b: ChatOverview | undefined) =>
+  a === b ||
+  Boolean(
+    a &&
+    b &&
+    a.title === b.title &&
+    a.searchSourceCount === b.searchSourceCount &&
+    a.sentences.length === b.sentences.length &&
+    a.sentences.every((sentence, index) => sentence === b.sentences[index])
+  )
+
 const sameSummary = (a: SessionSummary, b: SessionSummary) =>
   a.title === b.title &&
   a.topicTitle === b.topicTitle &&
+  sameOverview(a.overview, b.overview) &&
   a.createdAt === b.createdAt &&
   a.updatedAt === b.updatedAt
 
@@ -124,6 +148,7 @@ const pendingFiles = new Map<string, db.StoredFile[]>()
 const deletingSessions = new Set<string>()
 const deletionTasks = new Set<Promise<boolean>>()
 const streamFlushes = new Map<string, () => void>()
+const overviewRequests = new Map<string, AbortController>()
 let accessSequence = 0
 let historyEpoch = 0
 let initTask: Promise<void> | undefined
@@ -142,6 +167,7 @@ const trimSessionCache = () => {
       (id) =>
         id !== state.activeId &&
         !Object.hasOwn(state.streaming, id) &&
+        !overviewRequests.has(id) &&
         !unsavedSessions.has(id) &&
         !deletingSessions.has(id)
     )
@@ -436,6 +462,100 @@ const ensureSessionLoaded = (id: string): Promise<void> => {
   return load.promise
 }
 
+const setOverviewStatus = (id: string, status?: OverviewStatus) =>
+  set((state) => {
+    if (state.overviewStatus[id] === status) {
+      return state
+    }
+    return {
+      overviewStatus: status
+        ? { ...state.overviewStatus, [id]: status }
+        : Object.fromEntries(Object.entries(state.overviewStatus).filter(([key]) => key !== id)),
+    }
+  })
+
+const cancelSessionOverview = (id: string) => {
+  const request = overviewRequests.get(id)
+  overviewRequests.delete(id)
+  request?.abort()
+  setOverviewStatus(id)
+}
+
+async function requestSessionOverview(id: string, connection: ChatConnection | null) {
+  if (
+    get().importingHistory ||
+    deletingSessions.has(id) ||
+    getStreamController(id) ||
+    overviewRequests.has(id) ||
+    !get().sessions.some((session) => session.id === id)
+  ) {
+    return
+  }
+  if (!connection) {
+    setOverviewStatus(id, 'chatOverviewModelRequired')
+    return
+  }
+
+  const controller = new AbortController()
+  overviewRequests.set(id, controller)
+  setOverviewStatus(id, 'chatOverviewWorking')
+  const deadline = setTimeout(() => controller.abort(), 90_000)
+  let status: OverviewStatus | undefined
+  try {
+    await ensureSessionLoaded(id)
+    controller.signal.throwIfAborted()
+    const session = getSession(id)
+    if (!session) {
+      status = 'chatOverviewFailed'
+      return
+    }
+    const transcript = overviewTranscript(session)
+    if (!transcript.some((entry) => entry.text || (entry.role === 'user' && entry.files.length))) {
+      status = 'chatOverviewEmpty'
+      return
+    }
+    const overview = await generateChatOverview(
+      transcript,
+      {
+        apiKey: connection.apiKey,
+        provider: connection.endpoint,
+        chatModel: connection.nativeModel,
+        signal: controller.signal,
+      },
+      useSettings.getState().locale
+    )
+    controller.signal.throwIfAborted()
+    if (
+      overviewRequests.get(id) === controller &&
+      !get().importingHistory &&
+      !deletingSessions.has(id) &&
+      getSession(id)?.messages === session.messages
+    ) {
+      updateSession(id, (current) => ({
+        ...current,
+        overview: { ...overview, searchSourceCount: overviewSearchSourceCount(session) },
+      }))
+      persist(id)
+    }
+  } catch (error) {
+    status = controller.signal.aborted
+      ? 'chatOverviewTimedOut'
+      : error instanceof ApiError && error.status === 429
+        ? 'chatOverviewRateLimited'
+        : 'chatOverviewFailed'
+  } finally {
+    clearTimeout(deadline)
+    if (overviewRequests.get(id) === controller) {
+      overviewRequests.delete(id)
+      setOverviewStatus(id, status)
+      trimSessionCache()
+    }
+  }
+}
+
+/** 手动更新沿用点击时聊天框中选中的模型。 */
+export const summarizeSession = (id: string) => requestSessionOverview(id, chatConnection())
+
 /** 等所有回复的收尾（落盘）完成 */
 const waitForIdle = (sessionId?: string) =>
   new Promise<void>((resolve) => {
@@ -463,11 +583,15 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
   if (get().importingHistory) {
     throw new Error('History replacement is already in progress')
   }
-  set({ importingHistory: true })
+  set({ importingHistory: true, overviewStatus: {} })
   try {
     for (const controller of Object.values(get().streaming)) {
       controller.abort()
     }
+    for (const controller of overviewRequests.values()) {
+      controller.abort()
+    }
+    overviewRequests.clear()
     // 已开始的单条删除先同步到内存，避免本次替换失败后列表残留已被删除的记录。
     await Promise.all(deletionTasks)
     historyEpoch += 1
@@ -567,6 +691,7 @@ const removeSessionData = async (id: string): Promise<boolean> => {
   const epoch = historyEpoch
   deletingSessions.add(id)
   try {
+    cancelSessionOverview(id)
     getStreamController(id)?.abort()
     // 等本会话的流收尾，避免删除之后又被收尾保存写回来。
     await waitForIdle(id)
@@ -743,7 +868,11 @@ export const regenerateReply = (
     ...(savedResearch && { pluginResearch: { ...savedResearch, status: 'reused' } }),
   }
   updateSession(sessionId, (s) =>
-    refreshSessionTopic({ ...appendBranch(s, question.id, [reply]), updatedAt: Date.now() })
+    refreshSessionTopic({
+      ...appendBranch(s, question.id, [reply]),
+      updatedAt: Date.now(),
+      overview: undefined,
+    })
   )
   persist(sessionId)
   void streamReply(sessionId, reply, { history, question }, connection)
@@ -782,6 +911,7 @@ export const editMessage = (sessionId: string, messageId: string, content: strin
     refreshSessionTopic({
       ...appendBranch(s, path[index - 1]?.id ?? null, [question, reply]),
       updatedAt: Date.now(),
+      overview: undefined,
     })
   )
   persist(sessionId)
@@ -796,7 +926,16 @@ export const selectMessageVersion = (sessionId: string, messageId: string) => {
   if (getStreamController(sessionId)) {
     return
   }
-  updateSession(sessionId, (session) => refreshSessionTopic(selectVersion(session, messageId)))
+  const current = getSession(sessionId)
+  if (!current) {
+    return
+  }
+  const selected = selectVersion(current, messageId)
+  if (selected === current) {
+    return
+  }
+  cancelSessionOverview(sessionId)
+  updateSession(sessionId, () => refreshSessionTopic({ ...selected, overview: undefined }))
   persist(sessionId)
 }
 
@@ -1117,8 +1256,10 @@ const streamReply = async (
   connection: ChatConnection
 ) => {
   const { apiKey, endpoint, nativeModel } = connection
+  cancelSessionOverview(sessionId)
   const controller = new AbortController()
-  if (!endpoint && !getSession(sessionId)?.title?.trim()) {
+  const session = getSession(sessionId)
+  if (!endpoint && !session?.title?.trim() && !session?.overview) {
     titleRequests.add(controller)
   }
   set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
@@ -1254,7 +1395,9 @@ const streamReply = async (
           ) {
             const title = event.delta.title.trim()
             updateSession(sessionId, (session) =>
-              session.title?.trim() ? session : { ...session, title }
+              session.title?.trim() || session.overview
+                ? session
+                : { ...session, topicTitle: title }
             )
             titleRequests.delete(controller)
           }
@@ -1342,5 +1485,13 @@ const streamReply = async (
       ),
     }))
     persist(sessionId)
+    if (
+      !controller.signal.aborted &&
+      reply.status === 'done' &&
+      reply.stopReason !== 'refusal' &&
+      getReplyText(reply).trim()
+    ) {
+      void requestSessionOverview(sessionId, connection)
+    }
   }
 }

@@ -1,8 +1,19 @@
 import clsx from 'clsx'
 import { memo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { IconEditOutline16, IconEllipsisOutline16, IconTrashOutline16 } from '../base/icons.js'
-import { renameSession, selectSession } from '../../services/chat/store.js'
+import {
+  IconEditOutline16,
+  IconEllipsisOutline16,
+  IconRefreshOutline16,
+  IconTrashOutline16,
+} from '../base/icons.js'
+import {
+  renameSession,
+  selectSession,
+  summarizeSession,
+  useChatStore,
+} from '../../services/chat/store.js'
+import { sessionDisplayTitle } from '../../services/chat/sessionTitle.js'
 import type { SessionSummary } from '../../services/chat/types.js'
 import { IconButton } from '../base/IconButton.js'
 import { Menu } from '../base/Menu.js'
@@ -23,13 +34,20 @@ export const SessionItem = memo(function SessionItem({
   const t = useTranslate()
   const [editing, setEditing] = useState(false)
   const savedTitle = session.title?.trim()
-  const displayTitle = savedTitle || session.topicTitle || t('untitledChat')
-  const wrapTopic = !savedTitle && (session.topicTitle?.length ?? 0) > 24
+  const displayTitle = sessionDisplayTitle(session) || t('untitledChat')
+  const wrapTopic = !savedTitle && displayTitle.length > 24
+  const status = useChatStore((state) => state.overviewStatus[session.id])
+  const cannotGenerate =
+    useChatStore((state) => state.importingHistory || Object.hasOwn(state.streaming, session.id)) ||
+    status === 'chatOverviewWorking'
+  const summary = session.overview?.sentences.join(' ')
+  const sourceCount = session.overview?.searchSourceCount
+  const preview = status === 'chatOverviewWorking' ? t(status) : summary || (status && t(status))
 
   if (editing) {
     const finish = (title: string) => {
       setEditing(false)
-      if (title.trim() && title.trim() !== displayTitle) {
+      if (title.trim() && title.trim() !== savedTitle) {
         renameSession(session.id, title.trim())
       }
     }
@@ -53,19 +71,46 @@ export const SessionItem = memo(function SessionItem({
 
   return (
     <div
-      className={clsx(styles.item, active && styles.active, wrapTopic && styles.wrapTopic)}
+      className={clsx(
+        styles.item,
+        active && styles.active,
+        wrapTopic && styles.wrapTopic,
+        preview && styles.withPreview
+      )}
       onClick={() => {
         onOpen?.()
         selectSession(session.id)
         closeMobileSider()
       }}
     >
-      <div className={styles.title} title={displayTitle}>
-        {displayTitle}
+      <div className={styles.label}>
+        <div className={styles.title} title={displayTitle}>
+          {displayTitle}
+        </div>
+        {sourceCount ? (
+          <div className={styles.sources}>
+            {t('chatOverviewSourceCount', { count: sourceCount })}
+          </div>
+        ) : null}
+        {preview && (
+          <p className={styles.preview} title={summary} role={status ? 'status' : undefined}>
+            {preview}
+          </p>
+        )}
       </div>
       <div className={styles.action} onClick={(event) => event.stopPropagation()}>
         <Menu
           options={[
+            ...(!cannotGenerate
+              ? [
+                  {
+                    key: 'overview',
+                    label: t(session.overview ? 'chatOverviewRefresh' : 'chatOverviewGenerate'),
+                    icon: <IconRefreshOutline16 />,
+                    onSelect: () => void summarizeSession(session.id),
+                  },
+                ]
+              : []),
             {
               key: 'rename',
               label: t('sessionItemMenuRenameOption'),

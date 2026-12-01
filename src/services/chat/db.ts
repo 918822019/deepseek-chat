@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { deriveSessionTopic } from './sessionTitle.js'
+import { deriveSessionTopic, overviewSearchSourceCount } from './sessionTitle.js'
 import { toSessionSummary, type Session, type SessionSummary } from './types.js'
 
 /** IndexedDB 存储结构版本；新增或调整存储、索引时递增。 */
@@ -37,9 +37,18 @@ let dbPromise: Promise<IDBPDatabase<ChatDB>> | null = null
 const needsTopicTitle = (summary: SessionSummary) =>
   !summary.title?.trim() && summary.topicTitle === undefined
 
+const needsSourceCount = (summary: SessionSummary) =>
+  summary.overview !== undefined && summary.overview.searchSourceCount === undefined
+
+const needsOverviewMetadata = (summary: SessionSummary) =>
+  needsTopicTitle(summary) || needsSourceCount(summary)
+
 const storedSummary = (session: Session): StoredSessionSummary => ({
   ...toSessionSummary(session),
   ...(needsTopicTitle(session) ? { topicTitle: deriveSessionTopic(session) } : {}),
+  ...(session.overview && needsSourceCount(session)
+    ? { overview: { ...session.overview, searchSourceCount: overviewSearchSourceCount(session) } }
+    : {}),
   fileIds: [
     ...new Set(
       session.messages.flatMap((message) =>
@@ -83,7 +92,7 @@ const getDB = () =>
 export const loadSessionSummaries = async (): Promise<SessionSummary[]> => {
   const database = await getDB()
   const initial = await database.getAll('sessionSummaries')
-  if (!initial.some(needsTopicTitle)) {
+  if (!initial.some(needsOverviewMetadata)) {
     return initial.map(toSessionSummary)
   }
 
@@ -92,9 +101,17 @@ export const loadSessionSummaries = async (): Promise<SessionSummary[]> => {
   const fill = async () => {
     try {
       const records = await summaries.getAll()
-      for (const summary of records.filter(needsTopicTitle)) {
+      for (const summary of records.filter(needsOverviewMetadata)) {
         const session = await tx.objectStore('sessions').get(summary.id)
-        summary.topicTitle = session ? deriveSessionTopic(session) : ''
+        if (needsTopicTitle(summary)) {
+          summary.topicTitle = session ? deriveSessionTopic(session) : ''
+        }
+        if (summary.overview && needsSourceCount(summary)) {
+          summary.overview = {
+            ...summary.overview,
+            searchSourceCount: session ? overviewSearchSourceCount(session) : null,
+          }
+        }
         await summaries.put(summary)
       }
       return records.map(toSessionSummary)
@@ -107,7 +124,7 @@ export const loadSessionSummaries = async (): Promise<SessionSummary[]> => {
     const [records] = await Promise.all([fill(), tx.done])
     return records
   } catch (error) {
-    reportStorageError('restore chat titles')(error)
+    reportStorageError('restore conversation summaries')(error)
     return initial.map(toSessionSummary)
   }
 }

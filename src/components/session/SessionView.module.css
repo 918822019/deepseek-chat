@@ -8,6 +8,7 @@
 .header {
   display: flex;
   align-items: center;
+  gap: 6px;
   flex-shrink: 0;
   height: 60px;
   padding: 12px 18px 0;
@@ -16,6 +17,7 @@
 }
 
 .title {
+  min-width: 0;
   max-width: 480px;
   padding: 8px 12px;
   overflow: hidden;
@@ -27,6 +29,21 @@
 
 .withCollapsedSider {
   margin-left: 113px;
+}
+
+.overviewBody {
+  display: grid;
+  gap: 10px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 0;
+  }
+}
+
+.overviewStatus {
+  color: var(--dsw-alias-label-secondary);
 }
 
 .inputContainer {

@@ -1,5 +1,5 @@
 import { getVisibleMessages } from './branches.js'
-import type { Session } from './types.js'
+import type { AssistantMessage, Session, SessionSummary } from './types.js'
 
 const titleLength = 42
 const smallTalk =
@@ -9,6 +9,15 @@ const chineseQuestion =
   /(?:^|[，,。；;：:]\s*)(?:请\s*)?(?:(?:说明|解释|介绍|告诉我)\s*)?(?:如何|怎么|怎样)\s*([^，,。；;！？?？]+)/u
 const englishQuestion =
   /(?:^|[,;.!?]\s*)(?:then\s+)?(?:please\s+)?(?:(?:explain|show me|tell me)\s+)?how\s+to\s+([^,;!?]+?)(?=[.!?](?:\s|$)|[,;!?]|$)/iu
+
+export const sessionDisplayTitle = (session: SessionSummary) =>
+  session.title?.trim() || session.overview?.title || session.topicTitle || ''
+
+export const overviewSearchSourceCount = (session: Session) =>
+  getVisibleMessages(session).findLast(
+    (message): message is AssistantMessage =>
+      message.role === 'assistant' && Boolean(message.pluginResearch)
+  )?.pluginResearch?.sources.length ?? null
 
 function shorten(text: string) {
   const characters = Array.from(text)
