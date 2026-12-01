@@ -13,6 +13,18 @@ export const IconBookOutline16 = () => (
   </svg>
 )
 
+export const IconScreenshotOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M5.5 1.75h-3a.75.75 0 0 0-.75.75v3m8.75-3.75h3a.75.75 0 0 1 .75.75v3M14.25 10.5v3a.75.75 0 0 1-.75.75h-3m-5 0h-3a.75.75 0 0 1-.75-.75v-3"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinecap="round"
+    />
+    <rect x={4.5} y={5.25} width={7} height={5.5} rx={0.7} stroke="currentColor" />
+  </svg>
+)
+
 export const IconCheckOutline16 = () => (
   <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path
