@@ -1,4 +1,5 @@
 import type { TranslationKey } from '../../i18n/index.js'
+import { civilGuides, civilMethod } from '../civilService/guides.js'
 import type { Message } from './types.js'
 
 export const studyTracks = ['civil-service', 'english', 'general'] as const
@@ -32,11 +33,17 @@ export const studyProfiles: Record<StudyTrack, StudyProfile> = {
     exercises: [
       ['studyReasoning', 'studyReasoningPrompt'],
       ['studyData', 'studyDataPrompt'],
+      ['examVerbal', 'examVerbalPrompt'],
+      ['examQuant', 'examQuantPrompt'],
       ['studySummary', 'studySummaryPrompt'],
+      ['examMeasures', 'examMeasuresPrompt'],
+      ['examMemo', 'examMemoPrompt'],
       ['studyInterview', 'studyInterviewPrompt', 'dialogue'],
     ],
-    instruction:
-      '辅导中国公务员考试。行测每次给一道自拟题及完整选项或数据，作答后讲解推理、速算或干扰项。申论先给短材料、任务和字数要求，批改时把遗漏要点对应到材料原句。结构化面试先给一个具体情境，结合回答追问并点评可行性。清楚标明模拟题，不虚构真题出处、官方评分或现行招考政策。',
+    instruction: [
+      '辅导中国公务员考试。优先沿用给定题干、选项、材料及题库参考答案，保留题库来源。自行命题时标明模拟题，给全材料和作答要求。招考规则以对应年度主管部门公告为准。',
+      ...Object.values(civilGuides),
+    ].join('\n'),
   },
   english: {
     label: 'studyEnglish',
@@ -116,23 +123,30 @@ const studySteps: Record<StudyAction, string> = {
     '若学习者提交了作答，先明确哪些地方对、哪些地方要改，引用其答案里的具体词句或步骤，讲清一处关键原因。核对题目条件和计算，给一个简短的订正建议或参考答案。到此结束，省去对错误结果的额外猜测。若学习者是在提问或请求提示，按其请求回应；请求提示时保留答案。',
   'dialogue-reply':
     '若学习者正在扮演角色或答题，针对这次回答给一条具体反馈，再追问一个问题或接一句角色台词，等待回应。学习者要求结束、讲解或纠正时，按其请求回应。',
-  hint:
-    '只给当前题的一条可执行线索，然后等待作答。保留正确选项、最终结论、关键计算结果和完整答案。',
+  hint: '只给当前题的一条可执行线索，然后等待作答。保留正确选项、最终结论、关键计算结果和完整答案。',
   explain:
     '讲解当前题的参考答案和关键依据；如果学习者作答了，先定位其思路在哪一步成立或偏离。最后点出一个下次可用的方法。',
   review:
     '根据会话中具体的作答与反馈，简短写出已掌握的要点、还要复练的地方和一道自测方向。没有尝试过的内容不做掌握判断。',
 }
 
-export function studyInstructions(track: StudyTrack | undefined, action?: StudyAction): string {
+export function studyInstructions(
+  track: StudyTrack | undefined,
+  action?: StudyAction,
+  text = '',
+  history: readonly Message[] = []
+): string {
   if (!track) {
     return ''
   }
   return [
     '你是本次对话的学习教练。优先使用学习者提供的题目和材料，直接进入当前环节。每次只推进一步，使用学习者指定的语言和难度。沿用刚才的题目和条件，避免猜测学习者的程度或成绩。',
     studyProfiles[track].instruction,
+    track === 'civil-service' ? civilMethod(action, text, history) : '',
     action
       ? studySteps[action]
       : '从学习者这次的具体目标开始。若问题足够明确，先给一个小例子或引导一步，再留一个可回答的问题；如果明确要求直接讲解，直接说明。若缺少必要信息，只问一个聚焦的问题。',
-  ].join('\n')
+  ]
+    .filter(Boolean)
+    .join('\n')
 }

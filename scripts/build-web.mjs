@@ -50,7 +50,7 @@ for (const name of ['start-web.bat', 'stop-web.bat']) {
   const launcher = readFileSync(path.join(root, name), 'utf8')
   files[name] = Buffer.from(launcher.replace(/\r?\n/g, '\r\n'))
 }
-for (const name of ['proxy/server.mjs', 'proxy/windows-launcher.mjs']) {
+for (const name of ['proxy/server.mjs', 'proxy/exam-papers.mjs', 'proxy/exam-questions.mjs', 'proxy/windows-launcher.mjs']) {
   files[name] = readFileSync(path.join(root, name))
 }
 const goOptions = {

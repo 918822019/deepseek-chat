@@ -107,7 +107,9 @@ export const AssistantMessage = memo(function AssistantMessage({
       {research && researchStatus && (
         <details className={styles.pluginActivity}>
           <summary aria-label={t('chatPluginActivity')}>
-            {t(researchStatus.key, researchStatus.params)}
+            {message.studyTrack === 'civil-service' && streaming && research.status === 'searching'
+              ? t('examFindingMaterials')
+              : t(researchStatus.key, researchStatus.params)}
           </summary>
           <ul>
             {research.activity.map((entry, index) => (

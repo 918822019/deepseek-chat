@@ -31,6 +31,34 @@ internal static class AssetServer
             await next(ctx);
         });
         app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(assets) });
+        app.MapGet(DataFishBank.Route, async (HttpContext ctx) => {
+            ctx.Response.Headers.CacheControl = "no-store";
+            if (ctx.Request.Headers["X-Workspace-Relay"] != "1") { ctx.Response.StatusCode = 403; return; }
+            var auth = ctx.Request.Headers.Authorization.ToString();
+            if (!auth.StartsWith("Bearer ", StringComparison.Ordinal)) { ctx.Response.StatusCode = 401; return; }
+            try
+            {
+                using var reply = await DataFishBank.Read(ctx.Request.Query["category"], auth.Substring(7), ctx.RequestAborted);
+                ctx.Response.StatusCode = (int)reply.StatusCode;
+                ctx.Response.ContentType = "application/json; charset=utf-8";
+                await reply.Content.CopyToAsync(ctx.Response.Body, ctx.RequestAborted);
+            }
+            catch (ArgumentException) { ctx.Response.StatusCode = 400; }
+            catch (HttpRequestException) { ctx.Response.StatusCode = 502; }
+            catch (OperationCanceledException) when (!ctx.RequestAborted.IsCancellationRequested) { ctx.Response.StatusCode = 504; }
+        });
+        app.MapGet(CivilServicePapers.Route, async (HttpContext ctx) => {
+            try
+            {
+                var bytes = await CivilServicePapers.Read(ctx.Request.Query["cls"], ctx.Request.Query["province"], ctx.RequestAborted);
+                ctx.Response.ContentType = "application/json; charset=utf-8";
+                ctx.Response.Headers.CacheControl = "no-store";
+                await ctx.Response.Body.WriteAsync(bytes, ctx.RequestAborted);
+            }
+            catch (ArgumentException) { ctx.Response.StatusCode = 400; }
+            catch (HttpRequestException) { ctx.Response.StatusCode = 502; }
+            catch (OperationCanceledException) when (!ctx.RequestAborted.IsCancellationRequested) { ctx.Response.StatusCode = 504; }
+        });
         app.MapGet("/proxy/nvidia/v1/models", (RequestDelegate)Relay);
         app.MapPost("/proxy/nvidia/v1/chat/completions", (RequestDelegate)Relay);
         await app.StartAsync();

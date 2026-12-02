@@ -12,5 +12,7 @@
     <Compile Include="../../desktop/TaskWorkspace.cs" />
     <Compile Include="../../desktop/OfficeTextReader.cs" />
     <Compile Include="../../desktop/WorkspaceCatalog.cs" />
+    <Compile Include="../../desktop/CivilServicePapers.cs" />
+    <Compile Include="../../desktop/DataFishBank.cs" />
   </ItemGroup>
 </Project>

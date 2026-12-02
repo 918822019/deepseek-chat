@@ -66,9 +66,11 @@ public class ChatFilesPlugin extends Plugin {
             return;
         }
         String suggestedName = call.getString("name", "chat-history.zip");
+        String mime = call.getString("mime", "application/zip");
+        if (!"application/json".equals(mime) && !"text/csv".equals(mime)) mime = "application/zip";
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/zip")
+            .setType(mime)
             .putExtra(Intent.EXTRA_TITLE, suggestedName);
         startActivityForResult(call, intent, "saveHistoryResult");
     }

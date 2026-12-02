@@ -17,6 +17,9 @@ export type SourceText = { content: string; bytes: number }
 
 type WorkspaceRequest =
   | { Action: 'select'; Locale: Locale }
+  | { Action: 'exam-papers'; Subject: string; Region: string }
+  | { Action: 'exam-questions'; Subject: string; ApiToken: string }
+  | { Action: 'save-exam-file'; Name: string; Content: string }
   | { Action: 'restore'; WorkspaceId: string }
   | { Action: 'read'; WorkspaceId: string; Name: string }
   | { Action: 'save'; WorkspaceId: string; TaskId: string; Title: string; Content: string }
@@ -89,6 +92,18 @@ function request<T>(body: WorkspaceRequest, signal?: AbortSignal): Promise<T> {
 
 export const selectWorkspace = (locale: Locale) =>
   request<Workspace | null>({ Action: 'select', Locale: locale })
+
+export const readNativePaperDirectory = (subject: string, region: string, signal: AbortSignal) =>
+  request<string>({ Action: 'exam-papers', Subject: subject, Region: region }, signal)
+
+export const readNativeExamBatch = (subject: string, key: string, signal: AbortSignal) =>
+  request<{ status: number; body: string }>(
+    { Action: 'exam-questions', Subject: subject, ApiToken: key },
+    signal
+  )
+
+export const saveMacExamFile = (name: string, content: string) =>
+  request<null>({ Action: 'save-exam-file', Name: name, Content: content })
 
 export const restoreWorkspace = (id: string, signal?: AbortSignal) =>
   request<Workspace>({ Action: 'restore', WorkspaceId: id }, signal)

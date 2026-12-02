@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -73,6 +74,20 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         var action = request.Action;
         try
         {
+            if (action == "exam-questions")
+            {
+                using var response = await DataFishBank.Read(request.Subject, request.ApiToken, lifetime.Token);
+                Reply(new { id, channel = Channel, value = new {
+                    status = (int)response.StatusCode, body = await response.Content.ReadAsStringAsync()
+                } });
+                return;
+            }
+            if (action == "exam-papers")
+            {
+                var bytes = await CivilServicePapers.Read(request.Subject, request.Region, lifetime.Token);
+                Reply(new { id, channel = Channel, value = Encoding.UTF8.GetString(bytes) });
+                return;
+            }
             if (action == "select")
             {
                 Reply(new { id, channel = Channel, value = await Select(request.Locale) });
@@ -177,6 +192,8 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         public string? ApiToken { get; set; }
         public string? WorkspaceId { get; set; }
         public string? Locale { get; set; }
+        public string? Subject { get; set; }
+        public string? Region { get; set; }
         public string? Name { get; set; }
         public string? Content { get; set; }
         public string? TaskId { get; set; }
