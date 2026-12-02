@@ -6,6 +6,7 @@ import { streamOpenAI, type OpenAIProvider } from './openai.js'
 import { resolveProvider } from './providers.js'
 import { readServerSentEvents } from './sse.js'
 import { fetchWithDesktopNvidia } from './webview2.js'
+import { chatModelIds } from './modelCatalog.js'
 import type {
   ApiErrorBody,
   CreateMessageRequest,
@@ -113,52 +114,17 @@ export const verifyApiKey = async (apiKey: string, signal?: AbortSignal): Promis
   void response.body?.cancel().catch(() => {})
 }
 
-// NVIDIA 目录会列出专用服务。部分记录还没有 model_type，用 ID 识别这些端点。
-const nonChatNvidiaId =
-  /(?:^|[/-])(?:embed(?:dings?|qa)?|nvembedqa|nvclip|rerank(?:er|ing)?|nemoguard|guard|safety|gliner2|ai-synthetic-video-detector|ising-calibration|riva-translate)(?:[/-]|$)/i
-const nonChatModelTypes = new Set([
-  'embedding',
-  'embeddings',
-  'rerank',
-  'reranking',
-  'classification',
-  'moderation',
-  'text-to-speech',
-  'speech-to-text',
-  'text-to-image',
-  'text-to-video',
-])
-
 export const listChatModels = async (
   baseUrl: string,
   apiKey: string | null,
   signal: AbortSignal
 ) => {
   const response = await requestModels(baseUrl, apiKey, signal)
-  const catalog: unknown = await response.json().catch(() => null)
-  if (
-    !catalog ||
-    typeof catalog !== 'object' ||
-    !('data' in catalog) ||
-    !Array.isArray(catalog.data)
-  ) {
+  const models = chatModelIds(await response.json().catch(() => null))
+  if (!models) {
     throw new ApiError('protocol', '')
   }
-  const models = new Set<string>()
-  for (const model of catalog.data as unknown[]) {
-    if (!model || typeof model !== 'object' || !('id' in model) || typeof model.id !== 'string') {
-      continue
-    }
-    const id = model.id.trim()
-    const type =
-      'model_type' in model && typeof model.model_type === 'string'
-        ? model.model_type.toLowerCase()
-        : ''
-    if (id && !nonChatModelTypes.has(type) && !nonChatNvidiaId.test(id)) {
-      models.add(id)
-    }
-  }
-  return [...models].sort((a, b) => a.localeCompare(b, 'en'))
+  return models
 }
 
 /**

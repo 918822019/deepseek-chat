@@ -549,6 +549,8 @@ export const zh = {
   modelManage: '配置模型服务',
   modelRefresh: '刷新模型列表',
   modelCatalogLoading: '正在获取可用模型…',
+  modelCatalogNvidiaPublished: '当前显示随应用提供的 NVIDIA 官方模型目录。保存 API Key 后会通过当前连接更新列表。',
+  modelCatalogNvidiaOffline: '当前连接未能更新 NVIDIA 模型列表。仍可选择已收录的模型，或检查服务地址后重试。',
   modelCatalogOffline: '暂时无法更新模型列表，仍可选择已有模型。',
   modelCatalogEmpty: '服务未返回聊天模型。',
   chatThinkingAlways: '推理固定开启',

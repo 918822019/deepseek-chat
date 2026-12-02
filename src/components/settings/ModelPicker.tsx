@@ -78,7 +78,7 @@ function ModelOptions({
   const needAddress = provider === 'custom' && !config.providerBaseUrl.trim()
   const notice = needAddress
     ? 'modelMissingAddress'
-    : catalog.hasKey === false
+    : catalog.hasKey === false && catalog.notice !== 'modelCatalogNvidiaPublished'
       ? 'modelMissingKey'
       : catalog.notice
   const manualId = manual?.trim() ?? ''
@@ -222,7 +222,7 @@ function ModelOptions({
             }}
           />
         </div>
-        {catalog.enabled && (
+        {catalog.canRefresh && (
           <button
             className={styles.refresh}
             type="button"

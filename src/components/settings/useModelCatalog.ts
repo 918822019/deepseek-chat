@@ -2,17 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import type { TranslationKey } from '../../i18n/index.js'
 import { listChatModels } from '../../services/api/client.js'
 import { classifyApiError } from '../../services/api/errors.js'
+import nvidiaChatModels from '../../services/api/nvidiaChatModels.json' with { type: 'json' }
+import { isLocalNvidiaAddress } from '../../services/api/nvidiaEndpoint.js'
 import { PROVIDER_PRESETS, type ProviderId } from '../../services/api/providers.js'
 import { CHAT_MODELS, selectedChatModel } from '../../services/api/types.js'
+import { getDesktopBridge } from '../../services/desktopBridge.js'
 import { readModelKey, type ModelConnection } from '../../services/modelPreferences.js'
 
 const nvidia = PROVIDER_PRESETS.nvidia
-const nvidiaDefaults = [
-  nvidia.model,
-  'nvidia/nemotron-3-ultra-550b-a55b',
-  'google/gemma-3-12b-it',
-  'mistralai/mistral-large-4-1t-a52b',
-]
 const normalized = (url: string) => url.trim().replace(/\/+$/, '')
 export const effectiveModel = (connection: ModelConnection) =>
   connection.provider === 'deepseek'
@@ -38,7 +35,16 @@ export function useModelCatalog(
 ) {
   const baseUrl = normalized(address.trim() || PROVIDER_PRESETS[provider].baseUrl)
   const official =
-    provider === 'nvidia' && (baseUrl === nvidia.baseUrl || baseUrl === nvidia.relayBaseUrl)
+    provider === 'nvidia' &&
+    (baseUrl === nvidia.baseUrl ||
+      baseUrl === normalized(nvidia.relayBaseUrl ?? '') ||
+      isLocalNvidiaAddress(baseUrl))
+  const publicCatalogWithoutKey =
+    official &&
+    /^https?:\/\//i.test(baseUrl) &&
+    !baseUrl.startsWith(location.origin + '/') &&
+    (baseUrl !== nvidia.baseUrl || !getDesktopBridge())
+  const offlineNotice = official ? 'modelCatalogNvidiaOffline' : 'modelCatalogOffline'
   const slot = 'desktop-workspace:model-catalog:' + provider + ':' + baseUrl
   const [attempt, setAttempt] = useState(0)
   const cached = useMemo(() => savedCatalog(slot), [slot])
@@ -56,41 +62,44 @@ export function useModelCatalog(
     }
     const controller = new AbortController()
     const { signal } = controller
+    let timeout: number | undefined
+    let hasRequestKey = false
     const showFailure = (notice: TranslationKey) =>
       setResult((previous) => ({
         request,
         notice,
-        models: previous?.request.slot === slot ? previous.models : undefined,
+        models:
+          previous?.request.slot === slot && previous.models?.length ? previous.models : undefined,
       }))
-    const timeout = window.setTimeout(() => {
-      showFailure('modelCatalogOffline')
-      controller.abort()
-    }, 12000)
     const load = async () => {
       const key =
         activeKey === undefined
           ? await readModelKey({ provider, providerBaseUrl: address, providerModel: '' })
           : activeKey
       signal.throwIfAborted()
+      hasRequestKey = Boolean(key)
       if (activeKey === undefined) {
-        setAccess({ slot, saved: Boolean(key) })
+        setAccess({ slot, saved: hasRequestKey })
       }
-      if (!enabled) {
+      if (!enabled || (publicCatalogWithoutKey && !key)) {
         return
       }
+      timeout = window.setTimeout(() => {
+        showFailure(offlineNotice)
+        controller.abort()
+      }, 12000)
       const models = await listChatModels(baseUrl, key, signal)
       if (signal.aborted) {
         return
       }
-      const usable = models.filter((id) => id.length <= 256).slice(0, 1600)
       setResult({
         request,
-        models: usable,
-        notice: usable.length ? undefined : 'modelCatalogEmpty',
+        models,
+        notice: models.length ? undefined : 'modelCatalogEmpty',
       })
-      if (usable.length) {
+      if (models.length) {
         try {
-          localStorage.setItem(slot, JSON.stringify(usable))
+          localStorage.setItem(slot, JSON.stringify(models))
         } catch {
           /* Keep the live catalogue in memory. */
         }
@@ -100,7 +109,11 @@ export function useModelCatalog(
       .catch((error: unknown) => {
         if (!signal.aborted) {
           showFailure(
-            classifyApiError(error) === 'unauthorized' ? 'apiKeyInvalid' : 'modelCatalogOffline'
+            classifyApiError(error) === 'unauthorized'
+              ? hasRequestKey
+                ? 'apiKeyInvalid'
+                : 'modelMissingKey'
+              : offlineNotice
           )
         }
       })
@@ -109,22 +122,39 @@ export function useModelCatalog(
       controller.abort()
       window.clearTimeout(timeout)
     }
-  }, [request, enabled, provider, address, baseUrl, activeKey, slot])
+  }, [
+    request,
+    enabled,
+    provider,
+    address,
+    baseUrl,
+    activeKey,
+    slot,
+    publicCatalogWithoutKey,
+    offlineNotice,
+  ])
   const response = result?.request === request ? result : null
+  const hasKey =
+    activeKey === undefined ? (access?.slot === slot ? access.saved : null) : Boolean(activeKey)
+  const publishedOnly = publicCatalogWithoutKey && hasKey === false
   const fallback =
     provider === 'deepseek'
       ? CHAT_MODELS
       : official
-        ? nvidiaDefaults
+        ? nvidiaChatModels
         : [PROVIDER_PRESETS[provider].model].filter(Boolean)
   return {
-    models:
-      (result?.request.slot === slot ? result.models : undefined) ??
-      (cached.length ? cached : fallback),
-    hasKey:
-      activeKey === undefined ? (access?.slot === slot ? access.saved : null) : Boolean(activeKey),
-    notice: enabled && !response ? ('modelCatalogLoading' as const) : response?.notice,
+    models: publishedOnly
+      ? nvidiaChatModels
+      : ((result?.request.slot === slot ? result.models : undefined) ??
+        (cached.length ? cached : fallback)),
+    hasKey,
+    notice: publishedOnly
+      ? ('modelCatalogNvidiaPublished' as const)
+      : enabled && !response
+        ? ('modelCatalogLoading' as const)
+        : response?.notice,
     refresh: () => setAttempt((i) => i + 1),
-    enabled,
+    canRefresh: enabled && !publishedOnly,
   }
 }

@@ -561,6 +561,8 @@ export const en = {
   modelManage: 'Configure model providers',
   modelRefresh: 'Refresh models',
   modelCatalogLoading: 'Loading available models…',
+  modelCatalogNvidiaPublished: 'Choose a model from the bundled NVIDIA catalog. Save your API key to refresh the list through this connection.',
+  modelCatalogNvidiaOffline: 'This connection could not refresh the NVIDIA catalog. You can select a listed model or check the service URL and retry.',
   modelCatalogOffline: 'The list could not be updated. Existing choices are available.',
   modelCatalogEmpty: 'The service returned no chat models.',
   chatThinkingAlways: 'Thinking always on',

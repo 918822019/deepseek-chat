@@ -40,7 +40,7 @@ export const NvidiaModelField = ({
           {t(catalog.notice)}
         </div>
       )}
-      {catalog.notice && catalog.notice !== 'modelCatalogLoading' && (
+      {catalog.canRefresh && catalog.notice && catalog.notice !== 'modelCatalogLoading' && (
         <button type="button" className={styles.confirm} onClick={catalog.refresh}>
           {t('nvidiaModelsRetry')}
         </button>
