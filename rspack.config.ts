@@ -88,6 +88,9 @@ export const createConfig = ({
     new rspack.DefinePlugin({
       __API_ORIGIN__: JSON.stringify(apiOrigin),
       __NVIDIA_RELAY_BASE_URL__: JSON.stringify(nvidiaRelayBaseUrl),
+      __HISTORY_BASE_URL__: JSON.stringify(
+        process.env.CHAT_HISTORY_BASE_URL?.trim().replace(/\/+$/, '') || ''
+      ),
     }),
     new rspack.CopyRspackPlugin({
       patterns: [

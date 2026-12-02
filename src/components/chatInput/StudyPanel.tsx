@@ -14,6 +14,7 @@ import {
 import { isNoteReply } from '../../services/notebook/organize.js'
 import { IconBookOutline16 } from '../base/icons.js'
 import { openNotebook } from '../notebook/notebookState.js'
+import { DailyReportDialog } from './DailyReportDialog.js'
 import styles from './StudyPanel.module.css'
 
 const ExamResources = lazy(() =>
@@ -26,6 +27,7 @@ const hint: Shortcut = ['studyHint', 'studyHintPrompt', 'hint']
 const followUps: Record<Exclude<StudyPhase, 'start'>, Shortcut[]> = {
   guided: [['studyRecall', 'studyRecallPrompt', 'exercise']],
   question: [hint, ['studyExplain', 'studyExplainPrompt', 'explain']],
+  mock: [hint],
   dialogue: [hint, ['studyDebrief', 'studyDebriefPrompt', 'explain']],
   feedback: [
     ['studySimilar', 'studySimilarPrompt', 'exercise'],
@@ -36,6 +38,7 @@ const phaseLabels: Record<StudyPhase, TranslationKey> = {
   start: 'studyStartStatus',
   guided: 'studyGuidedStatus',
   question: 'studyQuestionStatus',
+  mock: 'studyMockStatus',
   dialogue: 'studyDialogueStatus',
   feedback: 'studyFeedbackStatus',
 }
@@ -66,6 +69,7 @@ export const StudyPanel = ({
   const t = useTranslate()
   const [choosingExercise, setChoosingExercise] = useState(false)
   const [examOpen, setExamOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const session = useChatStore((state) =>
     sessionId !== null && !Object.hasOwn(state.streaming, sessionId)
       ? state.sessionCache[sessionId]
@@ -116,6 +120,16 @@ export const StudyPanel = ({
               {t('examOpenPractice')}
             </button>
           )}
+          {track === 'civil-service' && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              disabled={disabled}
+              onClick={() => setReportOpen(true)}
+            >
+              {t('reportTitle')}
+            </button>
+          )}
           <button
             type="button"
             aria-haspopup="dialog"
@@ -143,6 +157,9 @@ export const StudyPanel = ({
             onClose={() => setExamOpen(false)}
           />
         </Suspense>
+      )}
+      {reportOpen && track === 'civil-service' && (
+        <DailyReportDialog onClose={() => setReportOpen(false)} />
       )}
       <p className={styles.status} role="status">
         {t(status)}

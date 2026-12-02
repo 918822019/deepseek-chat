@@ -33,6 +33,8 @@ The output is written to `dist/`. Deploy it to a static web server or open `dist
 
 ## Features
 
+In **Study mode → Chinese civil service exam**, take a mock aptitude paper and submit your choices for an AI grade. The daily report collects that local date’s question-bank submissions and marked answers, plus civil service practice and mock scores from the selected branch of each chat. Preview and select the records, enter the recipient’s ID, and publish with your personal key. The recipient opens the URL and signs in with their own key. See the [Worker setup](proxy/history/README.md).
+
 - Select **Study mode** in the chat composer to practice for the Chinese civil service exam, learn English, or study another subject. Choose an exercise and edit the prompt before sending, or bring your own question. Ask for a hint, an explanation, a similar exercise, or a review. Each chat remembers its study focus.
 - Open **Study notebook** from the sidebar or study controls. Write notes, save a question and reply, or use the configured model to organize the current subject and branch into editable drafts. Search key concepts, mistakes, and vocabulary, then review them with the answer hidden. Notes are stored locally and survive deletion of their source chat. Export the filtered notebook as Markdown, or copy it on Android and macOS desktop.
 - Multiple conversations with automatic titles, renaming, and deletion; edit prompts, regenerate replies, and switch between message branches.

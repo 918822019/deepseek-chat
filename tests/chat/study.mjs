@@ -6,6 +6,9 @@ import { registerHooks } from 'node:module'
 const source = new URL('../../src/', import.meta.url).href
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (context.parentURL === source + 'services/chat/dailyReport.ts' && specifier === '../civilService/practiceReport.js') {
+      return nextResolve('data:text/javascript,export async function loadBankReport() { return [] }', context)
+    }
     if (context.parentURL === source + 'services/chat/store.ts' && specifier === './db.js') {
       return nextResolve('data:text/javascript,export async function saveSession() {}', context)
     }
@@ -151,3 +154,60 @@ const dialogue = { ...feedback, studyTrack: 'english', studyAction: 'dialogue' }
 assert.equal(typedStudyAction([dialogue], 'english'), 'dialogue-reply')
 assert.equal(studyPhase([dialogue], track), 'start')
 console.log('PASS study shortcuts, draft retention, attempt feedback, reply versions, and history round-trip')
+
+const { sessionReportEntries, loadDailyReport } = await import('../../src/services/chat/dailyReport.ts')
+const { mockScore } = await import('../../src/services/chat/mockExam.ts')
+const { formatDate } = await import('../../src/utils/format.ts')
+answer = '【模拟卷】资料推理练习卷\n第 1 题：哪一项推断成立？'
+assert.equal(sendMessage(id, { track, action: 'mock-exam', text: '给我一份行测模拟卷。' }), true)
+await settled()
+assert.equal(phase(), 'mock')
+assert.match(requests.at(-1).messages[0].content, /每题20分/)
+answer = '先比较两组条件。'
+assert.ok(sendMessage(id, { track, action: 'hint', text: '我需要提示' }))
+await settled()
+assert.equal(phase(), 'mock')
+setDraftText(id, '交卷：1A 2B 3C 4D 5A')
+answer = '核对完毕。\n**【模考成绩】** 80 / 100'
+assert.ok(sendMessage(id))
+await settled()
+assert.equal(path().at(-1).studyAction, 'mock-grade')
+assert.equal(phase(), 'feedback')
+assert.deepEqual(mockScore('【模考成绩】0/100'), { earned: 0, total: 100 })
+assert.equal(mockScore('【模考成绩】101/100'), null)
+assert.equal(mockScore('增长率 80/100'), null)
+const today = formatDate(Date.now())
+const snapshot = await loadDailyReport(today, new AbortController().signal)
+const paper = snapshot.entries.find((entry) => entry.kind === 'paper')
+assert.equal(paper.title, '资料推理练习卷')
+assert.deepEqual(paper.score, { earned: 80, total: 100 })
+assert.equal(paper.turns.at(-1).learner, '交卷：1A 2B 3C 4D 5A')
+
+// A question on the previous locally observed day is context for today's submission.
+const persisted = toLocalSession(readSessionFile(JSON.parse(JSON.stringify(toSessionFile(current(), () => null))))).session
+const across = getVisibleMessages(persisted).slice(-6).map((m, i) => ({
+  ...m, createdAt: new Date(2026, 2, i < 4 ? 9 : 10, i < 4 ? 23 : 0, 15).getTime(),
+}))
+const mixed = { ...persisted, rootMessageId: undefined, studyTrack: 'english', messages: [
+  ...across,
+  { ...across[4], id: 'english-question', content: 'private English topic' },
+  { ...across[5], id: 'english-reply', studyTrack: 'english', blocks: [{ type: 'text', text: 'private English reply' }] },
+  { ...across[4], id: 'old-question', content: 'private untagged topic' },
+  { ...across[5], id: 'old-reply', studyTrack: undefined, blocks: [{ type: 'text', text: 'private untagged reply' }] },
+] }
+assert.equal(sessionReportEntries(mixed, '2026-03-09')[0].score, null)
+const nextDay = sessionReportEntries(mixed, '2026-03-10')
+assert.equal(nextDay.length, 1)
+assert.equal(nextDay[0].turns.length, 1)
+assert.match(nextDay[0].question, /哪一项推断成立/)
+assert.doesNotMatch(JSON.stringify(nextDay), /private|我需要提示/)
+assert.deepEqual(nextDay[0].score, { earned: 80, total: 100 })
+const reviewDate = new Date(2026, 2, 11, 9).getTime()
+const reviewed = { ...mixed, messages: [...across,
+  { ...across[4], createdAt: reviewDate, content: '复盘这份试卷。' },
+  { ...across[5], createdAt: reviewDate, studyAction: 'review',
+    blocks: [{ type: 'text', text: '【模拟卷】资料推理练习卷\n再核对第二题的条件。' }] },
+] }
+assert.deepEqual(sessionReportEntries(reviewed, '2026-03-11')[0].score, { earned: 80, total: 100 })
+assert.deepEqual(sessionReportEntries(mixed, '2026-03-11'), [])
+console.log('PASS civil mock grading, archived results, daily boundaries, and track isolation')

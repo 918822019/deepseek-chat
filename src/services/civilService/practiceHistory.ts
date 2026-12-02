@@ -41,11 +41,12 @@ export async function bankAttempts(bank: string) {
 }
 
 export async function saveAttempt(bank: PracticeBank, attempt: ExamAttempt) {
-  const tx = (await bankDatabase()).transaction(['attempts', 'banks', 'imports'], 'readwrite')
+  const tx = (await bankDatabase()).transaction(['attempts', 'attemptHistory', 'banks', 'imports'], 'readwrite')
   const exists = bank.revision
     ? (await tx.objectStore('imports').get(bank.id))?.revision === bank.revision
     : bank.id === warmupId || Boolean(await tx.objectStore('banks').getKey(bank.id))
   if (exists) {
+    await tx.objectStore('attemptHistory').put(attempt)
     const store = tx.objectStore('attempts')
     const previous = await store.get([bank.id, attempt.id])
     if (!previous || previous.time <= attempt.time) {

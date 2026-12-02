@@ -1,12 +1,15 @@
 import type { TranslationKey } from '../../i18n/index.js'
 import { civilGuides, civilMethod } from '../civilService/guides.js'
 import type { Message } from './types.js'
+import { mockScore, mockTitle, studyReplyText } from './mockExam.js'
 
 export const studyTracks = ['civil-service', 'english', 'general'] as const
 export type StudyTrack = (typeof studyTracks)[number]
 
 export const studyActions = [
   'exercise',
+  'mock-exam',
+  'mock-grade',
   'dialogue',
   'attempt',
   'dialogue-reply',
@@ -15,15 +18,15 @@ export const studyActions = [
   'review',
 ] as const
 export type StudyAction = (typeof studyActions)[number]
-export type StudyShortcut = Exclude<StudyAction, 'attempt' | 'dialogue-reply'>
+export type StudyShortcut = Exclude<StudyAction, 'attempt' | 'dialogue-reply' | 'mock-grade'>
 export type StudyCommand =
   | { track: StudyTrack; action: StudyShortcut; text: string }
   | { track: StudyTrack; action: 'exercise'; text?: undefined }
-export type StudyPhase = 'start' | 'guided' | 'question' | 'dialogue' | 'feedback'
+export type StudyPhase = 'start' | 'guided' | 'question' | 'dialogue' | 'mock' | 'feedback'
 
 type StudyProfile = {
   label: TranslationKey
-  exercises: [TranslationKey, TranslationKey, ('exercise' | 'dialogue')?][]
+  exercises: [TranslationKey, TranslationKey, ('exercise' | 'dialogue' | 'mock-exam')?][]
   instruction: string
 }
 
@@ -39,9 +42,11 @@ export const studyProfiles: Record<StudyTrack, StudyProfile> = {
       ['examMeasures', 'examMeasuresPrompt'],
       ['examMemo', 'examMemoPrompt'],
       ['studyInterview', 'studyInterviewPrompt', 'dialogue'],
+      ['studyMockExam', 'studyMockPrompt', 'mock-exam'],
     ],
     instruction: [
       '辅导中国公务员考试。优先沿用给定题干、选项、材料及题库参考答案，保留题库来源。自行命题时标明模拟题，给全材料和作答要求。招考规则以对应年度主管部门公告为准。',
+      '行测专项自拟练习每次给一道题及完整选项或数据，作答后讲解推理、速算或干扰项。若学习者明确要求模拟卷，给整份试卷，第一行单独写「【模拟卷】卷名」，然后给题目、分值和作答要求。只在实际交卷并完成批改时单独写一行「【模考成绩】实得分/满分」，用数字替换分数。这两个标记使用中文。',
       ...Object.values(civilGuides),
     ].join('\n'),
   },
@@ -81,6 +86,14 @@ export function studyPhase(messages: readonly Message[], track: StudyTrack): Stu
     ) {
       continue
     }
+    if (track === 'civil-service') {
+      if (reply.studyAction === 'mock-grade') {
+        return mockScore(studyReplyText(reply)) ? 'feedback' : 'mock'
+      }
+      if (reply.studyAction === 'mock-exam' || mockTitle(studyReplyText(reply), reply.studyAction)) {
+        return 'mock'
+      }
+    }
     switch (reply.studyAction) {
       case 'exercise':
         return 'question'
@@ -111,10 +124,17 @@ export function typedStudyAction(
   if (phase === 'dialogue') {
     return 'dialogue-reply'
   }
+  if (phase === 'mock') {
+    return 'mock-grade'
+  }
   return undefined
 }
 
 const studySteps: Record<StudyAction, string> = {
+  'mock-exam':
+    '生成一份五题的原创行测模拟卷，涵盖判断推理、数量关系、言语理解和资料分析。第一行单独写【模拟卷】和具体卷名。每题只有一个正确选项，每题20分，总分100分。给齐题干、材料和四个选项，留待交卷后公布答案。',
+  'mock-grade':
+    '沿用这份卷的题目和分值。遇到提问或部分作答时按需提示并等候交卷。收到全部答案或明确交卷后，逐题核对选项、解释正确答案并给分，未答题计零分。核对各题得分合计后，单独一行原样使用中文标记【模考成绩】再写数字形式的实得分/满分，例如【模考成绩】60/100。只在已批改时输出这一行。',
   exercise:
     '本轮只出一道可独立作答的题。把必要材料、题干和答题要求给齐，避免在例子或选项旁暗示答案。根据最近一次作答调整难度；同类练习要换材料或情境。等待作答。',
   dialogue:

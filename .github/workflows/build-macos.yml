@@ -34,6 +34,8 @@ jobs:
           node tests/plugins/research.mjs
           node tests/nvidia/transport.mjs
       - name: Build the Apple silicon disk image
+        env:
+          CHAT_HISTORY_BASE_URL: ${{ vars.CHAT_HISTORY_BASE_URL }}
         run: pnpm macos:build
       - name: Mount the DMG and exercise the workspace
         run: python3 macos/tests/verify.py release/macos/*.dmg

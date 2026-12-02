@@ -43,6 +43,18 @@ const items = [rate, multi].map((question, i) => ({
   attempt: newAttempt(bank.id, question, i ? [1, 2] : [0]),
 }))
 const [single, multiple] = items
+const { bankReportEntries } = await import('../../src/services/civilService/practiceReport.ts')
+const repeated = { ...multiple.attempt, choice: [0, 2], time: multiple.attempt.time + 1000 }
+const daily = bankReportEntries([single.attempt, multiple.attempt, repeated], new Map([[bank.id, bank.name]]))
+assert.equal(daily.length, 2)
+assert.equal(daily[1].turns.length, 2)
+assert.match(daily[1].question, /如果下雨就关闭天窗/)
+assert.ok(daily[1].question.includes(bank.name))
+assert.deepEqual(daily[1].turns.map((turn) => [turn.action, turn.learner]), [
+  ['bank-answer', 'B、C'], ['bank-answer', 'A、C'],
+])
+assert.match(daily[1].turns[0].tutor, /答错，参考答案为 A、C/)
+assert.match(daily[1].turns[1].tutor, /答对/)
 assert.deepEqual(coachEvidence([multiple])[0], {
   number: 2,
   stem: multi.stem,

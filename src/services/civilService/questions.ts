@@ -1,4 +1,4 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { openDB, unwrap, type DBSchema, type IDBPDatabase } from 'idb'
 import { readBankResponse, type BankProgress } from './bankTransfer.js'
 import type { ExamAttempt, SavedCoachReport } from './practiceHistory.js'
 
@@ -73,6 +73,11 @@ interface BankCache extends DBSchema {
   banks: { key: string; value: ExamQuestion[] }
   imports: { key: string; value: ImportedBank }
   attempts: { key: [string, string]; value: ExamAttempt }
+  attemptHistory: {
+    key: [string, string, number, number[]]
+    value: ExamAttempt
+    indexes: { time: number }
+  }
   coaching: { key: [string, string]; value: SavedCoachReport }
 }
 let db: Promise<IDBPDatabase<BankCache>> | undefined
@@ -90,11 +95,11 @@ function setUpgradeBlocked(value: boolean) {
   }
 }
 export function bankDatabase() {
-  return (db ??= openDB<BankCache>('chat-demo-civil-question-banks', 3, {
+  return (db ??= openDB<BankCache>('chat-demo-civil-question-banks', 4, {
     blocked() {
       setUpgradeBlocked(true)
     },
-    upgrade(database, previous) {
+    upgrade(database, previous, _next, transaction) {
       setUpgradeBlocked(false)
       if (previous < 1) {
         database.createObjectStore('banks')
@@ -105,6 +110,23 @@ export function bankDatabase() {
       if (previous < 3) {
         database.createObjectStore('attempts', { keyPath: ['bank', 'id'] })
         database.createObjectStore('coaching', { keyPath: ['bank', 'id'] })
+      }
+      if (previous < 4) {
+        const history = database.createObjectStore('attemptHistory', {
+          keyPath: ['bank', 'id', 'time', 'choice'],
+        })
+        history.createIndex('time', 'time')
+        if (previous === 3) {
+          // Version 3 retained the latest submission for each question. Copy those in this upgrade transaction.
+          const old = unwrap(transaction.objectStore('attempts')).openCursor()
+          old.onsuccess = () => {
+            const cursor = old.result
+            if (cursor) {
+              unwrap(history).put(cursor.value)
+              cursor.continue()
+            }
+          }
+        }
       }
     },
     blocking(_current, _requested, event) {

@@ -138,7 +138,7 @@ export async function importBank(
 }
 export async function removeImportedBank(bank: ImportedBank) {
   const tx = (await bankDatabase()).transaction(
-    ['banks', 'imports', 'attempts', 'coaching'],
+    ['banks', 'imports', 'attempts', 'attemptHistory', 'coaching'],
     'readwrite'
   )
   const meta = tx.objectStore('imports')
@@ -150,6 +150,7 @@ export async function removeImportedBank(bank: ImportedBank) {
     meta.delete(bank.id),
     tx.objectStore('banks').delete(bank.id),
     tx.objectStore('attempts').delete(recordsForBank(bank.id)),
+    tx.objectStore('attemptHistory').delete(recordsForBank(bank.id)),
     tx.objectStore('coaching').delete(recordsForBank(bank.id)),
     tx.done,
   ])
@@ -175,10 +176,11 @@ export async function removeDownloadedBank(bank: Bank) {
   if (active.has(bank)) {
     throw new BankFileError('examBusyDownload')
   }
-  const tx = (await bankDatabase()).transaction(['banks', 'attempts', 'coaching'], 'readwrite')
+  const tx = (await bankDatabase()).transaction(['banks', 'attempts', 'attemptHistory', 'coaching'], 'readwrite')
   await Promise.all([
     tx.objectStore('banks').delete(bank),
     tx.objectStore('attempts').delete(recordsForBank(bank)),
+    tx.objectStore('attemptHistory').delete(recordsForBank(bank)),
     tx.objectStore('coaching').delete(recordsForBank(bank)),
     tx.done,
   ])
