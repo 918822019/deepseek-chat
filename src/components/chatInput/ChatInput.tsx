@@ -18,6 +18,7 @@ import type { StudyCommand, StudyTrack } from '../../services/chat/study.js'
 import { inlineFileAccept, validateInlineFiles } from '../../services/chat/inlineFiles.js'
 import {
   addDraftFiles,
+  addDraftScreenshot,
   EMPTY_DRAFT,
   getDraft,
   prepareDraftMessage,
@@ -36,6 +37,7 @@ import { DragMask, useFileDrop } from './DragMask.js'
 import { showToast } from '../base/toastState.js'
 import { ACCEPT, useUploads } from '../../services/attachments.js'
 import { DraftAttachments } from './DraftAttachments.js'
+import { ScreenshotButton } from './ScreenshotButton.js'
 import { useVoiceInput } from './useVoiceInput.js'
 import { VoiceButton } from './VoiceButton.js'
 import { Spectrum } from './Spectrum.js'
@@ -383,6 +385,16 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               }
             }}
           />
+          {!importingHistory && typeof navigator.mediaDevices?.getDisplayMedia === 'function' && (
+            <ScreenshotButton
+              onAttach={(file) => {
+                const error = addDraftScreenshot(sessionId, file)
+                if (error) {
+                  showToast(error)
+                }
+              }}
+            />
+          )}
           <IconButton
             size="m"
             tone="primary"

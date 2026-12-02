@@ -73,9 +73,16 @@ export const addDraftFiles = (
   const error = apiKey
     ? validateFiles(files, attachments.length)
     : validateInlineFiles([...attachments.map((item) => item.file), ...files], allowedImages)
-  if (error) {
-    return error
-  }
+  return error ?? appendDraftFiles(sessionId, files, apiKey)
+}
+
+/** 截屏先留在本地草稿，发送时按所选模型处理图片。 */
+export const addDraftScreenshot = (sessionId: string | null, file: File) => {
+  const error = validateFiles([file], getDraft(sessionId).attachments.length)
+  return error ?? appendDraftFiles(sessionId, [file], null)
+}
+
+function appendDraftFiles(sessionId: string | null, files: File[], apiKey: string | null) {
   const added = files.map((file): DraftAttachment => {
     const image = isImage(resolveMimeType(file))
     return {

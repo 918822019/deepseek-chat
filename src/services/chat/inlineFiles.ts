@@ -28,7 +28,10 @@ export function validateInlineFiles(
     const extension = getFileExt(file.name)
     if (textExtensions.has(extension)) {
       textBytes += file.size
-    } else if (allowedImages && imageTypes.has(extension)) {
+    } else if (imageTypes.has(extension)) {
+      if (!allowedImages) {
+        return { key: 'chatImagesNeedVision' }
+      }
       images++
       imageBytes += file.size
       if (file.size > imageLimit) {
