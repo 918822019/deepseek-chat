@@ -8,6 +8,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import { serveExamPapers } from './exam-papers.mjs'
+import { serveExamQuestions } from './exam-questions.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist')
 export const port = Number(process.env.PORT ?? 8080)
@@ -60,6 +61,9 @@ const proxy = async (req, res, target) => {
 
 export const createWebServer = () => createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost')
+  if (url.pathname === '/api/civil-service/shiye') {
+    return void serveExamQuestions(req, res, url)
+  }
   if (url.pathname === '/api/civil-service/papers') {
     return serveExamPapers(req, res, url)
   }

@@ -30,6 +30,7 @@ import {
   cachedQuestions,
   dataLicense,
   letters,
+  isBank,
   optionText,
   isBankUpgradeBlocked,
   watchBankUpgrade,
@@ -90,6 +91,7 @@ export function ExamPractice(props: PracticeProps) {
   const [library, setLibrary] = useState<Library>()
   const [failed, setFailed] = useState(false)
   const [choosing, setChoosing] = useState(false)
+  const [fishKey, setFishKey] = useState('')
   const [auto, setAuto] = useState(() => stored('study:exam:auto-explain') === 'yes')
   const [message, setMessage] = useState<TranslationMessage>()
   const blocked = useSyncExternalStore(watchBankUpgrade, isBankUpgradeBlocked)
@@ -108,9 +110,7 @@ export function ExamPractice(props: PracticeProps) {
             if (!current) {
               return list.ids.includes('ceval') ? 'ceval' : warmupId
             }
-            const inMemory =
-              (current === 'ceval' || current === 'logiqa') &&
-              useDownloads.getState()[current]?.rows
+            const inMemory = isBank(current) && useDownloads.getState()[current]?.rows
             return inMemory || list.ids.includes(current) ? current : warmupId
           })
         },
@@ -130,7 +130,7 @@ export function ExamPractice(props: PracticeProps) {
     }
   }, [])
   const choose = useCallback((id: string) => {
-    if ((id === 'ceval' || id === 'logiqa') && useDownloads.getState()[id]?.state === 'saved') {
+    if (isBank(id) && useDownloads.getState()[id]?.state === 'saved') {
       setLibrary((old) => (old && !old.ids.includes(id) ? { ...old, ids: [...old.ids, id] } : old))
     }
     remember(selectionKey, id)
@@ -143,11 +143,9 @@ export function ExamPractice(props: PracticeProps) {
       remember(selectionKey, selected)
     }
   }, [selected])
-  const hasSessionCopy = useDownloads(
-    (state) => (selected === 'ceval' || selected === 'logiqa') && Boolean(state[selected]?.rows)
-  )
+  const hasSessionCopy = useDownloads((state) => isBank(selected) && Boolean(state[selected]?.rows))
   const imported = library?.imports.find((bank) => bank.id === selected)
-  const builtin = selected === 'ceval' || selected === 'logiqa' ? selected : undefined
+  const builtin = isBank(selected) ? selected : undefined
   const source: Source = imported
     ? { ...imported, title: imported.name, imported }
     : builtin && (library?.ids.includes(builtin) || hasSessionCopy)
@@ -175,15 +173,27 @@ export function ExamPractice(props: PracticeProps) {
             active={source.id}
             ids={library?.ids ?? []}
             imports={library?.imports ?? []}
+            apiKey={fishKey}
+            onKey={setFishKey}
             onChoose={choose}
             onBack={() => setChoosing(false)}
-            onImport={(bank) => {
+            onImport={(bank, batch) => {
+              if (batch) {
+                remember('study:exam:cursor:' + bank.id, batch.first)
+              }
               setLibrary((old) => ({
                 ids: [...new Set([...(old?.ids ?? []), bank.id])],
                 imports: [...(old?.imports ?? []).filter((b) => b.id !== bank.id), bank],
               }))
               choose(bank.id)
-              setMessage({ key: 'examImportDone', params: { name: bank.name, count: bank.count } })
+              setMessage(
+                batch
+                  ? {
+                      key: batch.added ? 'examFishAdded' : 'examFishDuplicates',
+                      params: { count: batch.added, total: bank.count },
+                    }
+                  : { key: 'examImportDone', params: { name: bank.name, count: bank.count } }
+              )
             }}
           />
           {blocked && <p role="status">{t('examUpgradeBlocked')}</p>}

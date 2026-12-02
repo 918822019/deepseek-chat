@@ -14,7 +14,8 @@
 
 在聊天输入框打开「学习模式 → 考公备考 → 去刷题」。初次打开即可做 10 道行测热身题，每题都有参考解析。下次打开会接着上次的位置练。
 
-- **换题库**可以选择行测综合练习（C-Eval 公务员科目）或逻辑判断专项（LogiQA 2.0 中文开发集）。点「下载并开练」即可开始，下载后可离线作答。作者与许可可以在「换题库 → 题库来源」查看。两套数据按 CC BY-NC-SA 4.0 提供。[C-Eval](https://huggingface.co/datasets/ceval/ceval-exam) · [LogiQA 2.0](https://github.com/csitfun/LogiQA2.0)
+- **换题库**可以直接从平台取题。「公务员考试专项」从魔搭社区读取 CMMLU 公务员科目。「行测综合练习」「法学基础」「逻辑学基础」通过 Hugging Face 的分页接口获取 C-Eval 对应科目的题目与参考答案。「逻辑判断专项」使用 LogiQA 2.0 中文开发集。选好后点「下载并开练」，以后可以离线接着做。各题库来源可在面板底部查看。[魔搭题库](https://www.modelscope.cn/datasets/modelscope/cmmlu) · [CMMLU 作者与许可](https://github.com/haonan-li/CMMLU) · [C-Eval](https://huggingface.co/datasets/ceval/ceval-exam) · [LogiQA 2.0](https://github.com/csitfun/LogiQA2.0)
+- **数据鱼 · 事业单位抽题**可以选职业能力测验或公共基础知识。填入自己的数据鱼密钥，每点一次「取一组题并开练」会向平台请求最多 10 道带答案的文字题，按平台规则计费。新题按科目追加，重复题按平台题号合并，之后做题和回看可离线使用。密钥仅在本次练习窗口中使用。桌面版、安卓版和自托管网页版支持这个入口。[数据鱼事业单位题库接口](https://www.shujuyu.cn/api/detail/218)
 - **请教练讲讲**会结合这道题和你的选择给出讲解。它使用你在设置中选好的 AI 服务，已保存的讲解可以离线重看。「换题库 → 练习设置」中可以开启错题自动讲解。
 - **我的错题**收录本题库最近一次答错的题。点题号可以重做，也可以请教练一起分析一组错题。每组最多 6 题，长材料会分成更小的组。
 - **换题库 → 导入新题库**可以选择本地 JSON、JSONL、CSV、TSV 或 Excel（.xlsx），也可以粘贴支持跨域下载的 HTTPS 文件链接。面板提供可直接用 Excel 编辑的 CSV 模板。首行用「题干、A、B、答案」，可增加选项至 H、题号和解析。Excel 读取第一个工作表。单选填 B，多选填 AC，判断题可设 A 为正确、B 为错误。JSON 可用题目数组或带有 `name` 和 `questions` 的对象，每题含 `stem`、`options` 和 `answer`。字母答案适用于所有格式，JSON 的数字索引从 0 开始。

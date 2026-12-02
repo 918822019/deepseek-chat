@@ -2,21 +2,50 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { readBankResponse, type BankProgress } from './bankTransfer.js'
 import type { ExamAttempt, SavedCoachReport } from './practiceHistory.js'
 
+const cevalSource = 'https://huggingface.co/datasets/ceval/ceval-exam/viewer/'
+const cevalAuthor = 'C-Eval · Huang et al.'
 export const banks = {
   ceval: {
     name: 'C-Eval',
-    author: 'C-Eval · Huang et al.',
-    source: 'https://huggingface.co/datasets/ceval/ceval-exam/viewer/civil_servant',
+    author: cevalAuthor,
+    source: cevalSource + 'civil_servant',
     label: 'examCeval',
+    description: 'examCevalDescription',
+    subject: 'civil_servant',
+  },
+  cmmlu: {
+    name: 'CMMLU · 公务员考试',
+    author: 'CMMLU · Li et al.',
+    source: 'https://www.modelscope.cn/datasets/modelscope/cmmlu',
+    label: 'examCmmlu',
+    description: 'examCmmluDescription',
   },
   logiqa: {
     name: 'LogiQA 2.0',
     author: 'LogiQA 2.0 · Liu et al.',
     source: 'https://github.com/csitfun/LogiQA2.0',
     label: 'examLogiqa',
+    description: 'examLogicDescription',
+  },
+  'ceval-law': {
+    name: 'C-Eval · 法学',
+    author: cevalAuthor,
+    source: cevalSource + 'law',
+    label: 'examLawBank',
+    description: 'examLawDescription',
+    subject: 'law',
+  },
+  'ceval-logic': {
+    name: 'C-Eval · 逻辑学',
+    author: cevalAuthor,
+    source: cevalSource + 'logic',
+    label: 'examLogicBank',
+    description: 'examLogicTheoryDescription',
+    subject: 'logic',
   },
 } as const
 export type Bank = keyof typeof banks
+export const isBank = (id: string): id is Bank => Object.hasOwn(banks, id)
 export const warmupId = 'warmup'
 export const dataLicense = 'https://creativecommons.org/licenses/by-nc-sa/4.0/'
 export const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const
@@ -147,6 +176,7 @@ async function fetchSource(url: string | URL, signal: AbortSignal) {
 }
 
 async function cevalSplit(
+  subject: string,
   split: string,
   signal: AbortSignal,
   report: (read: number, total: number) => void
@@ -157,7 +187,7 @@ async function cevalSplit(
   do {
     const params = new URLSearchParams({
       dataset: 'ceval/ceval-exam',
-      config: 'civil_servant',
+      config: subject,
       split,
       offset: String(offset),
       length: '100',
@@ -173,6 +203,8 @@ async function cevalSplit(
       total < 0 ||
       total > 10000 ||
       !Array.isArray(page.rows) ||
+      page.rows.length > 100 ||
+      offset + page.rows.length > total ||
       (!page.rows.length && offset < total)
     ) {
       throw new Error('Invalid C-Eval page')
@@ -199,18 +231,59 @@ async function cevalSplit(
   return questions
 }
 
+async function cmmluQuestions(signal: AbortSignal, progress?: (value: BankProgress) => void) {
+  const response = await fetchSource(
+    'https://www.modelscope.cn/api/v1/datasets/modelscope/cmmlu/repo?Revision=master&FilePath=cmmlu_v1_0_1.zip',
+    signal
+  )
+  const zip = await readBankResponse(response, progress)
+  const [{ unzipSync }, { delimitedRows }] = await Promise.all([
+    import('fflate'),
+    import('./bankTable.js'),
+  ])
+  const files = ['dev', 'test'].map((split) => split + '/chinese_civil_service_exam.csv')
+  const data = unzipSync(new Uint8Array(await zip.arrayBuffer()), {
+    filter: (entry) => files.includes(entry.name) && entry.originalSize <= 2 * 1024 * 1024,
+  })
+  signal.throwIfAborted()
+  return files.flatMap((path) => {
+    if (!data[path]) {
+      throw new Error('Missing CMMLU civil service split')
+    }
+    const rows = delimitedRows(new TextDecoder('utf-8', { fatal: true }).decode(data[path]), ',')
+    if (rows.shift()?.cells.join(',') !== ',Question,A,B,C,D,Answer') {
+      throw new Error('Invalid CMMLU columns')
+    }
+    const split = path.split('/')[0]
+    return rows.flatMap(({ cells }) => {
+      const [id, stem, a, b, c, d, key] = cells
+      if (!/^\d+$/.test(id)) {
+        return []
+      }
+      const item = question(
+        split + '/' + id,
+        stem,
+        [a, b, c, d],
+        letters.findIndex((v) => v === key)
+      )
+      return item ? [item] : []
+    })
+  })
+}
+
 export async function downloadQuestions(
   bank: Bank,
   signal: AbortSignal,
   progress?: (value: BankProgress) => void
 ): Promise<ExamQuestion[]> {
   let rows: ExamQuestion[]
-  if (bank === 'ceval') {
+  const source = banks[bank]
+  if ('subject' in source) {
     const parts = new Map<string, { read: number; total: number }>()
     rows = (
       await Promise.all(
         ['dev', 'val', 'test'].map((split) =>
-          cevalSplit(split, signal, (read, total) => {
+          cevalSplit(source.subject, split, signal, (read, total) => {
             parts.set(split, { read, total })
             const pages = [...parts.values()]
             progress?.({
@@ -222,6 +295,8 @@ export async function downloadQuestions(
         )
       )
     ).flat()
+  } else if (bank === 'cmmlu') {
+    rows = await cmmluQuestions(signal, progress)
   } else {
     const response = await fetchSource(logiqaFile, signal)
     rows = []

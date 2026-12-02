@@ -8,6 +8,7 @@ import {
 import {
   banks,
   dataLicense,
+  isBank,
   warmupId,
   type Bank,
   type ImportedBank,
@@ -16,6 +17,7 @@ import { warmupQuestions } from '../../services/civilService/warmup.js'
 import { Button } from '../base/Button.js'
 import { IconChevronRightOutline14 } from '../base/icons.js'
 import { ExamBankImport, TransferProgress } from './ExamBankImport.js'
+import { ExamOnlineDraw } from './ExamOnlineDraw.js'
 import styles from './ExamResources.module.css'
 
 export function ExamBankChooser({
@@ -25,18 +27,22 @@ export function ExamBankChooser({
   onChoose,
   onImport,
   onBack,
+  apiKey,
+  onKey,
 }: {
   active: string
   ids: string[]
   imports: ImportedBank[]
   onChoose: (id: string) => void
-  onImport: (bank: ImportedBank) => void
+  onImport: (bank: ImportedBank, batch?: { added: number; first: string }) => void
   onBack: () => void
+  apiKey: string
+  onKey: (value: string) => void
 }) {
   const t = useTranslate()
   const jobs = useDownloads()
   const [pending, setPending] = useState<Bank>()
-  const [importing, setImporting] = useState(false)
+  const [page, setPage] = useState<'list' | 'import' | 'draw'>('list')
   const transfer = pending && jobs[pending]?.state
   useEffect(() => {
     if (pending && (transfer === 'saved' || transfer === 'memory')) {
@@ -53,18 +59,29 @@ export function ExamBankChooser({
     ...Object.entries(banks).map(([id, bank]) => ({
       id,
       title: t(bank.label),
-      description: t(id === 'ceval' ? 'examCevalDescription' : 'examLogicDescription'),
+      description: t(bank.description),
     })),
     ...imports.map((bank) => ({
       id: bank.id,
       title: bank.name,
-      description: t('examImportedCount', { count: bank.count }),
+      description: t(
+        bank.id.startsWith('online:shujuyu:') ? 'examOnlineCount' : 'examImportedCount',
+        { count: bank.count }
+      ),
     })),
   ]
-  if (importing) {
+  if (page === 'draw') {
     return (
-      <ExamBankImport imports={imports} onDone={onImport} onClose={() => setImporting(false)} />
+      <ExamOnlineDraw
+        apiKey={apiKey}
+        onKey={onKey}
+        onBack={() => setPage('list')}
+        onDone={(draw) => onImport(draw.bank, draw)}
+      />
     )
+  }
+  if (page === 'import') {
+    return <ExamBankImport imports={imports} onDone={onImport} onClose={() => setPage('list')} />
   }
   return (
     <section aria-label={t('examBank')}>
@@ -74,9 +91,31 @@ export function ExamBankChooser({
           {t('examCoachBack')}
         </button>
       </div>
+      <div className={styles.actions}>
+        <Button
+          size="s"
+          variant="outlined"
+          onClick={() => {
+            setPending(undefined)
+            setPage('draw')
+          }}
+        >
+          {t('examFishBank')}
+        </Button>
+        <Button
+          size="s"
+          variant="outlined"
+          onClick={() => {
+            setPending(undefined)
+            setPage('import')
+          }}
+        >
+          {t('examImport')}
+        </Button>
+      </div>
       <ul className={styles.bankList}>
         {sources.map(({ id, title, description }) => {
-          const online = id === 'ceval' || id === 'logiqa' ? id : undefined
+          const online = isBank(id) ? id : undefined
           const job = online && jobs[online]
           const ready = !online || ids.includes(id) || Boolean(job?.rows)
           const busy = job?.state === 'loading' || job?.state === 'saving'
@@ -137,16 +176,6 @@ export function ExamBankChooser({
           )
         })}
       </ul>
-      <Button
-        size="s"
-        variant="outlined"
-        onClick={() => {
-          setPending(undefined)
-          setImporting(true)
-        }}
-      >
-        {t('examImport')}
-      </Button>
     </section>
   )
 }

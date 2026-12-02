@@ -74,6 +74,14 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         var action = request.Action;
         try
         {
+            if (action == "exam-questions")
+            {
+                using var response = await DataFishBank.Read(request.Subject, request.ApiToken, lifetime.Token);
+                Reply(new { id, channel = Channel, value = new {
+                    status = (int)response.StatusCode, body = await response.Content.ReadAsStringAsync()
+                } });
+                return;
+            }
             if (action == "exam-papers")
             {
                 var bytes = await CivilServicePapers.Read(request.Subject, request.Region, lifetime.Token);

@@ -104,7 +104,7 @@ function parseAnswers(value: unknown, length: number, row: number) {
   }
   return indices.sort((a, b) => a - b)
 }
-function parseRow(value: unknown, row: number): ExamQuestion {
+export function parseBankQuestion(value: unknown, row: number): ExamQuestion {
   if (!object(value)) {
     throw new BankFileError('examFileStem', row)
   }
@@ -232,7 +232,7 @@ export async function parseBankFile(file: File): Promise<BankFile> {
   }
   const seen = new Set<string>()
   const questions = records.map(({ value, row }) => {
-    const question = parseRow(value, row)
+    const question = parseBankQuestion(value, row)
     const key = question.id
       ? 'id:' + question.id
       : 'text:' + JSON.stringify([question.stem, question.options])

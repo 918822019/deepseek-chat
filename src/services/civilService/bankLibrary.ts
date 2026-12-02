@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { createId } from '../../utils/id.js'
 import { bankId, validBankName, type BankFile } from './bankFiles.js'
 import { BankFileError, type BankProgress } from './bankTransfer.js'
+import { fishCredit, fishSubjects, type FishSubject } from './dataFish.js'
 import { recordsForBank } from './practiceHistory.js'
 import {
   bankDatabase,
@@ -42,6 +43,44 @@ export async function readBankLibrary() {
     tx.objectStore('imports').getAll(),
   ])
   return { ids, imports: imports.sort((a, b) => a.name.localeCompare(b.name)) }
+}
+
+// Keep a platform's bank separate from user-named file imports. One transaction also merges simultaneous draws.
+export async function appendFishBatch(subject: FishSubject, batch: ExamQuestion[]) {
+  if (!batch.length) {
+    throw new BankFileError('examFishEmpty')
+  }
+  const id = 'online:shujuyu:' + subject
+  const tx = (await bankDatabase()).transaction(['imports', 'banks'], 'readwrite')
+  try {
+    const store = tx.objectStore('banks')
+    const previous = (await store.get(id)) ?? []
+    const merged = new Map(previous.map((q) => [q.id, q]))
+    const firstNew = batch.find((q) => !merged.has(q.id))
+    for (const q of batch) {
+      merged.set(q.id, q)
+    }
+    const bank: ImportedBank = {
+      id,
+      name: '数据鱼 · ' + fishSubjects[subject].name,
+      revision: createId(),
+      count: merged.size,
+      credit: fishCredit,
+    }
+    await store.put([...merged.values()], id)
+    await tx.objectStore('imports').put(bank)
+    await tx.done
+    changed()
+    return { bank, added: merged.size - previous.length, first: (firstNew ?? batch[0]).id }
+  } catch (error) {
+    try {
+      tx.abort()
+    } catch {
+      /* It may have already aborted. */
+    }
+    await tx.done.catch(() => {})
+    throw error
+  }
 }
 export async function importBank(
   file: BankFile,
