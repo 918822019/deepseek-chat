@@ -1,8 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslate, type TranslationMessage } from '../../i18n/index.js'
 import type { StudyCommand } from '../../services/chat/study.js'
 import {
   correctAnswers,
+  compareAnswer,
   answerLetters,
   serializeBank,
 } from '../../services/civilService/bankFiles.js'
@@ -32,8 +33,19 @@ import {
 } from '../../services/civilService/questions.js'
 import { saveBankFile } from '../../services/civilService/saveBankFile.js'
 import { addNotes } from '../../services/notebook/notes.js'
+import {
+  bankAttempts,
+  matchesKey,
+  newAttempt,
+  questionStamp,
+  reviewGroups,
+  saveAttempt,
+  type ExamAttempt,
+  type PracticeBank,
+} from '../../services/civilService/practiceHistory.js'
 import { Button } from '../base/Button.js'
 import { ExamBankImport, TransferProgress } from './ExamBankImport.js'
+import { ExamCoach } from './ExamCoach.js'
 import styles from './ExamResources.module.css'
 
 type PracticeProps = { canSend: boolean; onSend: (command: StudyCommand) => boolean }
@@ -399,6 +411,79 @@ function Round({
   const t = useTranslate()
   const cursor = 'study:exam:cursor:' + source.id
   const [id, setId] = useState(() => stored(cursor))
+  const bank: PracticeBank = useMemo(
+    () => ({
+      id: source.id,
+      name: source.name,
+      source: source.credit.source,
+      revision: source.imported?.revision,
+    }),
+    [source.id, source.name, source.credit.source, source.imported?.revision]
+  )
+  const [attempts, setAttempts] = useState(() => new Map<string, ExamAttempt>())
+  const [historyIssue, setHistoryIssue] = useState(false)
+  const [review, setReview] = useState(false)
+  const [page, setPage] = useState(0)
+  const [recall, setRecall] = useState<ExamAttempt>()
+  const [auto, setAuto] = useState(() => stored('study:exam:auto-explain') === 'yes')
+  const changeKey = 'study:exam:answered:' + bank.id
+  useEffect(() => {
+    let active = true
+    const load = () =>
+      void bankAttempts(bank.id)
+        .then((records) => {
+          if (!active) {
+            return
+          }
+          setAttempts((previous) => {
+            const merged = new Map(previous)
+            for (const entry of records) {
+              if ((merged.get(entry.id)?.time ?? -1) <= entry.time) {
+                merged.set(entry.id, entry)
+              }
+            }
+            return merged
+          })
+        })
+        .catch(() => {
+          if (active) {
+            setHistoryIssue(true)
+          }
+        })
+    const sync = (event: StorageEvent) => {
+      if (event.key === changeKey) {
+        load()
+      }
+    }
+    load()
+    window.addEventListener('storage', sync)
+    return () => {
+      active = false
+      window.removeEventListener('storage', sync)
+    }
+  }, [bank.id, changeKey])
+  const stats = useMemo(() => reviewGroups(rows, attempts), [rows, attempts])
+  const groupIndex = Math.min(page, Math.max(0, stats.groups.length - 1))
+  const group = stats.groups[groupIndex]
+  function record(attempt: ExamAttempt) {
+    setRecall(attempt)
+    setAttempts((previous) => new Map(previous).set(attempt.id, attempt))
+    void saveAttempt(bank, attempt)
+      .then((saved) => {
+        if (!saved) {
+          setHistoryIssue(true)
+          return
+        }
+        remember(changeKey, JSON.stringify([attempt.time, attempt.id, attempt.choice]))
+      })
+      .catch(() => setHistoryIssue(true))
+  }
+  function navigate(next: string, previous?: ExamAttempt) {
+    setRecall(previous)
+    remember(cursor, next)
+    setId(next)
+    setReview(false)
+  }
   const index = Math.max(
     0,
     rows.findIndex((q) => q.id === id)
@@ -409,25 +494,118 @@ function Round({
   }
   return (
     <>
-      <p className={styles.source}>
-        {t('examPosition', { current: index + 1, count: rows.length })}
-      </p>
-      <QuestionCard
-        key={JSON.stringify(current)}
-        question={current}
-        source={source}
-        {...practice}
-        advance={
-          rows.length > 1
-            ? () => {
-                const next = rows[(index + 1) % rows.length].id
-                remember(cursor, next)
-                setId(next)
-              }
-            : undefined
-        }
-        last={index + 1 === rows.length}
-      />
+      <div className={styles.actions}>
+        <Button
+          size="s"
+          variant="outlined"
+          aria-expanded={review}
+          onClick={() => {
+            setPage(0)
+            setReview(!review)
+          }}
+        >
+          {t(review ? 'examCoachBack' : 'examCoachReview', { count: stats.wrong })}
+        </Button>
+        <label className={styles.autoCoach}>
+          <input
+            type="checkbox"
+            checked={auto}
+            onChange={(e) => {
+              setAuto(e.target.checked)
+              remember('study:exam:auto-explain', e.target.checked ? 'yes' : 'no')
+            }}
+          />{' '}
+          {t('examCoachAuto')}
+        </label>
+      </div>
+      {historyIssue && (
+        <p role="status" className={styles.source}>
+          {t('examCoachHistoryIssue')}
+        </p>
+      )}
+      {review ? (
+        <section aria-label={t('examCoachReviewTitle')} className={styles.bankBox}>
+          <h3>{t('examCoachReviewTitle')}</h3>
+          <p>{t('examCoachStats', { answered: stats.answered, wrong: stats.wrong })}</p>
+          {group ? (
+            <>
+              <p className={styles.source}>
+                {t('examCoachPage', {
+                  page: groupIndex + 1,
+                  pages: stats.groups.length,
+                  count: group.length,
+                })}
+              </p>
+              <ul className={styles.reviewList}>
+                {group.map(({ number, question, attempt }) => (
+                  <li key={question.id}>
+                    <button type="button" onClick={() => navigate(question.id, attempt)}>
+                      {t('examCoachNumber', { number })} · {question.stem}
+                    </button>
+                    <small>
+                      {t('examAnswerRecord', {
+                        choice: answerLetters(attempt.choice),
+                        answer: answerLetters(correctAnswers(question)),
+                      })}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+              {stats.groups.length > 1 && (
+                <div className={styles.actions}>
+                  <Button
+                    size="s"
+                    variant="outlined"
+                    disabled={groupIndex === 0}
+                    onClick={() => setPage(groupIndex - 1)}
+                  >
+                    {t('examCoachPrevGroup')}
+                  </Button>
+                  <Button
+                    size="s"
+                    variant="outlined"
+                    disabled={groupIndex + 1 >= stats.groups.length}
+                    onClick={() => setPage(groupIndex + 1)}
+                  >
+                    {t('examCoachNextGroup')}
+                  </Button>
+                </div>
+              )}
+              <ExamCoach bank={bank} items={group} mode="review" {...practice} />
+            </>
+          ) : (
+            <p className={styles.source}>{t('examCoachNoMistakes')}</p>
+          )}
+        </section>
+      ) : (
+        <>
+          <p className={styles.source}>
+            {t('examPosition', { current: index + 1, count: rows.length })}
+          </p>
+          <QuestionCard
+            key={JSON.stringify(current)}
+            question={current}
+            source={source}
+            bank={bank}
+            number={index + 1}
+            previous={attempts.get(current.id)}
+            recall={recall}
+            onRecall={setRecall}
+            auto={auto}
+            record={record}
+            {...practice}
+            advance={
+              rows.length > 1
+                ? () => {
+                    const next = rows[(index + 1) % rows.length].id
+                    navigate(next)
+                  }
+                : undefined
+            }
+            last={index + 1 === rows.length}
+          />
+        </>
+      )}
     </>
   )
 }
@@ -435,6 +613,13 @@ function Round({
 function QuestionCard({
   question: q,
   source,
+  bank,
+  number,
+  previous,
+  recall,
+  onRecall,
+  auto,
+  record,
   advance,
   last,
   canSend,
@@ -442,16 +627,31 @@ function QuestionCard({
 }: PracticeProps & {
   question: ExamQuestion
   source: Source
+  bank: PracticeBank
+  number: number
+  previous?: ExamAttempt
+  recall?: ExamAttempt
+  onRecall: (attempt: ExamAttempt | undefined) => void
+  auto: boolean
+  record: (attempt: ExamAttempt) => void
   advance?: () => void
   last: boolean
 }) {
   const t = useTranslate()
-  const [choice, setChoice] = useState<number[]>([])
-  const [submitted, setSubmitted] = useState(false)
+  const attempt = recall?.id === q.id && recall.stamp === questionStamp(q) ? recall : undefined
+  const [pendingChoice, setChoice] = useState<number[]>([])
+  const choice = attempt?.choice ?? pendingChoice
+  const [autoStart, setAutoStart] = useState(false)
+  const submitted = Boolean(attempt)
   const [note, setNote] = useState<'saving' | 'saved' | 'failed'>()
-  const answers = correctAnswers(q)
+  const { key: answers, missed, extra } = compareAnswer(q, choice)
   const multi = answers.length > 1
-  const right = choice.length === answers.length && answers.every((index) => choice.includes(index))
+  const right = !missed.length && !extra.length
+  function submit(selected: number[]) {
+    const answer = newAttempt(source.id, q, selected)
+    setAutoStart(auto && !matchesKey(q, selected))
+    record(answer)
+  }
   const text = [
     source.name + ' · ' + q.id,
     source.credit.source,
@@ -489,8 +689,7 @@ function QuestionCard({
                     : [...list, i].sort((a, b) => a - b)
                 )
               } else {
-                setChoice([i])
-                setSubmitted(true)
+                submit([i])
               }
             }}
           >
@@ -500,33 +699,52 @@ function QuestionCard({
         ))}
       </div>
       {multi && !submitted && (
-        <Button size="m" disabled={!choice.length} onClick={() => setSubmitted(true)}>
+        <Button size="m" disabled={!choice.length} onClick={() => submit(choice)}>
           {t('examSubmitAnswers')}
         </Button>
       )}
       {submitted && (
         <div className={styles.feedback} role="status">
           <strong>{t(right ? 'examCorrect' : 'examIncorrect', params)}</strong>
-          {q.explanation && <p className={styles.stem}>{q.explanation}</p>}
+          {multi && !right && (
+            <p>
+              {[
+                missed.length ? t('examCoachMissed', { options: answerLetters(missed) }) : '',
+                extra.length ? t('examCoachExtra', { options: answerLetters(extra) }) : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+          {q.explanation && (
+            <>
+              <h3>{t('examCoachSource')}</h3>
+              <p className={styles.stem}>{q.explanation}</p>
+            </>
+          )}
         </div>
       )}
+      {attempt && (
+        <ExamCoach
+          bank={bank}
+          items={[{ question: q, number, attempt }]}
+          mode="question"
+          auto={autoStart}
+          canSend={canSend}
+          onSend={onSend}
+        />
+      )}
       <div className={styles.actions}>
-        {submitted && (
+        {!submitted && !choice.length && previous?.stamp === questionStamp(q) && (
           <Button
-            size="m"
+            size="s"
             variant="outlined"
-            disabled={!canSend}
-            onClick={() =>
-              onSend({
-                track: 'civil-service',
-                action: 'explain',
-                text: [text, t('examExplainPrompt', params), q.explanation]
-                  .filter(Boolean)
-                  .join('\n\n'),
-              })
-            }
+            onClick={() => {
+              onRecall(previous)
+              setAutoStart(false)
+            }}
           >
-            {t('examExplain')}
+            {t('examCoachRecall')}
           </Button>
         )}
         {submitted && !right && (
@@ -563,17 +781,19 @@ function QuestionCard({
             {t(last ? 'examRestart' : 'examNext')}
           </Button>
         )}
-        {!advance && submitted && (
+        {submitted && (
           <Button
             size="m"
+            variant={advance ? 'outlined' : 'primary'}
             disabled={note === 'saving'}
             onClick={() => {
-              setSubmitted(false)
+              onRecall(undefined)
+              setAutoStart(false)
               setChoice([])
               setNote(undefined)
             }}
           >
-            {t('examRestart')}
+            {t(advance ? 'examCoachRetake' : 'examRestart')}
           </Button>
         )}
       </div>

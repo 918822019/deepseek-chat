@@ -10,6 +10,14 @@ export const bankId = (name: string) => 'local:' + name.trim().normalize('NFKC')
 export const validBankName = (name: string) => Boolean(name.trim()) && name.trim().length <= 120
 export const correctAnswers = (q: ExamQuestion) => q.answers ?? [q.answer]
 export const answerLetters = (indices: number[]) => indices.map((i) => letters[i]).join('、')
+export function compareAnswer(q: ExamQuestion, selected: number[]) {
+  const key = correctAnswers(q)
+  return {
+    key,
+    missed: key.filter((i) => !selected.includes(i)),
+    extra: selected.filter((i) => !key.includes(i)),
+  }
+}
 
 function creditOf(value: unknown): BankCredit {
   if (!object(value)) {

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { createId } from '../../utils/id.js'
 import { bankId, validBankName, type BankFile } from './bankFiles.js'
 import { BankFileError, type BankProgress } from './bankTransfer.js'
+import { recordsForBank } from './practiceHistory.js'
 import {
   bankDatabase,
   cacheQuestions,
@@ -94,13 +95,22 @@ export async function importBank(
   }
 }
 export async function removeImportedBank(bank: ImportedBank) {
-  const tx = (await bankDatabase()).transaction(['banks', 'imports'], 'readwrite')
+  const tx = (await bankDatabase()).transaction(
+    ['banks', 'imports', 'attempts', 'coaching'],
+    'readwrite'
+  )
   const meta = tx.objectStore('imports')
   if ((await meta.get(bank.id))?.revision !== bank.revision) {
     await tx.done
     throw new BankFileError('examBankChanged')
   }
-  await Promise.all([meta.delete(bank.id), tx.objectStore('banks').delete(bank.id), tx.done])
+  await Promise.all([
+    meta.delete(bank.id),
+    tx.objectStore('banks').delete(bank.id),
+    tx.objectStore('attempts').delete(recordsForBank(bank.id)),
+    tx.objectStore('coaching').delete(recordsForBank(bank.id)),
+    tx.done,
+  ])
   try {
     localStorage.removeItem('study:exam:cursor:' + bank.id)
   } catch {
@@ -123,7 +133,13 @@ export async function removeDownloadedBank(bank: Bank) {
   if (active.has(bank)) {
     throw new BankFileError('examBusyDownload')
   }
-  await (await bankDatabase()).delete('banks', bank)
+  const tx = (await bankDatabase()).transaction(['banks', 'attempts', 'coaching'], 'readwrite')
+  await Promise.all([
+    tx.objectStore('banks').delete(bank),
+    tx.objectStore('attempts').delete(recordsForBank(bank)),
+    tx.objectStore('coaching').delete(recordsForBank(bank)),
+    tx.done,
+  ])
   useDownloads.setState({ [bank]: undefined })
   try {
     localStorage.removeItem('study:exam:cursor:' + bank)

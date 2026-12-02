@@ -6,7 +6,7 @@ import { resolveProvider, type ProviderId } from '../api/providers.js'
 import {
   modelCapabilities,
   reasoningPreferenceKey,
-  supportedEffort,
+  reasoningForRequest,
   type ReasoningEffort,
 } from '../api/modelCapabilities.js'
 import { selectedChatModel, type ChatModel, type CreateMessageRequest } from '../api/types.js'
@@ -345,10 +345,6 @@ const chatConnection = (retry?: SearchRetry): ChatConnection | null => {
   const nativeModel = selectedChatModel(providerModel)
   const model = endpoint?.model ?? nativeModel
   const { reasoning, images: allowedImages } = modelCapabilities(provider, model, providerBaseUrl)
-  const reasoningEffort = supportedEffort(
-    reasoning,
-    reasoningByModel[reasoningPreferenceKey(provider, model)]
-  )
   const searchPlugins = Boolean(
     getDesktopBridge() && (retry === 'refresh' || (!retry && endpoint && pluginSearch))
   )
@@ -358,11 +354,11 @@ const chatConnection = (retry?: SearchRetry): ChatConnection | null => {
     endpoint,
     nativeModel,
     model,
-    thinking:
-      reasoning.kind === 'always' ||
-      ((reasoning.kind === 'native' || reasoning.kind === 'template') && thinking) ||
-      (reasoningEffort !== undefined && reasoningEffort !== 'none'),
-    reasoningEffort,
+    ...reasoningForRequest(
+      reasoning,
+      thinking,
+      reasoningByModel[reasoningPreferenceKey(provider, model)]
+    ),
     search: searchPlugins || (!retry && !endpoint && search),
     searchPlugins,
     catalog: searchPlugins ? researchCatalog(usePlugins.getState().configs) : [],

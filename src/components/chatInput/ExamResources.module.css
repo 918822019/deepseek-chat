@@ -177,3 +177,50 @@
 .form {
   margin-top: 8px;
 }
+.autoCoach {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.autoCoach input {
+  accent-color: var(--dsw-alias-brand-text);
+}
+.coach {
+  overflow-wrap: anywhere;
+}
+.coach form {
+  margin-top: 12px;
+}
+.coachHeading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reviewList {
+  padding: 0;
+  list-style: none;
+}
+.reviewList li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+.reviewList button {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: start;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: var(--dsw-alias-brand-text);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.reviewList small {
+  color: var(--dsw-alias-label-secondary);
+}

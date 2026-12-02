@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { readBankResponse, type BankProgress } from './bankTransfer.js'
+import type { ExamAttempt, SavedCoachReport } from './practiceHistory.js'
 
 export const banks = {
   ceval: {
@@ -41,6 +42,8 @@ export type ImportedBank = {
 interface BankCache extends DBSchema {
   banks: { key: string; value: ExamQuestion[] }
   imports: { key: string; value: ImportedBank }
+  attempts: { key: [string, string]; value: ExamAttempt }
+  coaching: { key: [string, string]; value: SavedCoachReport }
 }
 let db: Promise<IDBPDatabase<BankCache>> | undefined
 let waitingForOlderWindow = false
@@ -57,7 +60,7 @@ function setUpgradeBlocked(value: boolean) {
   }
 }
 export function bankDatabase() {
-  return (db ??= openDB<BankCache>('chat-demo-civil-question-banks', 2, {
+  return (db ??= openDB<BankCache>('chat-demo-civil-question-banks', 3, {
     blocked() {
       setUpgradeBlocked(true)
     },
@@ -68,6 +71,10 @@ export function bankDatabase() {
       }
       if (previous < 2) {
         database.createObjectStore('imports', { keyPath: 'id' })
+      }
+      if (previous < 3) {
+        database.createObjectStore('attempts', { keyPath: ['bank', 'id'] })
+        database.createObjectStore('coaching', { keyPath: ['bank', 'id'] })
       }
     },
     blocking(_current, _requested, event) {

@@ -1,4 +1,5 @@
 import { ApiError, streamMessage } from '../api/client.js'
+import type { ReasoningEffort } from '../api/modelCapabilities.js'
 import type { OpenAIProvider } from '../api/openai.js'
 import type { ChatModel, StopReason } from '../api/types.js'
 import type { Locale } from '../settings.js'
@@ -20,6 +21,8 @@ export type TaskModel = {
   provider: OpenAIProvider | null
   chatModel: ChatModel
   signal: AbortSignal
+  thinking?: boolean
+  reasoningEffort?: ReasoningEffort
 }
 type GenerationOptions = TaskModel & {
   objective: string
@@ -101,7 +104,7 @@ async function requestMarkdown({
 }
 
 export async function taskModelText(
-  { apiKey, provider, chatModel, signal }: TaskModel,
+  { apiKey, provider, chatModel, signal, thinking, reasoningEffort }: TaskModel,
   request: {
     system: string
     input: object
@@ -117,12 +120,12 @@ export async function taskModelText(
       ...(request.maxTokens ? { max_tokens: request.maxTokens } : {}),
       system: request.system,
       messages: [{ role: 'user', content: JSON.stringify(request.input) }],
-      thinking: { type: 'disabled' },
+      thinking: { type: thinking ? 'enabled' : 'disabled' },
       tools: [],
       safety_check: { level: 'high' },
     },
     signal,
-    { requireComplete: true, provider }
+    { requireComplete: true, provider, reasoningEffort }
   )
   let markdown = ''
   let stop: StopReason | undefined

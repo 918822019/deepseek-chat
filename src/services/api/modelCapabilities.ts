@@ -66,6 +66,21 @@ export const supportedEffort = (
   effort: ReasoningEffort | undefined
 ) => (effort && 'levels' in reasoning && reasoning.levels.includes(effort) ? effort : undefined)
 
+export function reasoningForRequest(
+  reasoning: ReasoningControl,
+  enabled: boolean,
+  preferred: ReasoningEffort | undefined
+) {
+  const reasoningEffort = supportedEffort(reasoning, preferred)
+  return {
+    thinking:
+      reasoning.kind === 'always' ||
+      ((reasoning.kind === 'native' || reasoning.kind === 'template') && enabled) ||
+      (reasoningEffort !== undefined && reasoningEffort !== 'none'),
+    reasoningEffort,
+  }
+}
+
 export function openAIReasoningParams(
   reasoning: ReasoningControl | undefined,
   thinking: boolean,
