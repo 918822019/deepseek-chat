@@ -35,10 +35,13 @@ export function watchBankLibrary(listener: () => void) {
     window.removeEventListener('storage', storage)
   }
 }
-export async function importedBanks() {
-  return (await (await bankDatabase()).getAll('imports')).sort((a, b) =>
-    a.name.localeCompare(b.name)
-  )
+export async function readBankLibrary() {
+  const tx = (await bankDatabase()).transaction(['banks', 'imports'])
+  const [ids, imports] = await Promise.all([
+    tx.objectStore('banks').getAllKeys(),
+    tx.objectStore('imports').getAll(),
+  ])
+  return { ids, imports: imports.sort((a, b) => a.name.localeCompare(b.name)) }
 }
 export async function importBank(
   file: BankFile,

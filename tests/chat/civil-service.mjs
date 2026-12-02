@@ -17,6 +17,15 @@ registerHooks({resolve(specifier,context,next) {
 }})
 const { downloadQuestions, optionText } = await import('../../src/services/civilService/questions.ts')
 const { parseBankFile, serializeBank, bankTemplate, correctAnswers } = await import('../../src/services/civilService/bankFiles.ts')
+const { warmupQuestions } = await import('../../src/services/civilService/warmup.ts')
+assert.equal(new Set(warmupQuestions.map((q) => q.id)).size, warmupQuestions.length)
+assert.ok(warmupQuestions.some((q) => correctAnswers(q).length > 1))
+for (const q of warmupQuestions) {
+  assert.ok(q.stem && q.explanation && q.options.length === 4)
+  assert.ok(correctAnswers(q).every((index) => q.options[index]))
+}
+const warmupCopy = await parseBankFile(new File([serializeBank('行测热身', {}, warmupQuestions)], 'warmup.json'))
+assert.deepEqual(warmupCopy.questions, warmupQuestions)
 const { fetchBankFile, readBankResponse, maxBankBytes } = await import('../../src/services/civilService/bankTransfer.ts')
 const snapshot = JSON.parse(readFileSync(new URL('resources/civil-service/papers.json', root)))
 for (const group of Object.values(snapshot.groups)) {

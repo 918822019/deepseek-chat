@@ -1,5 +1,5 @@
 import { correctAnswers } from './bankFiles.js'
-import { bankDatabase, type ExamQuestion } from './questions.js'
+import { bankDatabase, warmupId, type ExamQuestion } from './questions.js'
 import type { CoachReport, CoachMode } from './examCoach.js'
 import type { Locale } from '../settings.js'
 
@@ -44,7 +44,7 @@ export async function saveAttempt(bank: PracticeBank, attempt: ExamAttempt) {
   const tx = (await bankDatabase()).transaction(['attempts', 'banks', 'imports'], 'readwrite')
   const exists = bank.revision
     ? (await tx.objectStore('imports').get(bank.id))?.revision === bank.revision
-    : Boolean(await tx.objectStore('banks').getKey(bank.id))
+    : bank.id === warmupId || Boolean(await tx.objectStore('banks').getKey(bank.id))
   if (exists) {
     const store = tx.objectStore('attempts')
     const previous = await store.get([bank.id, attempt.id])

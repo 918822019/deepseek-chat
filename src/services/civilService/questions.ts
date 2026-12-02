@@ -17,6 +17,7 @@ export const banks = {
   },
 } as const
 export type Bank = keyof typeof banks
+export const warmupId = 'warmup'
 export const dataLicense = 'https://creativecommons.org/licenses/by-nc-sa/4.0/'
 export const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const
 const logiqaFile =

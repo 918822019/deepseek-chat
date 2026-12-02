@@ -59,20 +59,40 @@ export function ExamResources({
       {page === 'papers' && <ExamPapers />}
       {page === 'tools' && (
         <>
-          <h3>{t('examGuides')}</h3>
           {(Object.keys(civilGuides) as (keyof typeof civilGuides)[]).map((key) => (
             <details key={key} className={styles.guide}>
               <summary>{t(guideLabels[key])}</summary>
               <p>{civilGuides[key]}</p>
+              {(key === 'shenlun' || key === 'mianshi') && (
+                <Button
+                  size="s"
+                  variant="outlined"
+                  disabled={!canSend}
+                  onClick={() =>
+                    send({
+                      track: 'civil-service',
+                      action: key === 'shenlun' ? 'exercise' : 'dialogue',
+                      text: t(key === 'shenlun' ? 'studySummaryPrompt' : 'studyInterviewPrompt'),
+                    })
+                  }
+                >
+                  {t(key === 'shenlun' ? 'examTryEssay' : 'examTryInterview')}
+                </Button>
+              )}
             </details>
           ))}
-          <p className={styles.source}>
-            <a href={guideSource} target="_blank" rel="noreferrer">
-              {t('examGuideSource')}
-            </a>
-          </p>
-          <h3>{t('examMcpTitle')}</h3>
-          <ExamPlugins onClose={onClose} canSend={canSend} onSend={send} />
+          <details className={styles.guide}>
+            <summary>{t('examMcpTitle')}</summary>
+            <ExamPlugins onClose={onClose} canSend={canSend} onSend={send} />
+          </details>
+          <details className={styles.guide}>
+            <summary>{t('examMethodReferences')}</summary>
+            <p className={styles.source}>
+              <a href={guideSource} target="_blank" rel="noreferrer">
+                {t('examGuideSource')}
+              </a>
+            </p>
+          </details>
         </>
       )}
     </Modal>

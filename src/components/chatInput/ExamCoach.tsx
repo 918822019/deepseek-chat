@@ -67,6 +67,7 @@ function CoachSession(
   const [error, setError] = useState<TranslationKey>()
   const [unsaved, setUnsaved] = useState(false)
   const [followUp, setFollowUp] = useState('')
+  const [needsSetup, setNeedsSetup] = useState(false)
   const active = useRef<AbortController>()
   const configured = useSettings((s) =>
     Boolean(
@@ -171,6 +172,10 @@ function CoachSession(
   }, [generate, reportKey, session.auto])
 
   const start = () => {
+    if (!configured) {
+      setNeedsSetup(true)
+      return
+    }
     if (!ensureModelConnection()) {
       return
     }
@@ -225,17 +230,17 @@ function CoachSession(
       {stage === 'idle' && !report && (
         <div className={styles.actions}>
           <Button size="m" variant="outlined" disabled={keyLoading} onClick={start}>
-            {t(
-              !configured
-                ? 'examCoachConnect'
-                : error
-                  ? 'retry'
-                  : mode === 'review'
-                    ? 'examCoachGroup'
-                    : 'examExplain'
-            )}
+            {t(error ? 'retry' : mode === 'review' ? 'examCoachGroup' : 'examExplain')}
           </Button>
         </div>
+      )}
+      {needsSetup && !configured && (
+        <p role="status">
+          {t('examCoachSetupHint')}{' '}
+          <Button size="s" variant="outlined" onClick={() => openSettings('connection')}>
+            {t('examCoachConnect')}
+          </Button>
+        </p>
       )}
       {busy && (
         <div className={styles.actions}>
@@ -260,9 +265,7 @@ function CoachSession(
       {visibleText && (
         <>
           <div className={styles.coachHeading}>
-            <h3>
-              {report && !busy ? t('examCoachBy', { model: report.model }) : t('examCoachPrevious')}
-            </h3>
+            <h3>{t('examCoachPrevious')}</h3>
             {report && !busy && configured && (
               <Button variant="outlined" size="s" disabled={keyLoading} onClick={start}>
                 {t('examCoachRegenerate')}
@@ -272,16 +275,17 @@ function CoachSession(
           <Markdown content={visibleText} cacheKey={reportKey.id} loading={busy} disableLink />
           {report && !busy && (
             <>
-              {report.checks.length > 0 && (
-                <details className={styles.guide}>
-                  <summary>{t('examCoachCalculations')}</summary>
-                  {report.checks.map((check, i) => (
-                    <p key={i}>
-                      {t('examCoachNumber', { number: check.number })} · {check.equation}
-                    </p>
-                  ))}
-                </details>
-              )}
+              <details className={styles.guide}>
+                <summary>
+                  {t(report.checks.length ? 'examCoachCalculations' : 'examCoachDetails')}
+                </summary>
+                {report.checks.map((check, i) => (
+                  <p key={i}>
+                    {t('examCoachNumber', { number: check.number })} · {check.equation}
+                  </p>
+                ))}
+                <p className={styles.source}>{t('examCoachBy', { model: report.model })}</p>
+              </details>
               {unsaved && <p className={styles.source}>{t('examCoachUnsaved')}</p>}
               <form
                 className={styles.urlForm}

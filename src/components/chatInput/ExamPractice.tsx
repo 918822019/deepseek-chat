@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useTranslate, type TranslationMessage } from '../../i18n/index.js'
 import type { StudyCommand } from '../../services/chat/study.js'
 import {
@@ -10,8 +18,7 @@ import {
 import {
   useDownloads,
   startBankDownload,
-  cancelBankDownload,
-  importedBanks,
+  readBankLibrary,
   removeImportedBank,
   removeDownloadedBank,
   selectionKey,
@@ -26,12 +33,14 @@ import {
   optionText,
   isBankUpgradeBlocked,
   watchBankUpgrade,
+  warmupId,
   type Bank,
   type BankCredit,
   type ExamQuestion,
   type ImportedBank,
 } from '../../services/civilService/questions.js'
 import { saveBankFile } from '../../services/civilService/saveBankFile.js'
+import { warmupQuestions } from '../../services/civilService/warmup.js'
 import { addNotes } from '../../services/notebook/notes.js'
 import {
   bankAttempts,
@@ -44,7 +53,8 @@ import {
   type PracticeBank,
 } from '../../services/civilService/practiceHistory.js'
 import { Button } from '../base/Button.js'
-import { ExamBankImport, TransferProgress } from './ExamBankImport.js'
+import { IconChevronRightOutline14 } from '../base/icons.js'
+import { ExamBankChooser, ExamBankSources } from './ExamBankChooser.js'
 import { ExamCoach } from './ExamCoach.js'
 import styles from './ExamResources.module.css'
 
@@ -52,10 +62,13 @@ type PracticeProps = { canSend: boolean; onSend: (command: StudyCommand) => bool
 type Source = {
   id: string
   name: string
+  title: string
   credit: BankCredit
   builtin?: Bank
   imported?: ImportedBank
 }
+type Library = Awaited<ReturnType<typeof readBankLibrary>>
+const emptyLibrary: Library = { ids: [], imports: [] }
 function stored(key: string) {
   try {
     return localStorage.getItem(key) ?? ''
@@ -73,27 +86,38 @@ function remember(key: string, value: string) {
 
 export function ExamPractice(props: PracticeProps) {
   const t = useTranslate()
-  const [selected, setSelected] = useState(() => stored(selectionKey) || 'ceval')
-  const [catalog, setCatalog] = useState<ImportedBank[]>()
-  const [catalogFailed, setCatalogFailed] = useState(false)
-  const [opened, setOpened] = useState(false)
-  const blocked = useSyncExternalStore(watchBankUpgrade, isBankUpgradeBlocked)
+  const [selected, setSelected] = useState(() => stored(selectionKey))
+  const [library, setLibrary] = useState<Library>()
+  const [failed, setFailed] = useState(false)
+  const [choosing, setChoosing] = useState(false)
+  const [auto, setAuto] = useState(() => stored('study:exam:auto-explain') === 'yes')
   const [message, setMessage] = useState<TranslationMessage>()
+  const blocked = useSyncExternalStore(watchBankUpgrade, isBankUpgradeBlocked)
   useEffect(() => {
     let serial = 0
     const reload = () => {
       const request = ++serial
-      void importedBanks().then(
+      void readBankLibrary().then(
         (list) => {
-          if (request === serial) {
-            setCatalog(list)
-            setCatalogFailed(false)
+          if (request !== serial) {
+            return
           }
+          setLibrary(list)
+          setFailed(false)
+          setSelected((current) => {
+            if (!current) {
+              return list.ids.includes('ceval') ? 'ceval' : warmupId
+            }
+            const inMemory =
+              (current === 'ceval' || current === 'logiqa') &&
+              useDownloads.getState()[current]?.rows
+            return inMemory || list.ids.includes(current) ? current : warmupId
+          })
         },
         () => {
           if (request === serial) {
-            setCatalog((current) => current ?? [])
-            setCatalogFailed(true)
+            setLibrary((previous) => previous ?? emptyLibrary)
+            setFailed(true)
           }
         }
       )
@@ -105,99 +129,106 @@ export function ExamPractice(props: PracticeProps) {
       stop()
     }
   }, [])
-  const select = (id: string) => {
+  const choose = useCallback((id: string) => {
+    if ((id === 'ceval' || id === 'logiqa') && useDownloads.getState()[id]?.state === 'saved') {
+      setLibrary((old) => (old && !old.ids.includes(id) ? { ...old, ids: [...old.ids, id] } : old))
+    }
     remember(selectionKey, id)
     setSelected(id)
+    setChoosing(false)
     setMessage(undefined)
-  }
-  const imported = catalog?.find((bank) => bank.id === selected)
-  const builtin: Bank = selected === 'logiqa' ? 'logiqa' : 'ceval'
+  }, [])
+  useEffect(() => {
+    if (selected && !stored(selectionKey)) {
+      remember(selectionKey, selected)
+    }
+  }, [selected])
+  const hasSessionCopy = useDownloads(
+    (state) => (selected === 'ceval' || selected === 'logiqa') && Boolean(state[selected]?.rows)
+  )
+  const imported = library?.imports.find((bank) => bank.id === selected)
+  const builtin = selected === 'ceval' || selected === 'logiqa' ? selected : undefined
   const source: Source = imported
-    ? { ...imported, imported }
-    : {
-        id: builtin,
-        builtin,
-        name: banks[builtin].name,
-        credit: {
-          author: banks[builtin].author,
-          source: banks[builtin].source,
-          license: 'CC BY-NC-SA 4.0',
-          licenseUrl: dataLicense,
-        },
-      }
+    ? { ...imported, title: imported.name, imported }
+    : builtin && (library?.ids.includes(builtin) || hasSessionCopy)
+      ? {
+          id: builtin,
+          builtin,
+          name: banks[builtin].name,
+          title: t(banks[builtin].label),
+          credit: {
+            author: banks[builtin].author,
+            source: banks[builtin].source,
+            license: 'CC BY-NC-SA 4.0',
+            licenseUrl: dataLicense,
+          },
+        }
+      : { id: warmupId, title: t('examWarmup'), name: '行测热身', credit: {} }
+  if (!library && !blocked) {
+    return <p role="status">{t('examLoading')}</p>
+  }
   return (
     <>
-      <div className={styles.bankToolbar}>
-        <label className={styles.field}>
-          {t('examBank')}
-          <select
-            aria-label={t('examBank')}
-            value={source.id}
-            onChange={(e) => select(e.target.value)}
-          >
-            <optgroup label={t('examBuiltins')}>
-              {Object.entries(banks).map(([id, b]) => (
-                <option key={id} value={id}>
-                  {t(b.label)}
-                </option>
-              ))}
-            </optgroup>
-            {Boolean(catalog?.length) && (
-              <optgroup label={t('examMyBanks')}>
-                {catalog?.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-        </label>
-        <Button
-          size="m"
-          variant="outlined"
-          aria-expanded={opened}
-          onClick={() => {
-            setOpened(!opened)
-            setMessage(undefined)
-          }}
-        >
-          {t('examImport')}
-        </Button>
-      </div>
-      {blocked && <p role="status">{t('examUpgradeBlocked')}</p>}
-      {catalogFailed && <p role="alert">{t('examCatalogFailed')}</p>}
-      {opened && (
-        <ExamBankImport
-          imports={catalog ?? []}
-          onClose={() => setOpened(false)}
-          onDone={(bank) => {
-            setCatalog((current) => [
-              ...(current ?? []).filter((item) => item.id !== bank.id),
-              bank,
-            ])
-            select(bank.id)
-            setOpened(false)
-            setMessage({ key: 'examImportDone', params: { name: bank.name, count: bank.count } })
-          }}
-        />
+      {choosing && (
+        <>
+          <ExamBankChooser
+            active={source.id}
+            ids={library?.ids ?? []}
+            imports={library?.imports ?? []}
+            onChoose={choose}
+            onBack={() => setChoosing(false)}
+            onImport={(bank) => {
+              setLibrary((old) => ({
+                ids: [...new Set([...(old?.ids ?? []), bank.id])],
+                imports: [...(old?.imports ?? []).filter((b) => b.id !== bank.id), bank],
+              }))
+              choose(bank.id)
+              setMessage({ key: 'examImportDone', params: { name: bank.name, count: bank.count } })
+            }}
+          />
+          {blocked && <p role="status">{t('examUpgradeBlocked')}</p>}
+          {failed && <p role="alert">{t('examCatalogFailed')}</p>}
+        </>
       )}
-      {message && <p role="status">{t(message.key, message.params)}</p>}
-      {selected.startsWith('local:') && !catalog ? (
-        <p role="status">{t('examLoading')}</p>
-      ) : (
-        <BankPractice
-          key={source.id + '/' + (imported?.revision ?? '')}
-          source={source}
-          {...props}
-          onRemove={() => {
-            if (imported) {
-              setCatalog((current) => current?.filter((b) => b.id !== imported.id))
-              select('ceval')
-            }
-            setMessage({ key: 'examRemoved', params: { name: source.name } })
-          }}
-        />
+      {message && (
+        <p role="status" className={styles.source}>
+          {t(message.key, message.params)}
+        </p>
+      )}
+      <BankPractice
+        key={source.id + '/' + (imported?.revision ?? '')}
+        source={source}
+        auto={auto}
+        choosing={choosing}
+        onSwitch={() => {
+          setChoosing(true)
+          setMessage(undefined)
+        }}
+        onRemove={() => {
+          setSelected(warmupId)
+          remember(selectionKey, warmupId)
+          setMessage({ key: 'examRemoved', params: { name: source.title } })
+        }}
+        {...props}
+      />
+      {choosing && (
+        <>
+          <details className={styles.guide}>
+            <summary>{t('examPreferences')}</summary>
+            <label className={styles.autoCoach}>
+              <input
+                type="checkbox"
+                checked={auto}
+                onChange={(e) => {
+                  setAuto(e.target.checked)
+                  remember('study:exam:auto-explain', e.target.checked ? 'yes' : 'no')
+                }}
+              />
+              {t('examCoachAuto')}
+            </label>
+          </details>
+          <ExamBankSources />
+        </>
       )}
     </>
   )
@@ -205,36 +236,49 @@ export function ExamPractice(props: PracticeProps) {
 
 function BankPractice({
   source,
+  choosing,
+  onSwitch,
   onRemove,
+  auto,
   ...practice
-}: PracticeProps & { source: Source; onRemove: () => void }) {
+}: PracticeProps & {
+  source: Source
+  choosing: boolean
+  onSwitch: () => void
+  onRemove: () => void
+  auto: boolean
+}) {
   const t = useTranslate()
   const { id, builtin, credit, imported } = source
+  const starter = id === warmupId
   const [cached, setCached] = useState<ExamQuestion[]>()
-  const [reading, setReading] = useState(true)
+  const [reading, setReading] = useState(!starter)
   const [issue, setIssue] = useState<TranslationMessage>()
   const [confirm, setConfirm] = useState(false)
   const [working, setWorking] = useState(false)
   const job = useDownloads((s) => (builtin ? s[builtin] : undefined))
   useEffect(() => {
-    let request = 0
+    if (starter) {
+      return
+    }
+    let serial = 0
     const load = () => {
-      const serial = ++request
+      const request = ++serial
       void cachedQuestions(id)
         .then(
           (rows) => {
-            if (serial === request) {
+            if (request === serial) {
               setCached(rows)
             }
           },
           () => {
-            if (serial === request) {
+            if (request === serial) {
               setIssue({ key: 'examLocalReadError' })
             }
           }
         )
         .finally(() => {
-          if (serial === request) {
+          if (request === serial) {
             setReading(false)
           }
         })
@@ -242,19 +286,14 @@ function BankPractice({
     load()
     const stop = watchBankLibrary(load)
     return () => {
-      request++
+      serial++
       stop()
     }
-  }, [id])
-  const rows = job?.rows ?? cached
+  }, [id, starter])
+  const rows = starter ? warmupQuestions : (job?.rows ?? cached)
   const busy = job?.state === 'loading' || job?.state === 'saving'
-  const start = () => {
-    if (builtin) {
-      setIssue(undefined)
-      void startBankDownload(builtin)
-    }
-  }
-  const remove = async () => {
+
+  async function remove() {
     setWorking(true)
     try {
       if (imported) {
@@ -262,8 +301,6 @@ function BankPractice({
       } else if (builtin) {
         await removeDownloadedBank(builtin)
       }
-      setCached(undefined)
-      setConfirm(false)
       onRemove()
     } catch (error) {
       setIssue({ key: error instanceof BankFileError ? error.key : 'examFileStorage' })
@@ -271,98 +308,65 @@ function BankPractice({
       setWorking(false)
     }
   }
+  async function backup() {
+    if (!rows) {
+      return
+    }
+    setWorking(true)
+    try {
+      await saveBankFile(source.name, serializeBank(source.name, credit, rows), 'json')
+    } catch {
+      setIssue({ key: 'examExportError' })
+    } finally {
+      setWorking(false)
+    }
+  }
   return (
     <>
-      <p className={styles.source}>
-        {credit.source ? (
-          <a href={credit.source} target="_blank" rel="noreferrer">
-            {credit.author || t('examBankSource')}
-          </a>
-        ) : (
-          credit.author || t('examImportedSource')
-        )}
-        {credit.license && (
-          <>
-            {' '}
-            ·{' '}
-            {credit.licenseUrl ? (
-              <a href={credit.licenseUrl} target="_blank" rel="noreferrer">
-                {builtin ? t('examLicense') : credit.license}
-              </a>
-            ) : (
-              credit.license
-            )}
-          </>
-        )}
-      </p>
-      {reading && !rows && <p role="status">{t('examLoading')}</p>}
-      {builtin && !rows && !busy && !reading && (
-        <>
-          <p>{t('examDownloadHint')}</p>
-          <Button size="m" onClick={start}>
-            {t(job?.state === 'failed' ? 'examRetryDownload' : 'examDownload')}
-          </Button>
-        </>
-      )}
-      {busy && (
-        <div className={styles.actions}>
-          {job.state === 'saving' ? (
-            <span role="status">{t('examSavingBank')}</span>
-          ) : (
-            <>
-              <TransferProgress progress={job.progress} />
-              <Button
-                size="s"
-                variant="outlined"
-                onClick={() => builtin && cancelBankDownload(builtin)}
-              >
-                {t('examCancelDownload')}
-              </Button>
-            </>
-          )}
-        </div>
-      )}
-      {job?.state === 'failed' && (
-        <p role="alert">{t(rows ? 'examUpdateFailed' : 'examBankFailed')}</p>
-      )}
-      {job?.state === 'cancelled' && <p role="status">{t('examDownloadCancelled')}</p>}
-      {job?.state === 'memory' && <p role="status">{t('examBankMemory')}</p>}
-      {issue && (
-        <p role="alert" className={styles.issue}>
-          {t(issue.key, issue.params)}
-        </p>
-      )}
-      {rows && (
-        <>
-          <details className={styles.guide}>
-            <summary>{t('examManageBank')}</summary>
-            <div className={styles.actions}>
-              {builtin && (
-                <Button size="s" variant="outlined" disabled={busy || working} onClick={start}>
-                  {t('examUpdateBank')}
-                </Button>
+      {choosing && rows && (
+        <details className={styles.guide}>
+          <summary>{t('examManageBank', { name: source.title })}</summary>
+          {imported && (
+            <p className={styles.source}>
+              {credit.source ? (
+                <a href={credit.source} target="_blank" rel="noreferrer">
+                  {credit.author || t('examBankSource')}
+                </a>
+              ) : (
+                credit.author
               )}
+              {credit.license && (
+                <>
+                  {' '}
+                  {credit.licenseUrl ? (
+                    <a href={credit.licenseUrl} target="_blank" rel="noreferrer">
+                      {credit.license}
+                    </a>
+                  ) : (
+                    credit.license
+                  )}
+                </>
+              )}
+            </p>
+          )}
+          <div className={styles.actions}>
+            <Button size="s" variant="outlined" disabled={working} onClick={() => void backup()}>
+              {t('examExportBank')}
+            </Button>
+            {builtin && (
               <Button
                 size="s"
                 variant="outlined"
-                disabled={working}
-                onClick={async () => {
-                  setWorking(true)
-                  try {
-                    await saveBankFile(
-                      source.name,
-                      serializeBank(source.name, credit, rows),
-                      'json'
-                    )
-                  } catch {
-                    setIssue({ key: 'examExportError' })
-                  } finally {
-                    setWorking(false)
-                  }
+                disabled={busy || working}
+                onClick={() => {
+                  setIssue(undefined)
+                  void startBankDownload(builtin)
                 }}
               >
-                {t('examExportBank')}
+                {t('examUpdateBank')}
               </Button>
+            )}
+            {!starter && (
               <Button
                 size="s"
                 variant="outlined"
@@ -371,34 +375,50 @@ function BankPractice({
               >
                 {t('examRemoveBank')}
               </Button>
-            </div>
-            {confirm && (
-              <div>
-                <p>{t('examRemoveConfirm', { name: source.name })}</p>
-                <div className={styles.actions}>
-                  <Button
-                    size="s"
-                    variant="dangerOutlined"
-                    disabled={working || busy}
-                    onClick={() => void remove()}
-                  >
-                    {t('examConfirmRemove')}
-                  </Button>
-                  <Button
-                    size="s"
-                    variant="outlined"
-                    disabled={working}
-                    onClick={() => setConfirm(false)}
-                  >
-                    {t('cancel')}
-                  </Button>
-                </div>
-              </div>
             )}
-          </details>
-          <Round source={source} rows={rows} {...practice} />
-        </>
+          </div>
+          {confirm && (
+            <div>
+              <p>{t('examRemoveConfirm', { name: source.title })}</p>
+              <div className={styles.actions}>
+                <Button
+                  size="s"
+                  variant="dangerOutlined"
+                  disabled={working || busy}
+                  onClick={() => void remove()}
+                >
+                  {t('examConfirmRemove')}
+                </Button>
+                <Button
+                  size="s"
+                  variant="outlined"
+                  disabled={working}
+                  onClick={() => setConfirm(false)}
+                >
+                  {t('cancel')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </details>
       )}
+      {job?.state === 'failed' && rows && <p role="alert">{t('examUpdateFailed')}</p>}
+      {job?.state === 'memory' && <p role="status">{t('examBankMemory')}</p>}
+      {issue && <p role="alert">{t(issue.key, issue.params)}</p>}
+      <section hidden={choosing}>
+        <div className={styles.practiceHeading}>
+          <strong>{source.title}</strong>
+          <button type="button" className={styles.textButton} onClick={onSwitch}>
+            {t('examSwitchBank')}
+            <IconChevronRightOutline14 />
+          </button>
+        </div>
+        {rows ? (
+          <Round source={source} rows={rows} auto={auto} {...practice} />
+        ) : (
+          <p role="status">{t(reading || busy ? 'examPreparing' : 'examLocalReadError')}</p>
+        )}
+      </section>
     </>
   )
 }
@@ -406,8 +426,9 @@ function BankPractice({
 function Round({
   source,
   rows,
+  auto,
   ...practice
-}: PracticeProps & { source: Source; rows: ExamQuestion[] }) {
+}: PracticeProps & { source: Source; rows: ExamQuestion[]; auto: boolean }) {
   const t = useTranslate()
   const cursor = 'study:exam:cursor:' + source.id
   const [id, setId] = useState(() => stored(cursor))
@@ -425,7 +446,7 @@ function Round({
   const [review, setReview] = useState(false)
   const [page, setPage] = useState(0)
   const [recall, setRecall] = useState<ExamAttempt>()
-  const [auto, setAuto] = useState(() => stored('study:exam:auto-explain') === 'yes')
+  const position = useRef<HTMLDivElement>(null)
   const changeKey = 'study:exam:answered:' + bank.id
   useEffect(() => {
     let active = true
@@ -479,6 +500,9 @@ function Round({
       .catch(() => setHistoryIssue(true))
   }
   function navigate(next: string, previous?: ExamAttempt) {
+    if (!previous) {
+      position.current?.scrollIntoView({ block: 'nearest' })
+    }
     setRecall(previous)
     remember(cursor, next)
     setId(next)
@@ -494,29 +518,26 @@ function Round({
   }
   return (
     <>
-      <div className={styles.actions}>
-        <Button
-          size="s"
-          variant="outlined"
-          aria-expanded={review}
-          onClick={() => {
-            setPage(0)
-            setReview(!review)
-          }}
-        >
-          {t(review ? 'examCoachBack' : 'examCoachReview', { count: stats.wrong })}
-        </Button>
-        <label className={styles.autoCoach}>
-          <input
-            type="checkbox"
-            checked={auto}
-            onChange={(e) => {
-              setAuto(e.target.checked)
-              remember('study:exam:auto-explain', e.target.checked ? 'yes' : 'no')
+      <div className={styles.practiceMeta} ref={position}>
+        {!review && (
+          <span>
+            {t('examPosition', { current: index + 1, count: rows.length })} ·{' '}
+            {t(correctAnswers(current).length > 1 ? 'examMultipleChoice' : 'examSingleChoice')}
+          </span>
+        )}
+        {(stats.wrong > 0 || review) && (
+          <button
+            type="button"
+            className={styles.textButton}
+            aria-expanded={review}
+            onClick={() => {
+              setPage(0)
+              setReview(!review)
             }}
-          />{' '}
-          {t('examCoachAuto')}
-        </label>
+          >
+            {t(review ? 'examCoachBack' : 'examCoachReview', { count: stats.wrong })}
+          </button>
+        )}
       </div>
       {historyIssue && (
         <p role="status" className={styles.source}>
@@ -579,9 +600,12 @@ function Round({
         </section>
       ) : (
         <>
-          <p className={styles.source}>
-            {t('examPosition', { current: index + 1, count: rows.length })}
-          </p>
+          <progress
+            className={styles.questionProgress}
+            aria-label={t('examPosition', { current: index + 1, count: rows.length })}
+            value={index + 1}
+            max={rows.length}
+          />
           <QuestionCard
             key={JSON.stringify(current)}
             question={current}
@@ -590,7 +614,7 @@ function Round({
             number={index + 1}
             previous={attempts.get(current.id)}
             recall={recall}
-            onRecall={setRecall}
+            onRecall={(previous) => navigate(current.id, previous)}
             auto={auto}
             record={record}
             {...practice}
@@ -643,6 +667,12 @@ function QuestionCard({
   const choice = attempt?.choice ?? pendingChoice
   const [autoStart, setAutoStart] = useState(false)
   const submitted = Boolean(attempt)
+  const feedback = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (submitted) {
+      feedback.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [submitted])
   const [note, setNote] = useState<'saving' | 'saved' | 'failed'>()
   const { key: answers, missed, extra } = compareAnswer(q, choice)
   const multi = answers.length > 1
@@ -653,7 +683,7 @@ function QuestionCard({
     record(answer)
   }
   const text = [
-    source.name + ' · ' + q.id,
+    source.title + ' · ' + t('examCoachNumber', { number }),
     source.credit.source,
     q.stem,
     ...q.options.map((_, i) => letters[i] + '. ' + optionText(q, i)),
@@ -663,7 +693,7 @@ function QuestionCard({
   const params = { choice: answerLetters(choice), answer: answerLetters(answers) }
   return (
     <>
-      <p className={styles.stem}>{q.stem}</p>
+      <p className={styles.questionStem}>{q.stem}</p>
       {multi && <p className={styles.source}>{t('examMultiHint')}</p>}
       <div className={styles.options} role="group" aria-label={t('examOptions')}>
         {q.options.map((_, i) => (
@@ -704,7 +734,7 @@ function QuestionCard({
         </Button>
       )}
       {submitted && (
-        <div className={styles.feedback} role="status">
+        <div ref={feedback} className={styles.feedback} data-correct={right} role="status">
           <strong>{t(right ? 'examCorrect' : 'examIncorrect', params)}</strong>
           {multi && !right && (
             <p>
@@ -717,10 +747,10 @@ function QuestionCard({
             </p>
           )}
           {q.explanation && (
-            <>
-              <h3>{t('examCoachSource')}</h3>
-              <p className={styles.stem}>{q.explanation}</p>
-            </>
+            <p className={styles.stem}>
+              <span className={styles.explanationLabel}>{t('examCoachSource')}</span>
+              {q.explanation}
+            </p>
           )}
         </div>
       )}
@@ -748,9 +778,9 @@ function QuestionCard({
           </Button>
         )}
         {submitted && !right && (
-          <Button
-            size="m"
-            variant="outlined"
+          <button
+            type="button"
+            className={styles.textButton}
             disabled={note === 'saving' || note === 'saved'}
             onClick={async () => {
               setNote('saving')
@@ -774,17 +804,18 @@ function QuestionCard({
             }}
           >
             {t(note === 'saved' ? 'notesSaved' : 'examSaveMistake')}
-          </Button>
+          </button>
         )}
-        {advance && (
-          <Button size="m" disabled={note === 'saving'} onClick={advance}>
-            {t(last ? 'examRestart' : 'examNext')}
-          </Button>
+        {advance && !submitted && (
+          <button type="button" className={styles.skipQuestion} onClick={advance}>
+            {t('examSkip')}
+            <IconChevronRightOutline14 />
+          </button>
         )}
         {submitted && (
-          <Button
-            size="m"
-            variant={advance ? 'outlined' : 'primary'}
+          <button
+            type="button"
+            className={styles.textButton}
             disabled={note === 'saving'}
             onClick={() => {
               onRecall(undefined)
@@ -794,6 +825,16 @@ function QuestionCard({
             }}
           >
             {t(advance ? 'examCoachRetake' : 'examRestart')}
+          </button>
+        )}
+        {advance && submitted && (
+          <Button
+            size="m"
+            className={styles.nextQuestion}
+            disabled={note === 'saving'}
+            onClick={advance}
+          >
+            {t(last ? 'examRestart' : 'examNext')}
           </Button>
         )}
       </div>

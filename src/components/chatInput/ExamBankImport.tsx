@@ -117,6 +117,7 @@ export function ExamBankImport({
   }
   return (
     <section className={styles.bankBox} aria-label={t('examImport')}>
+      <h3>{t('examImport')}</h3>
       <div className={styles.actions}>
         <input
           ref={picker}
@@ -135,22 +136,10 @@ export function ExamBankImport({
         <Button size="m" disabled={stage === 'saving'} onClick={() => picker.current?.click()}>
           {t('examPickFile')}
         </Button>
-        <Button
-          size="s"
-          variant="outlined"
-          onClick={() => {
-            void saveBankFile(t('examTemplateName'), bankTemplate, 'csv').catch(() =>
-              setError(new BankFileError('examExportError'))
-            )
-          }}
-        >
-          {t('examTemplate')}
-        </Button>
         <Button size="s" variant="outlined" disabled={stage === 'saving'} onClick={onClose}>
           {t('cancel')}
         </Button>
       </div>
-      <p className={styles.source}>{t('examFileHint')}</p>
       <details className={styles.guide}>
         <summary>{t('examImportUrl')}</summary>
         <form
@@ -174,6 +163,21 @@ export function ExamBankImport({
             {t('examUrlRead')}
           </Button>
         </form>
+      </details>
+      <details className={styles.guide}>
+        <summary>{t('examFormatHelp')}</summary>
+        <p>{t('examFileHint')}</p>
+        <Button
+          size="s"
+          variant="outlined"
+          onClick={() => {
+            void saveBankFile(t('examTemplateName'), bankTemplate, 'csv').catch(() =>
+              setError(new BankFileError('examExportError'))
+            )
+          }}
+        >
+          {t('examTemplate')}
+        </Button>
       </details>
       {stage === 'remote' && <TransferProgress progress={progress} />}
       {stage === 'file' && <p role="status">{t('examReadingFile')}</p>}

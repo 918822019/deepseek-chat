@@ -113,7 +113,7 @@ export const StudyPanel = ({
         <div className={styles.tools}>
           {track === 'civil-service' && (
             <button type="button" aria-haspopup="dialog" onClick={() => setExamOpen(true)}>
-              {t('examResources')}
+              {t('examOpenPractice')}
             </button>
           )}
           <button
