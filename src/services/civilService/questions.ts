@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { readBankResponse, type BankProgress } from './bankTransfer.js'
 
 export const banks = {
   ceval: {
@@ -16,7 +17,7 @@ export const banks = {
 } as const
 export type Bank = keyof typeof banks
 export const dataLicense = 'https://creativecommons.org/licenses/by-nc-sa/4.0/'
-export const letters = ['A', 'B', 'C', 'D'] as const
+export const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const
 const logiqaFile =
   'https://raw.githubusercontent.com/csitfun/LogiQA2.0/955e1d3df6c59d9bfb44d9913da1e1a27ec14e18/logiqa/DATA/LOGIQA/dev_zh.txt'
 
@@ -25,36 +26,73 @@ export type ExamQuestion = {
   stem: string
   options: string[]
   answer: number
+  answers?: number[]
   explanation?: string
 }
 
+export type BankCredit = { author?: string; source?: string; license?: string; licenseUrl?: string }
+export type ImportedBank = {
+  id: string
+  name: string
+  count: number
+  revision: string
+  credit: BankCredit
+}
 interface BankCache extends DBSchema {
-  banks: { key: Bank; value: ExamQuestion[] }
+  banks: { key: string; value: ExamQuestion[] }
+  imports: { key: string; value: ImportedBank }
 }
 let db: Promise<IDBPDatabase<BankCache>> | undefined
-function cache() {
-  return (db ??= openDB<BankCache>('chat-demo-civil-question-banks', 1, {
-    upgrade(database) {
-      database.createObjectStore('banks')
+let waitingForOlderWindow = false
+export const isBankUpgradeBlocked = () => waitingForOlderWindow
+const upgradeEvents = new EventTarget()
+export function watchBankUpgrade(listener: () => void) {
+  upgradeEvents.addEventListener('change', listener)
+  return () => upgradeEvents.removeEventListener('change', listener)
+}
+function setUpgradeBlocked(value: boolean) {
+  if (value !== waitingForOlderWindow) {
+    waitingForOlderWindow = value
+    upgradeEvents.dispatchEvent(new Event('change'))
+  }
+}
+export function bankDatabase() {
+  return (db ??= openDB<BankCache>('chat-demo-civil-question-banks', 2, {
+    blocked() {
+      setUpgradeBlocked(true)
+    },
+    upgrade(database, previous) {
+      setUpgradeBlocked(false)
+      if (previous < 1) {
+        database.createObjectStore('banks')
+      }
+      if (previous < 2) {
+        database.createObjectStore('imports', { keyPath: 'id' })
+      }
+    },
+    blocking(_current, _requested, event) {
+      const connection = event.target as IDBDatabase
+      connection.close()
+      db = undefined
+    },
+    terminated() {
+      db = undefined
     },
   }).catch((error: unknown) => {
     db = undefined
+    setUpgradeBlocked(false)
     throw error
   }))
 }
 
-export async function cachedQuestions(bank: Bank) {
-  try {
-    return await (await cache()).get('banks', bank)
-  } catch {
-    return undefined
-  }
+export async function cachedQuestions(bank: string) {
+  return (await bankDatabase()).get('banks', bank)
 }
 
 // A failed refresh must leave the previously downloaded bank available.
 export async function cacheQuestions(bank: Bank, questions: ExamQuestion[]) {
   try {
-    await (await cache()).put('banks', questions, bank)
+    await (await bankDatabase()).put('banks', questions, bank)
     return true
   } catch {
     return false
@@ -100,7 +138,11 @@ async function fetchSource(url: string | URL, signal: AbortSignal) {
   return response
 }
 
-async function cevalSplit(split: string, signal: AbortSignal) {
+async function cevalSplit(
+  split: string,
+  signal: AbortSignal,
+  report: (read: number, total: number) => void
+) {
   const questions: ExamQuestion[] = []
   let offset = 0
   let total: number
@@ -135,7 +177,7 @@ async function cevalSplit(split: string, signal: AbortSignal) {
       const item = question(
         split + '/' + row.id,
         row.question,
-        letters.map((key) => row[key]),
+        letters.slice(0, 4).map((key) => row[key]),
         letters.findIndex((letter) => letter === row.answer),
         row.explanation
       )
@@ -144,20 +186,39 @@ async function cevalSplit(split: string, signal: AbortSignal) {
       }
     }
     offset += page.rows.length
+    report(offset, total)
   } while (offset < total)
   return questions
 }
 
-export async function downloadQuestions(bank: Bank, signal: AbortSignal): Promise<ExamQuestion[]> {
+export async function downloadQuestions(
+  bank: Bank,
+  signal: AbortSignal,
+  progress?: (value: BankProgress) => void
+): Promise<ExamQuestion[]> {
   let rows: ExamQuestion[]
   if (bank === 'ceval') {
+    const parts = new Map<string, { read: number; total: number }>()
     rows = (
-      await Promise.all(['dev', 'val', 'test'].map((split) => cevalSplit(split, signal)))
+      await Promise.all(
+        ['dev', 'val', 'test'].map((split) =>
+          cevalSplit(split, signal, (read, total) => {
+            parts.set(split, { read, total })
+            const pages = [...parts.values()]
+            progress?.({
+              unit: 'questions',
+              read: pages.reduce((n, p) => n + p.read, 0),
+              total: pages.length === 3 ? pages.reduce((n, p) => n + p.total, 0) : undefined,
+            })
+          })
+        )
+      )
     ).flat()
   } else {
     const response = await fetchSource(logiqaFile, signal)
     rows = []
-    for (const line of (await response.text()).trim().split(/\r?\n/)) {
+    const content = await (await readBankResponse(response, progress)).text()
+    for (const line of content.trim().split(/\r?\n/)) {
       if (!line.trim()) {
         continue
       }

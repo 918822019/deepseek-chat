@@ -2,7 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core'
 
 const ChatFiles = registerPlugin<{
   appendHistoryChunk(options: { cacheName: string; data: string }): Promise<void>
-  saveHistory(options: { name: string; cacheName: string }): Promise<void>
+  saveHistory(options: { name: string; cacheName: string; mime: string }): Promise<void>
   discardHistory(options: { cacheName: string }): Promise<void>
 }>('ChatFiles')
 
@@ -18,6 +18,14 @@ const toBase64 = (blob: Blob) =>
   })
 
 export async function saveHistoryArchive(name: string, blob: Blob) {
+  return saveDownload(name, blob, 'application/zip')
+}
+
+export async function saveDownload(
+  name: string,
+  blob: Blob,
+  mime: 'application/zip' | 'application/json' | 'text/csv'
+) {
   if (Capacitor.getPlatform() === 'android') {
     const cacheName = `chat-demo-history-${crypto.randomUUID()}.zip`
     // Send bounded chunks across the Android bridge even for large history archives.
@@ -27,7 +35,7 @@ export async function saveHistoryArchive(name: string, blob: Blob) {
         const data = await toBase64(blob.slice(offset, offset + chunkSize))
         await ChatFiles.appendHistoryChunk({ cacheName, data })
       }
-      await ChatFiles.saveHistory({ name, cacheName })
+      await ChatFiles.saveHistory({ name, cacheName, mime })
     } finally {
       await ChatFiles.discardHistory({ cacheName }).catch(() => {})
     }
@@ -38,6 +46,8 @@ export async function saveHistoryArchive(name: string, blob: Blob) {
   const link = document.createElement('a')
   link.href = url
   link.download = name
+  document.body.append(link)
   link.click()
+  link.remove()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

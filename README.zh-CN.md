@@ -15,6 +15,8 @@
 在聊天输入框打开「学习模式 → 考公备考 → 考公题库与工具」。
 
 - **刷题**支持 C-Eval 公务员科目和 LogiQA 2.0 中文逻辑推理开发集。首次下载所选题库后，题目保存在本机，可以离线作答、核对答案和记入错题本。需要解析时可把本题、本人选择和题库答案交给当前聊天模型。两套题库按 CC BY-NC-SA 4.0 提供。[C-Eval](https://huggingface.co/datasets/ceval/ceval-exam) · [LogiQA 2.0](https://github.com/csitfun/LogiQA2.0)
+- **导入新题库**可以选择本地 JSON、JSONL、CSV、TSV 或 Excel（.xlsx），也可以粘贴支持跨域下载的 HTTPS 文件链接。面板提供可直接用 Excel 编辑的 CSV 模板。首行用「题干、A、B、答案」，可增加选项至 H、题号和解析。Excel 读取第一个工作表。单选填 B，多选填 AC，判断题可设 A 为正确、B 为错误。JSON 可用题目数组或带有 `name` 和 `questions` 的对象，每题含 `stem`、`options` 和 `answer`。字母答案适用于所有格式，JSON 的数字索引从 0 开始。
+- **管理这套题库**可以导出带题号、参考答案和来源的 JSON 备份，也可以更新在线题库或移除本地副本。导入前会显示题数和第一题。同名题库经确认才替换，修改名称可以保留两套。再次打开时会恢复上次使用的题库和练到的位置。
 - **历年试卷**支持国考、联考及地方卷，涵盖行测、申论和公务员面试。随应用提供带日期的卷名、来源与原文链接。桌面版、Android 和自托管网页版可手动更新当前地区与科目的目录，静态网页版可打开出版方的最新目录。维护者安装 Python 的 requests 包后可运行 `python scripts/sync-exam-papers.py` 更新随附目录。[公开真题库接口](https://gwy.gkzhenti.cn/api)
 - **辅导技能与 MCP**提供行测解题、申论批改、结构化面试和错题复盘方法，教练会按当前练习选用相应参考内容。桌面端还可添加「申论复盘」与「国考岗位」两个本地 MCP。通过面板下载并解压所选版本，填入仓库根目录与 Python 解释器，然后在插件中心启动并选择工具。岗位插件默认读取 2025 年职位表，可指定表头兼容的其他年度 Excel 职位表。[技能来源（MIT）](https://github.com/KeWang0622/kaogong-skill) · [申论复盘 MCP](https://github.com/liuyuexi1987/shenlun-review-pro) · [国考岗位 MCP](https://github.com/Mouseminar/guokao_mcp)
 

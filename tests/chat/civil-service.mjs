@@ -1,12 +1,23 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
+import { registerHooks } from 'node:module'
 import { serveExamPapers } from '../../proxy/exam-papers.mjs'
 import { civilMethod } from '../../src/services/civilService/guides.ts'
 import { examMcpConfig } from '../../src/services/civilService/mcp.ts'
-import { downloadQuestions, optionText } from '../../src/services/civilService/questions.ts'
 
 const root = new URL('../../', import.meta.url)
+const source = new URL('src/',root).href
+registerHooks({resolve(specifier,context,next) {
+  if (context.parentURL?.startsWith(source) && specifier.startsWith('.') && specifier.endsWith('.js')) {
+    const file = new URL(specifier.slice(0,-3)+'.ts',context.parentURL)
+    if (existsSync(file)) return next(file.href,context)
+  }
+  return next(specifier,context)
+}})
+const { downloadQuestions, optionText } = await import('../../src/services/civilService/questions.ts')
+const { parseBankFile, serializeBank, bankTemplate, correctAnswers } = await import('../../src/services/civilService/bankFiles.ts')
+const { fetchBankFile, readBankResponse, maxBankBytes } = await import('../../src/services/civilService/bankTransfer.ts')
 const snapshot = JSON.parse(readFileSync(new URL('resources/civil-service/papers.json', root)))
 for (const group of Object.values(snapshot.groups)) {
   for (const subject of ['行测', '申论', '公务员面试']) {
@@ -33,6 +44,7 @@ const ceval = await downloadQuestions('ceval', signal)
 assert.equal(calls.length, 6)
 assert.deepEqual(ceval.map((row) => row.id), ['dev/7', 'val/7', 'test/7'])
 assert.equal(ceval[0].answer, 1)
+assert.equal(ceval[0].options.length,4)
 const logic = { example_id: 42, text: '材料', question: '问题', options: ['A. 甲', '乙', '丙', '丁'], answer: 0 }
 globalThis.fetch = async () => new Response([logic, { ...logic, example_id: 43, options: [] }].map((r) => JSON.stringify(r)).join('\n'))
 const [item] = await downloadQuestions('logiqa', signal)
@@ -40,6 +52,44 @@ assert.equal(item.stem, '材料\n\n问题')
 assert.equal(optionText(item, 0), '甲')
 globalThis.fetch = async () => new Response('<html>', { status: 503 })
 await assert.rejects(downloadQuestions('ceval', signal))
+
+const file = (name,content) => new File([content],name)
+const imported = await parseBankFile(file('行测.csv',bankTemplate))
+assert.equal(imported.questions.length,2)
+assert.deepEqual(correctAnswers(imported.questions[1]),[0,1])
+const credit = {author:'研究组',source:'https://example.org/bank',license:'CC BY-NC-SA 4.0',licenseUrl:'https://creativecommons.org/licenses/by-nc-sa/4.0/'}
+const exported = serializeBank('我的练习',credit,imported.questions)
+const again = await parseBankFile(file('download.json',exported))
+assert.deepEqual(again,{...imported,name:'我的练习',credit})
+const quoted = await parseBankFile(file('csv.csv','stem,A,B,answer,explanation\r\n"one,\r\ntwo","a""b",b,A,ok\r\n'))
+assert.equal(quoted.questions[0].stem,'one,\ntwo')
+assert.equal(quoted.questions[0].options[0],'a"b')
+const testRows = [{question:'判断题',options:['正确','错误'],answer:'B'},{id:12,stem:'多选',A:'甲',B:'乙',C:'丙',answer:'Ａ、Ｃ'}]
+assert.deepEqual((await parseBankFile(file('bank.jsonl',testRows.map(q=>JSON.stringify(q)).join('\r\n')))).questions.map(correctAnswers),[[1],[0,2]])
+const tsv = Buffer.from('\ufeff题目\t选项A\t选项B\t正确答案\n甲？\t是\t否\tA','utf16le')
+assert.equal((await parseBankFile(file('bank.tsv',tsv))).questions[0].stem,'甲？')
+assert.deepEqual((await parseBankFile(file('行测.json',JSON.stringify([{题干:'几个',选项:{A:0,B:1},正确答案:['Ｂ']}])))).questions[0].options,['0','1'])
+const invalid = async (name,body,key,row=0) =>
+  assert.rejects(parseBankFile(file(name,body)),error=>error.key===key && error.row===row)
+await invalid('bad.csv','题干,A,B,答案\n正常,一,二,A\n错误,是,否,C','examFileAnswer',3)
+await invalid('keys.csv','题干,A,A,答案\n题目,甲,乙,A','examFileHeaders',1)
+await invalid('repeat.json',JSON.stringify([testRows[1],testRows[1]]),'examFileDuplicate',2)
+await invalid('gap.json',JSON.stringify([{stem:'缺失',A:'甲',C:'丙',answer:'A'}]),'examFileOptions',1)
+await invalid('too-many.csv','题干,A,B,I,答案\n题目,甲,乙,额外选项,A','examFileOptions',2)
+await invalid('bad.jsonl',JSON.stringify(testRows[0])+'\n{','examFileJsonLine',2)
+await invalid('bad.csv','stem,A,B,answer\n"unclosed,a,b,A','examFileCsv',2)
+await invalid('empty.json','[]','examFileEmpty')
+await invalid('credit.json',JSON.stringify({credit:{source:'javascript:foo'},questions:testRows}),'examFileCredit')
+await assert.rejects(readBankResponse(new Response('test',{headers:{'content-length':String(maxBankBytes+1)}})),error=>error.key==='examFileSize')
+await assert.rejects(fetchBankFile('file:///local.csv',signal,()=>{}),error=>error.key==='examUrlInvalid')
+globalThis.fetch = async (_,opts) => {
+  assert.equal(opts.credentials,'omit')
+  return new Response(exported,{headers:{'content-type':'application/json'}})
+}
+const progress = []
+const remote = await fetchBankFile('https://example.org/download',signal,v=>progress.push(v))
+assert.ok(progress.at(-1).read > 0)
+assert.deepEqual((await parseBankFile(remote)).questions,again.questions)
 
 const prior = [{ role: 'user', content: '练习申论' }, { role: 'assistant', studyTrack: 'civil-service' }]
 assert.match(civilMethod('attempt', '我的作答', prior), /批改协议/)
@@ -82,4 +132,4 @@ try {
   globalThis.fetch = async () => new Response('temporary upstream limit', { status: 500 })
   assert.equal(await get({ cls: '行测', province: '国考' }), 502)
 } finally { server.close() }
-console.log('PASS sourced question banks, topic selection, paper index and relay, and local MCP presets')
+console.log('PASS question downloads, file and URL imports, answer validation and export round trip, topic selection, paper index and relay, local MCP presets')

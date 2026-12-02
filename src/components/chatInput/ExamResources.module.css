@@ -123,6 +123,54 @@
   cursor: pointer;
   color: var(--dsw-alias-label-primary);
 }
+.bankToolbar,
+.urlForm,
+.progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bankToolbar .field,
+.urlForm .field {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.bankToolbar > button,
+.urlForm > button {
+  align-self: end;
+  margin-bottom: 10px;
+}
+.bankBox {
+  margin: 6px 0 14px;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+}
+.bankBox .field {
+  margin-top: 10px;
+}
+.preview {
+  max-height: 6em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.issue {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+.progress {
+  font-size: 13px;
+}
+.progress progress {
+  width: 7em;
+  accent-color: var(--dsw-alias-brand-text);
+}
+.options button[aria-pressed='true']:enabled {
+  border-color: var(--dsw-alias-brand-text);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-text);
+}
 .guide p {
   margin: 6px 0;
 }

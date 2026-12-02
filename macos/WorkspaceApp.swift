@@ -2,7 +2,7 @@ import AppKit
 import Darwin
 import WebKit
 
-final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandlerWithReply {
+final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
     let resources: URL
     let helperURL: URL
     let profile: URL
@@ -34,6 +34,7 @@ final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "workspace")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
+        web.uiDelegate = self
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 800),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
@@ -79,6 +80,16 @@ final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         if webView.url == entry { loaded?(webView) }
     }
 
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard frame.isMainFrame, webView.url == entry else { completionHandler(nil); return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.beginSheetModal(for: window) { response in completionHandler(response == .OK ? panel.urls : nil) }
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame, let entry, message.webView?.url == entry,
@@ -103,6 +114,19 @@ final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         guard channel == "task-workspace" else { replyHandler(nil, "Unknown workspace channel"); return }
         let empty: [String: Any] = ["id": id, "channel": "task-workspace", "value": NSNull()]
         let error: [String: Any] = ["id": id, "channel": "task-workspace", "error": "failed"]
+        if action == "save-exam-file" {
+            guard let name = body["Name"] as? String, name == (name as NSString).lastPathComponent,
+                  ["json", "csv"].contains((name as NSString).pathExtension),
+                  let content = body["Content"] as? String else { replyHandler(error, nil); return }
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = name
+            panel.beginSheetModal(for: window) { result in
+                guard result == .OK, let url = panel.url else { replyHandler(empty, nil); return }
+                do { try Data(content.utf8).write(to: url, options: .atomic); replyHandler(empty, nil) }
+                catch { replyHandler(["id": id, "channel": channel, "error": "failed"], nil) }
+            }
+            return
+        }
         if action == "select" {
             guard !choosing else { replyHandler(error, nil); return }
             choosing = true
