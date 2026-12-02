@@ -1,14 +1,12 @@
 import { useState } from 'react'
 import { ApiError, verifyApiKey } from '../../services/api/client.js'
 import { classifyApiError } from '../../services/api/errors.js'
-import { PROVIDER_PRESETS } from '../../services/api/providers.js'
 import { apiKeyScope, setApiKey, useSettings } from '../../services/settings.js'
 import { useTranslate } from '../../i18n/index.js'
 
 export const useApiKeyForm = (onSaved?: () => void) => {
   const t = useTranslate()
   const scope = useSettings(apiKeyScope)
-  const provider = useSettings((s) => s.provider)
   const address = useSettings((s) => s.providerBaseUrl)
   const [draft, setDraft] = useState({ scope, value: '' })
   const value = draft.scope === scope ? draft.value : ''
@@ -55,18 +53,13 @@ export const useApiKeyForm = (onSaved?: () => void) => {
       }
     } catch (cause) {
       const kind = classifyApiError(cause)
-      const direct =
-        provider === 'nvidia' &&
-        (!address.trim() || address.trim().replace(/\/+$/, '') === PROVIDER_PRESETS.nvidia.baseUrl)
       if (useSettings.getState().apiKey === current.apiKey) {
         notify(
           kind === 'unauthorized'
             ? t('apiKeyInvalid')
-            : kind === 'network'
-              ? t(direct ? 'nvidiaDirectUnavailable' : 'commonNetworkErrorToast')
-              : cause instanceof ApiError && cause.localMessage
-                ? t(cause.localMessage.key, cause.localMessage.params)
-                : t('apiKeyTestFailed'),
+            : cause instanceof ApiError && cause.localMessage
+              ? t(cause.localMessage.key, cause.localMessage.params)
+              : t(kind === 'network' ? 'commonNetworkErrorToast' : 'apiKeyTestFailed'),
           true
         )
       }

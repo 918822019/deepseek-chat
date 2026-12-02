@@ -5,7 +5,8 @@ import type { ReasoningEffort } from './modelCapabilities.js'
 import { streamOpenAI, type OpenAIProvider } from './openai.js'
 import { resolveProvider } from './providers.js'
 import { readServerSentEvents } from './sse.js'
-import { fetchWithDesktopNvidia } from './webview2.js'
+import { fetchWithDesktopNvidia, remoteNvidiaBrowser } from './webview2.js'
+import { NVIDIA_BASE_URL, nvidiaRequest } from './nvidiaEndpoint.js'
 import { chatModelIds } from './modelCatalog.js'
 import type {
   ApiErrorBody,
@@ -79,6 +80,13 @@ export const request = async (url: string, init: RequestInit): Promise<Response>
   } catch (error) {
     if (init.signal?.aborted) {
       throw error
+    }
+    if (
+      url.startsWith(NVIDIA_BASE_URL + '/') &&
+      nvidiaRequest(url, init.method) &&
+      remoteNvidiaBrowser()
+    ) {
+      throw new ApiError('network', { key: 'nvidiaDirectUnavailable' })
     }
     throw new ApiError('network', error instanceof Error ? error.message : String(error))
   }

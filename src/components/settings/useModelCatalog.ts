@@ -6,6 +6,7 @@ import nvidiaChatModels from '../../services/api/nvidiaChatModels.json' with { t
 import { isLocalNvidiaAddress } from '../../services/api/nvidiaEndpoint.js'
 import { PROVIDER_PRESETS, type ProviderId } from '../../services/api/providers.js'
 import { CHAT_MODELS, selectedChatModel } from '../../services/api/types.js'
+import { hasLocalNvidiaServer, remoteNvidiaBrowser } from '../../services/api/webview2.js'
 import { getDesktopBridge } from '../../services/desktopBridge.js'
 import { readModelKey, type ModelConnection } from '../../services/modelPreferences.js'
 
@@ -44,6 +45,9 @@ export function useModelCatalog(
     /^https?:\/\//i.test(baseUrl) &&
     !baseUrl.startsWith(location.origin + '/') &&
     (baseUrl !== nvidia.baseUrl || !getDesktopBridge())
+  const browserDirect = official && baseUrl === nvidia.baseUrl && remoteNvidiaBrowser()
+  const publishedNotice =
+    baseUrl === nvidia.baseUrl ? 'modelCatalogNvidiaBrowser' : 'modelCatalogNvidiaPublished'
   const offlineNotice = official ? 'modelCatalogNvidiaOffline' : 'modelCatalogOffline'
   const slot = 'desktop-workspace:model-catalog:' + provider + ':' + baseUrl
   const [attempt, setAttempt] = useState(0)
@@ -81,11 +85,21 @@ export function useModelCatalog(
       if (activeKey === undefined) {
         setAccess({ slot, saved: hasRequestKey })
       }
-      if (!enabled || (publicCatalogWithoutKey && !key)) {
+      if (!enabled) {
         return
       }
+      if (publicCatalogWithoutKey && !key) {
+        const localDirect = baseUrl === nvidia.baseUrl && (await hasLocalNvidiaServer())
+        if (signal.aborted) {
+          return
+        }
+        if (!localDirect) {
+          setResult({ request, models: nvidiaChatModels, notice: publishedNotice })
+          return
+        }
+      }
       timeout = window.setTimeout(() => {
-        showFailure(offlineNotice)
+        showFailure(browserDirect ? 'nvidiaDirectUnavailable' : offlineNotice)
         controller.abort()
       }, 12000)
       const models = await listChatModels(baseUrl, key, signal)
@@ -108,12 +122,15 @@ export function useModelCatalog(
     void load()
       .catch((error: unknown) => {
         if (!signal.aborted) {
+          const failure = classifyApiError(error)
           showFailure(
-            classifyApiError(error) === 'unauthorized'
+            failure === 'unauthorized'
               ? hasRequestKey
                 ? 'apiKeyInvalid'
                 : 'modelMissingKey'
-              : offlineNotice
+              : browserDirect && failure === 'network'
+                ? 'nvidiaDirectUnavailable'
+                : offlineNotice
           )
         }
       })
@@ -131,12 +148,14 @@ export function useModelCatalog(
     activeKey,
     slot,
     publicCatalogWithoutKey,
+    publishedNotice,
+    browserDirect,
     offlineNotice,
   ])
   const response = result?.request === request ? result : null
   const hasKey =
     activeKey === undefined ? (access?.slot === slot ? access.saved : null) : Boolean(activeKey)
-  const publishedOnly = publicCatalogWithoutKey && hasKey === false
+  const publishedOnly = response?.notice === publishedNotice
   const fallback =
     provider === 'deepseek'
       ? CHAT_MODELS
@@ -144,16 +163,12 @@ export function useModelCatalog(
         ? nvidiaChatModels
         : [PROVIDER_PRESETS[provider].model].filter(Boolean)
   return {
-    models: publishedOnly
-      ? nvidiaChatModels
-      : ((result?.request.slot === slot ? result.models : undefined) ??
-        (cached.length ? cached : fallback)),
+    models:
+      (result?.request.slot === slot ? result.models : undefined) ??
+      (cached.length ? cached : fallback),
     hasKey,
-    notice: publishedOnly
-      ? ('modelCatalogNvidiaPublished' as const)
-      : enabled && !response
-        ? ('modelCatalogLoading' as const)
-        : response?.notice,
+    publishedOnly,
+    notice: enabled && !response ? ('modelCatalogLoading' as const) : response?.notice,
     refresh: () => setAttempt((i) => i + 1),
     canRefresh: enabled && !publishedOnly,
   }

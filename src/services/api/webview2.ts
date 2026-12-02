@@ -1,5 +1,5 @@
 import { getDesktopBridge, isMacDesktop } from '../desktopBridge.js'
-import { nvidiaRequest } from './nvidiaEndpoint.js'
+import { NVIDIA_BASE_URL, nvidiaRequest } from './nvidiaEndpoint.js'
 
 type RelayEvent =
   | { id: string; type: 'headers'; status: number; contentType: string | null }
@@ -7,9 +7,45 @@ type RelayEvent =
   | { id: string; type: 'end' }
   | { id: string; type: 'error'; message: string }
 
+const loopbackWeb = () =>
+  (location.protocol === 'http:' || location.protocol === 'https:') &&
+  ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+
+export const remoteNvidiaBrowser = () => !getDesktopBridge() && !loopbackWeb()
+
+let localServer: Promise<boolean> | undefined
+
+// The portable and self-hosted web server marks its index. Check on loopback only,
+// without sending credentials, before routing an official NVIDIA request through it.
+export function hasLocalNvidiaServer(): Promise<boolean> {
+  if (!loopbackWeb()) {
+    return Promise.resolve(false)
+  }
+  return (localServer ??= fetch('/', {
+    method: 'HEAD',
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(2500),
+  }).then(
+    (response) => response.ok && response.headers.get('X-Chat-Demo-Web') === '1',
+    () => {
+      localServer = undefined
+      return false
+    }
+  ))
+}
+
 export function fetchWithDesktopNvidia(url: string, init: RequestInit): Promise<Response> {
   const bridge = getDesktopBridge()
-  const request = bridge ? nvidiaRequest(url, init.method) : null
+  const request = nvidiaRequest(url, init.method)
+  if (!bridge && request && url.startsWith(NVIDIA_BASE_URL + '/') && loopbackWeb()) {
+    return hasLocalNvidiaServer().then((supported) =>
+      supported
+        ? fetch(request.path, { ...init, credentials: 'omit', redirect: 'error' })
+        : fetch(url, init)
+    )
+  }
   if (!bridge || !request) {
     return fetch(url, init)
   }

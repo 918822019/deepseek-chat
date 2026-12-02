@@ -118,6 +118,47 @@ await fetchWithDesktopNvidia(NVIDIA_BASE_URL + '/models', get)
 assert.equal(webRequests.at(-1).url, NVIDIA_BASE_URL + '/models')
 assert.deepEqual(normalizeModelConnection(old), old)
 
+// A regular browser may use the official endpoint through its own local app server.
+// Probe without a key. A static page or a custom gateway must keep its selected route.
+const savedFetch = globalThis.fetch
+globalThis.location = { origin: 'http://localhost:8080', hostname: 'localhost', protocol: 'http:' }
+let probes = 0
+let advertisesLocalApp = false
+globalThis.fetch = async (url, init) => {
+  if (url === '/') {
+    probes++
+    assert.equal(init.method, 'HEAD')
+    assert.equal(init.credentials, 'omit')
+    assert.equal(init.redirect, 'error')
+    assert.equal(new Headers(init.headers).has('Authorization'), false)
+    return new Response(null, { headers: advertisesLocalApp ? { 'X-Chat-Demo-Web': '1' } : {} })
+  }
+  return savedFetch(url, init)
+}
+await fetchWithDesktopNvidia(gateway + '/models', get)
+assert.equal(probes, 0)
+await fetchWithDesktopNvidia(NVIDIA_BASE_URL + '/models', get)
+assert.equal(probes, 1)
+assert.equal(webRequests.at(-1).url, NVIDIA_BASE_URL + '/models')
+
+advertisesLocalApp = true
+const localApp = await import('../../src/services/api/webview2.ts?local-app')
+await Promise.all([
+  localApp.fetchWithDesktopNvidia(NVIDIA_BASE_URL + '/models', get),
+  localApp.fetchWithDesktopNvidia(NVIDIA_BASE_URL + '/chat/completions', post),
+])
+assert.equal(probes, 2)
+const [localModels, localChat] = webRequests.slice(-2)
+assert.equal(localModels.url, NVIDIA_LOCAL_PATH + '/models')
+assert.equal(localChat.url, NVIDIA_LOCAL_PATH + '/chat/completions')
+assert.equal(new Headers(localChat.init.headers).get('Authorization'), authorization)
+assert.equal(localChat.init.body, body)
+assert.equal(localChat.init.credentials, 'omit')
+assert.equal(localChat.init.redirect, 'error')
+globalThis.fetch = savedFetch
+globalThis.location = { origin: 'https://example.org', hostname: 'example.org', protocol: 'https:' }
+console.log('PASS direct model listing and chat through the verified loopback app')
+
 const { resolveProvider } = await import('../../src/services/api/providers.ts')
 const { streamOpenAI } = await import('../../src/services/api/openai.ts')
 const reasoningCases = [

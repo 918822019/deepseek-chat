@@ -78,7 +78,7 @@ function ModelOptions({
   const needAddress = provider === 'custom' && !config.providerBaseUrl.trim()
   const notice = needAddress
     ? 'modelMissingAddress'
-    : catalog.hasKey === false && catalog.notice !== 'modelCatalogNvidiaPublished'
+    : catalog.hasKey === false && !catalog.publishedOnly
       ? 'modelMissingKey'
       : catalog.notice
   const manualId = manual?.trim() ?? ''

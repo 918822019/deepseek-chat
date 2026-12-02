@@ -38,6 +38,19 @@ export const NvidiaModelField = ({
       {catalog.notice && (
         <div role="status" className={styles.description}>
           {t(catalog.notice)}
+          {(catalog.notice === 'modelCatalogNvidiaBrowser' ||
+            catalog.notice === 'nvidiaDirectUnavailable') && (
+            <>
+              {' '}
+              <a
+                href="https://github.com/918822019/deepseek-chat/releases"
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t('nvidiaClientDownloads')}
+              </a>
+            </>
+          )}
         </div>
       )}
       {catalog.canRefresh && catalog.notice && catalog.notice !== 'modelCatalogLoading' && (

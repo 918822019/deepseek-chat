@@ -102,7 +102,7 @@ export const createConfig = ({
   performance: { hints: false },
   devServer: {
     port: 8090,
-    headers: { 'X-Exam-Paper-Api': '1' },
+    headers: { 'X-Exam-Paper-Api': '1', 'X-Chat-Demo-Web': '1' },
     setupMiddlewares(middlewares) {
       middlewares.unshift({
         name: 'exam-paper-directory',
