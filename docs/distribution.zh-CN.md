@@ -37,7 +37,9 @@ pnpm start
 
 在自己的发布仓库中，将 **Settings → Pages → Source** 设为 **GitHub Actions**。现有工作流会构建并部署 `dist/`，发布结果和网址可在 **Actions → Deploy GitHub Pages** 中查看。
 
-GitHub Pages 可以显示随应用提供的 NVIDIA 模型目录。NVIDIA 的官方接口限制浏览器跨域请求，在 Pages 上聊天可选择 **使用转发** 并保存自己的 NVIDIA API Catalog Key。需要从电脑直连时，打开桌面版或使用本机服务提供的 `http://localhost:8080`，保留 **官方直连** 并将 Base URL 留空。本机服务会直接向 NVIDIA 请求模型列表并流式返回聊天结果。ModelScope 可以在 Base URL 中填写自定义转发地址。
+NVIDIA NIM 默认使用 **自动识别**。应用先检查当前环境能否直连官方聊天接口，再按需检查构建时配置的项目转发。检测请求使用空请求体对象，不含 API Key、模型名或聊天消息。设置会显示实际选中的路径，使用项目转发时也会显示地址。桌面版和通过 `http://localhost:8080` 打开的本机网页版优先从这台电脑直连 NVIDIA。GitHub Pages 受跨域限制且转发也不可用时，仍可查看随应用提供的模型目录。
+
+如需固定路径，可选 **官方直连**、**使用转发**，或填写自己的 Base URL。升级前在默认直连下已保存 Key 的配置会继续使用官方直连，可在连接方式中切换到 **自动识别**。ModelScope 的自定义服务地址仍在 Base URL 中设置。
 
 自行部署时，将 [NVIDIA 转发模块](../proxy/nvidia-worker.mjs)部署到 Cloudflare Workers。将 Worker 的 `PAGES_ORIGIN` 设为网页的来源（如 `https://918822019.github.io`），启用 `enable_request_signal` 以在客户端断开时取消请求。若用现有域名下的独立路径，把该前缀设为 Worker 的 `PATH_PREFIX`（如 `/deepseek-nim`），并为前缀下的 `/v1/models` 和 `/v1/chat/completions` 建立对应路由。在发布仓库中把 Actions 变量 `CHAT_NVIDIA_BASE_URL` 设为转发地址加 `/v1`，然后重新部署 Pages。这个变量配置的是 **使用转发** 选项的地址。转发只接受指定网页来源的模型列表和聊天请求，请求使用用户自己的 `nvapi-` Key，转发端无需配置共用 Key。便携 Web 包通过本机服务转发浏览器请求。
 

@@ -80,7 +80,7 @@ function ModelOptions({
     ? 'modelMissingAddress'
     : catalog.hasKey === false && !catalog.publishedOnly
       ? 'modelMissingKey'
-      : catalog.notice
+      : catalog.notice ?? catalog.routeNotice
   const manualId = manual?.trim() ?? ''
   const manualOpen = manual !== null
   const validId = manualId.length > 0 && !/\s/.test(manualId)
@@ -236,7 +236,7 @@ function ModelOptions({
       </div>
       {notice && (
         <div className={styles.notice}>
-          <span role="status">{t(notice)}</span>
+          <span role="status">{t(notice, { url: catalog.route?.baseUrl ?? '' })}</span>
           {(needAddress || catalog.hasKey === false) && provider !== current.provider && (
             <button type="button" onClick={() => manage(true)}>
               {t('modelConfigureProvider', { provider: label(provider) })}

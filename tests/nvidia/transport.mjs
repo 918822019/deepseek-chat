@@ -95,7 +95,7 @@ globalThis.__NVIDIA_RELAY_BASE_URL__ = NVIDIA_LOCAL_PATH
 globalThis.localStorage = { getItem: () => null }
 const { normalizeModelConnection, apiKeyScope } = await import('../../src/services/modelPreferences.ts')
 const old = { provider: 'nvidia', providerBaseUrl: NVIDIA_LOCAL_PATH + '/', providerModel: model }
-assert.deepEqual(normalizeModelConnection(old), { ...old, providerBaseUrl: '' })
+assert.deepEqual(normalizeModelConnection(old), { ...old, providerBaseUrl: NVIDIA_BASE_URL })
 assert.equal(apiKeyScope(old), apiKeyScope({ ...old, providerBaseUrl: '' }))
 assert.notEqual(apiKeyScope({ ...old, providerBaseUrl: gateway }), apiKeyScope(old))
 

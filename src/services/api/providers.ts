@@ -50,6 +50,7 @@ export const resolveProvider = (
   return {
     baseUrl: override.baseUrl.trim() || preset.baseUrl,
     model,
+    ...(id === 'nvidia' && !override.baseUrl.trim() ? { autoNvidia: true } : {}),
     reasoning: modelCapabilities(id, model, override.baseUrl).reasoning,
   }
 }

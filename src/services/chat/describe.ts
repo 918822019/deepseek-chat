@@ -20,16 +20,17 @@ export const describeReply = (reply: AssistantMessage): Notice | null => {
   if (reply.status === 'error' && reply.error) {
     const { kind, status, localMessage } = reply.error
     // 导入的历史可能来自不同版本；不识别的文案沿用保存时的原文。
-    const message =
+    const localized =
       localMessage && isTranslationKey(localMessage.key)
         ? translate(localMessage.key, localMessage.params)
-        : reply.error.message
+        : undefined
+    const message = localized ?? reply.error.message
     // 历史补传错误刷新后仍需说明原因，恢复沿用附件卡片或重新生成。
     if (kind === 'upload') {
       return { text: message || translate('uploadFileStatusFailed') }
     }
     if (kind === 'network') {
-      return { text: translate('commonNetworkErrorToast') }
+      return { text: localized ?? translate('commonNetworkErrorToast') }
     }
     switch (classifyStatus(status)) {
       case 'unauthorized':

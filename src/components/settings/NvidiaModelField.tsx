@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
 import { useModelCatalog } from './useModelCatalog.js'
+import { remoteNvidiaBrowser } from '../../services/api/webview2.js'
 import styles from './Settings.module.css'
 
 export const NvidiaModelField = ({
@@ -35,9 +36,22 @@ export const NvidiaModelField = ({
           </option>
         ))}
       </select>
+      {catalog.route && catalog.routeNotice && (
+        <div role="status" className={styles.description}>
+          {t(catalog.routeNotice, { url: catalog.route.baseUrl })}
+        </div>
+      )}
       {catalog.notice && (
         <div role="status" className={styles.description}>
           {t(catalog.notice)}
+          {catalog.notice === 'nvidiaAutoUnavailable' && remoteNvidiaBrowser() && (
+            <>
+              {' '}
+              <a href="http://localhost:8080/" target="_blank" rel="noreferrer">
+                {t('nvidiaOpenLocal')}
+              </a>
+            </>
+          )}
           {(catalog.notice === 'modelCatalogNvidiaBrowser' ||
             catalog.notice === 'nvidiaDirectUnavailable') && (
             <>
@@ -53,11 +67,12 @@ export const NvidiaModelField = ({
           )}
         </div>
       )}
-      {catalog.canRefresh && catalog.notice && catalog.notice !== 'modelCatalogLoading' && (
-        <button type="button" className={styles.confirm} onClick={catalog.refresh}>
-          {t('nvidiaModelsRetry')}
-        </button>
-      )}
+      {catalog.canRefresh &&
+        (catalog.route || (catalog.notice && catalog.notice !== 'modelCatalogLoading')) && (
+          <button type="button" className={styles.confirm} onClick={catalog.refresh}>
+            {t(baseUrl ? 'nvidiaModelsRetry' : 'nvidiaAutoRetry')}
+          </button>
+        )}
     </div>
   )
 }

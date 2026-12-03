@@ -14,6 +14,7 @@ import type { CreateMessageRequest, MessageStreamEvent } from './types.js'
 export type OpenAIProvider = {
   baseUrl: string
   model: string
+  autoNvidia?: boolean
   reasoning?: ReasoningControl
 }
 
@@ -134,6 +135,7 @@ export async function* streamOpenAI(
 ): AsyncGenerator<MessageStreamEvent> {
   const response = await fetcher(`${provider.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
     method: 'POST',
+    ...(provider.autoNvidia ? { credentials: 'omit', redirect: 'error' } : {}),
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',

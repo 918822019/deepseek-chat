@@ -18,18 +18,24 @@ export const ProviderField = () => {
   ) => setProviderConfig({ provider, providerBaseUrl, providerModel, ...patch })
 
   const baseUrl = providerBaseUrl.trim().replace(/\/+$/, '')
-  const connectionAddress = baseUrl === preset.baseUrl ? '' : baseUrl
   const { relayBaseUrl } = preset
   const desktopNvidia = provider === 'nvidia' && Boolean(getDesktopBridge())
   const connectionOptions =
-    relayBaseUrl && !desktopNvidia
+    provider === 'nvidia'
       ? [
-          { value: '', label: t('providerDirect') },
-          { value: relayBaseUrl, label: t('providerRelay') },
+          { value: '', label: t('providerAuto') },
+          { value: preset.baseUrl, label: t('providerDirect') },
         ]
       : null
-  if (connectionOptions && connectionAddress && connectionAddress !== relayBaseUrl) {
-    connectionOptions.push({ value: connectionAddress, label: t('providerCustomAddress') })
+  if (connectionOptions && relayBaseUrl && !desktopNvidia) {
+    connectionOptions.push({ value: relayBaseUrl.replace(/\/+$/, ''), label: t('providerRelay') })
+  }
+  if (
+    connectionOptions &&
+    baseUrl &&
+    !connectionOptions.some((option) => option.value === baseUrl)
+  ) {
+    connectionOptions.push({ value: baseUrl, label: t('providerCustomAddress') })
   }
 
   return (
@@ -49,7 +55,7 @@ export const ProviderField = () => {
           {connectionOptions ? (
             <Select
               ariaLabel={t('providerConnection')}
-              value={connectionAddress}
+              value={baseUrl}
               options={connectionOptions}
               onChange={(value) => update({ providerBaseUrl: value })}
             />
@@ -61,21 +67,25 @@ export const ProviderField = () => {
               {t('providerBaseUrl')}
               <input
                 spellCheck={false}
-                placeholder={preset.baseUrl || t('connectionRequired')}
+                placeholder={
+                  provider === 'nvidia' && !baseUrl
+                    ? t('providerAutoAddress')
+                    : preset.baseUrl || t('connectionRequired')
+                }
                 value={providerBaseUrl}
                 onChange={(event) => update({ providerBaseUrl: event.target.value })}
               />
             </label>
-            {desktopNvidia && (
+            {desktopNvidia && baseUrl && (
               <div className={styles.providerRoute}>
                 <span className={styles.description}>
-                  {t(connectionAddress ? 'providerNvidiaCustom' : 'providerNvidiaDesktop')}
+                  {t(baseUrl === preset.baseUrl ? 'providerNvidiaDesktop' : 'providerNvidiaCustom')}
                 </span>
-                {connectionAddress && (
+                {baseUrl !== preset.baseUrl && (
                   <Button
                     variant="outlined"
                     size="s"
-                    onClick={() => update({ providerBaseUrl: '' })}
+                    onClick={() => update({ providerBaseUrl: preset.baseUrl })}
                   >
                     {t('providerNvidiaReset')}
                   </Button>
@@ -84,7 +94,7 @@ export const ProviderField = () => {
             )}
             {provider === 'nvidia' ? (
               <NvidiaModelField
-                baseUrl={(baseUrl || preset.baseUrl).replace(/\/+$/, '')}
+                baseUrl={baseUrl}
                 model={providerModel.trim() || preset.model}
                 onChange={(providerModel) => update({ providerModel })}
               />

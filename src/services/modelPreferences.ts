@@ -24,7 +24,7 @@ const normalized = (address: string) => address.trim().replace(/\/+$/, '')
 
 export const normalizeModelConnection = (config: ModelConnection): ModelConnection =>
   config.provider === 'nvidia' && isLocalNvidiaAddress(config.providerBaseUrl) && getDesktopBridge()
-    ? { ...config, providerBaseUrl: '' }
+    ? { ...config, providerBaseUrl: PROVIDER_PRESETS.nvidia.baseUrl }
     : config
 
 export function apiKeyScope(config: ModelConnection) {
@@ -48,6 +48,30 @@ const defaultConnection = (provider: ProviderId): ModelConnection => ({
   providerBaseUrl: '',
   providerModel: '',
 })
+function fromSavedConfig(config: ModelConnection, automatic: boolean) {
+  // Older releases used an empty URL for direct mode. Keep an existing key on its
+  // original route until its owner explicitly chooses automatic routing.
+  if (
+    config.provider === 'nvidia' &&
+    !config.providerBaseUrl.trim() &&
+    !automatic &&
+    (readLocal(keyPrefix + ':nvidia') ||
+      readLocal(keyPrefix)?.startsWith('nvapi-') ||
+      nativeStore())
+  ) {
+    return { ...config, providerBaseUrl: PROVIDER_PRESETS.nvidia.baseUrl }
+  }
+  return normalizeModelConnection(config)
+}
+
+const serializeConnection = (config: ModelConnection) =>
+  JSON.stringify({
+    ...config,
+    ...(config.provider === 'nvidia' && !config.providerBaseUrl.trim()
+      ? { nvidiaRoute: 'auto' }
+      : {}),
+  })
+
 function parseConfig(raw: string | null, provider: ProviderId) {
   try {
     const data: unknown = JSON.parse(raw ?? 'null')
@@ -61,11 +85,14 @@ function parseConfig(raw: string | null, provider: ProviderId) {
       'providerModel' in data &&
       typeof data.providerModel === 'string'
     ) {
-      return normalizeModelConnection({
-        provider,
-        providerBaseUrl: data.providerBaseUrl,
-        providerModel: data.providerModel,
-      })
+      return fromSavedConfig(
+        {
+          provider,
+          providerBaseUrl: data.providerBaseUrl,
+          providerModel: data.providerModel,
+        },
+        'nvidiaRoute' in data && data.nvidiaRoute === 'auto'
+      )
     }
   } catch {
     /* Older profiles may only contain the three separate settings. */
@@ -73,11 +100,16 @@ function parseConfig(raw: string | null, provider: ProviderId) {
   return undefined
 }
 const storedProvider = readLocal('chat-demo:provider')
-export const initialConnection = normalizeModelConnection({
-  provider: isProviderId(storedProvider) ? storedProvider : 'deepseek',
-  providerBaseUrl: readLocal('chat-demo:provider-base-url') ?? '',
-  providerModel: readLocal('chat-demo:provider-model') ?? '',
-})
+export const initialConnection =
+  (storedProvider === 'nvidia' && parseConfig(readLocal(configSlot('nvidia')), 'nvidia')) ||
+  fromSavedConfig(
+    {
+      provider: isProviderId(storedProvider) ? storedProvider : 'deepseek',
+      providerBaseUrl: readLocal('chat-demo:provider-base-url') ?? '',
+      providerModel: readLocal('chat-demo:provider-model') ?? '',
+    },
+    false
+  )
 const connections = new Map<ProviderId, ModelConnection>()
 export const connectionFor = (id: ProviderId) => connections.get(id) ?? defaultConnection(id)
 export const keyFromCache = (config: ModelConnection) => readLocal(apiKeyScope(config)) || null
@@ -195,7 +227,7 @@ export async function restoreModelPreferences() {
         parseConfig(readLocal(configSlot(id)), id) ??
         (hasLegacySelection && id === config.provider ? config : undefined)
       const stored = snapshot
-        ? await entry('seed', configSlot(id), JSON.stringify(snapshot))
+        ? await entry('seed', configSlot(id), serializeConnection(snapshot))
         : await entry('read', configSlot(id))
       const restored = parseConfig(stored, id)
       if (restored) {
@@ -226,7 +258,7 @@ export function saveModelConnection(config: ModelConnection) {
     /* The native store can persist independently of the web cache. */
   }
   return enqueue(async () => {
-    await entry('save', configSlot(config.provider), JSON.stringify(config))
+    await entry('save', configSlot(config.provider), serializeConnection(config))
     await entry('save', activeSlot, config.provider)
   })
 }

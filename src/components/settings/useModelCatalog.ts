@@ -4,6 +4,11 @@ import { listChatModels } from '../../services/api/client.js'
 import { classifyApiError } from '../../services/api/errors.js'
 import nvidiaChatModels from '../../services/api/nvidiaChatModels.json' with { type: 'json' }
 import { isLocalNvidiaAddress } from '../../services/api/nvidiaEndpoint.js'
+import {
+  detectNvidiaRoute,
+  invalidateNvidiaRoute,
+  type NvidiaRoute,
+} from '../../services/api/nvidiaRoute.js'
 import { PROVIDER_PRESETS, type ProviderId } from '../../services/api/providers.js'
 import { CHAT_MODELS, selectedChatModel } from '../../services/api/types.js'
 import { hasLocalNvidiaServer, remoteNvidiaBrowser } from '../../services/api/webview2.js'
@@ -11,6 +16,11 @@ import { getDesktopBridge } from '../../services/desktopBridge.js'
 import { readModelKey, type ModelConnection } from '../../services/modelPreferences.js'
 
 const nvidia = PROVIDER_PRESETS.nvidia
+const routeMessages = {
+  local: 'nvidiaAutoLocal',
+  direct: 'nvidiaAutoDirect',
+  relay: 'nvidiaAutoRelay',
+} as const
 const normalized = (url: string) => url.trim().replace(/\/+$/, '')
 export const effectiveModel = (connection: ModelConnection) =>
   connection.provider === 'deepseek'
@@ -34,23 +44,54 @@ export function useModelCatalog(
   address: string,
   activeKey: string | null | undefined
 ) {
-  const baseUrl = normalized(address.trim() || PROVIDER_PRESETS[provider].baseUrl)
+  const automatic = provider === 'nvidia' && !address.trim()
+  const [attempt, setAttempt] = useState(0)
+  const routeRequest = useMemo(() => ({ automatic, attempt }), [automatic, attempt])
+  const [detection, setDetection] = useState<{
+    request: typeof routeRequest
+    route: NvidiaRoute | null
+  }>()
+  useEffect(() => {
+    if (!automatic) {
+      return
+    }
+    let active = true
+    void detectNvidiaRoute().then((route) => {
+      if (active) {
+        setDetection({ request: routeRequest, route })
+      }
+    })
+    const networkChanged = () => {
+      setAttempt((i) => i + 1)
+    }
+    window.addEventListener('online', networkChanged)
+    window.addEventListener('offline', networkChanged)
+    return () => {
+      active = false
+      window.removeEventListener('online', networkChanged)
+      window.removeEventListener('offline', networkChanged)
+    }
+  }, [automatic, routeRequest])
+  const route = detection?.request === routeRequest ? detection.route : undefined
+  const baseUrl = automatic
+    ? (route?.baseUrl ?? '')
+    : normalized(address.trim() || PROVIDER_PRESETS[provider].baseUrl)
   const official =
     provider === 'nvidia' &&
-    (baseUrl === nvidia.baseUrl ||
+    (automatic ||
+      baseUrl === nvidia.baseUrl ||
       baseUrl === normalized(nvidia.relayBaseUrl ?? '') ||
       isLocalNvidiaAddress(baseUrl))
   const publicCatalogWithoutKey =
     official &&
     /^https?:\/\//i.test(baseUrl) &&
     !baseUrl.startsWith(location.origin + '/') &&
-    (baseUrl !== nvidia.baseUrl || !getDesktopBridge())
+    (baseUrl !== nvidia.baseUrl || (!route && !getDesktopBridge()))
   const browserDirect = official && baseUrl === nvidia.baseUrl && remoteNvidiaBrowser()
   const publishedNotice =
     baseUrl === nvidia.baseUrl ? 'modelCatalogNvidiaBrowser' : 'modelCatalogNvidiaPublished'
   const offlineNotice = official ? 'modelCatalogNvidiaOffline' : 'modelCatalogOffline'
   const slot = 'desktop-workspace:model-catalog:' + provider + ':' + baseUrl
-  const [attempt, setAttempt] = useState(0)
   const cached = useMemo(() => savedCatalog(slot), [slot])
   const [access, setAccess] = useState<{ slot: string; saved: boolean }>()
   const request = useMemo(() => ({ slot, activeKey, attempt }), [slot, activeKey, attempt])
@@ -102,7 +143,7 @@ export function useModelCatalog(
         showFailure(browserDirect ? 'nvidiaDirectUnavailable' : offlineNotice)
         controller.abort()
       }, 12000)
-      const models = await listChatModels(baseUrl, key, signal)
+      const models = await listChatModels(baseUrl, key, signal, automatic)
       if (signal.aborted) {
         return
       }
@@ -142,6 +183,7 @@ export function useModelCatalog(
   }, [
     request,
     enabled,
+    automatic,
     provider,
     address,
     baseUrl,
@@ -155,7 +197,8 @@ export function useModelCatalog(
   const response = result?.request === request ? result : null
   const hasKey =
     activeKey === undefined ? (access?.slot === slot ? access.saved : null) : Boolean(activeKey)
-  const publishedOnly = response?.notice === publishedNotice
+  const awaitingRoute = automatic && !route
+  const publishedOnly = response?.notice === publishedNotice || awaitingRoute
   const fallback =
     provider === 'deepseek'
       ? CHAT_MODELS
@@ -168,8 +211,21 @@ export function useModelCatalog(
       (cached.length ? cached : fallback),
     hasKey,
     publishedOnly,
-    notice: enabled && !response ? ('modelCatalogLoading' as const) : response?.notice,
-    refresh: () => setAttempt((i) => i + 1),
-    canRefresh: enabled && !publishedOnly,
+    route,
+    routeNotice: route ? routeMessages[route.kind] : undefined,
+    notice: awaitingRoute
+      ? route === null
+        ? ('nvidiaAutoUnavailable' as const)
+        : ('nvidiaAutoChecking' as const)
+      : enabled && !response
+        ? ('modelCatalogLoading' as const)
+        : response?.notice,
+    refresh: () => {
+      if (automatic) {
+        invalidateNvidiaRoute()
+      }
+      setAttempt((i) => i + 1)
+    },
+    canRefresh: automatic ? route !== undefined : enabled && !publishedOnly,
   }
 }

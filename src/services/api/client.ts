@@ -7,6 +7,7 @@ import { resolveProvider } from './providers.js'
 import { readServerSentEvents } from './sse.js'
 import { fetchWithDesktopNvidia, remoteNvidiaBrowser } from './webview2.js'
 import { NVIDIA_BASE_URL, nvidiaRequest } from './nvidiaEndpoint.js'
+import { detectNvidiaRoute, invalidateNvidiaRoute } from './nvidiaRoute.js'
 import { chatModelIds } from './modelCatalog.js'
 import type {
   ApiErrorBody,
@@ -81,6 +82,7 @@ export const request = async (url: string, init: RequestInit): Promise<Response>
     if (init.signal?.aborted) {
       throw error
     }
+    invalidateNvidiaRoute(url)
     if (
       url.startsWith(NVIDIA_BASE_URL + '/') &&
       nvidiaRequest(url, init.method) &&
@@ -91,6 +93,9 @@ export const request = async (url: string, init: RequestInit): Promise<Response>
     throw new ApiError('network', error instanceof Error ? error.message : String(error))
   }
   if (!response.ok) {
+    if (response.status >= 500) {
+      invalidateNvidiaRoute(url)
+    }
     throw await readErrorResponse(response)
   }
   return response
@@ -109,25 +114,40 @@ const activeProvider = () => {
   return resolveProvider(provider, { baseUrl: providerBaseUrl, model: providerModel })
 }
 
-const requestModels = (baseUrl: string, apiKey: string | null, signal?: AbortSignal) =>
+const requestModels = (baseUrl: string, apiKey: string | null, signal?: AbortSignal, automatic = false) =>
   request(`${baseUrl.replace(/\/+$/, '')}/models`, {
     method: 'GET',
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+    ...(automatic ? { credentials: 'omit', redirect: 'error' } : {}),
     signal,
   })
 
+async function routedProvider(provider: OpenAIProvider | null, signal?: AbortSignal) {
+  if (!provider?.autoNvidia) {
+    return provider
+  }
+  const route = await detectNvidiaRoute(signal)
+  signal?.throwIfAborted()
+  if (!route) {
+    throw new ApiError('network', { key: 'nvidiaAutoUnavailable' })
+  }
+  return { ...provider, baseUrl: route.baseUrl }
+}
+
 /** 用 GET /models 校验 API Key（不产生费用） */
 export const verifyApiKey = async (apiKey: string, signal?: AbortSignal): Promise<void> => {
-  const response = await requestModels(activeProvider()?.baseUrl ?? API_ORIGIN, apiKey, signal)
+  const provider = await routedProvider(activeProvider(), signal)
+  const response = await requestModels(provider?.baseUrl ?? API_ORIGIN, apiKey, signal, provider?.autoNvidia)
   void response.body?.cancel().catch(() => {})
 }
 
 export const listChatModels = async (
   baseUrl: string,
   apiKey: string | null,
-  signal: AbortSignal
+  signal: AbortSignal,
+  automatic = false
 ) => {
-  const response = await requestModels(baseUrl, apiKey, signal)
+  const response = await requestModels(baseUrl, apiKey, signal, automatic)
   const models = chatModelIds(await response.json().catch(() => null))
   if (!models) {
     throw new ApiError('protocol', '')
@@ -192,8 +212,9 @@ export async function* streamMessage(
     reasoningEffort?: ReasoningEffort
   } = {}
 ): AsyncGenerator<MessageStreamEvent> {
-  if (provider) {
-    yield* streamOpenAI(provider, apiKey, body, signal, request, requireComplete, reasoningEffort)
+  const connection = await routedProvider(provider, signal)
+  if (connection) {
+    yield* streamOpenAI(connection, apiKey, body, signal, request, requireComplete, reasoningEffort)
     return
   }
   const response = await request(`${ANTHROPIC_BASE_URL}/messages`, {
