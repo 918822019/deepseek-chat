@@ -82,18 +82,27 @@ export function ThinkingControl({ model, disabled }: { model: string; disabled: 
   useSyncExternalStore(subscribeReasoningCatalog, catalogRevision, catalogRevision)
   const { reasoning } = modelCapabilities(provider, model, baseUrl)
   const key = reasoningPreferenceKey(provider, model, baseUrl)
-  const effort = useSettings((state) => supportedEffort(reasoning, state.reasoningByModel[key]))
+  const saved = useSettings((state) => state.reasoningByModel[key])
+  const effort = supportedEffort(reasoning, saved)
 
   if ('levels' in reasoning) {
     const numeric = reasoning.kind === 'number' ? reasoning : undefined
-    const hint = numeric
-      ? t(numeric.unit === 'tokens' ? 'chatReasoningBudgetHint' : 'chatReasoningNumberHint', {
-          min: numeric.min,
-          max: numeric.max,
-        })
-      : t(reasoning.levels.includes('none') ? 'chatReasoningLevels' : 'chatReasoningFixedLevels')
-    const selection =
-      typeof effort === 'number' ? (effort === -1 ? 'unlimited' : 'custom') : (effort ?? '')
+    const outdated = saved !== undefined && effort === undefined
+    const hint = outdated
+      ? t('chatReasoningOutdatedHint')
+      : numeric
+        ? t(numeric.unit === 'tokens' ? 'chatReasoningBudgetHint' : 'chatReasoningNumberHint', {
+            min: numeric.min,
+            max: numeric.max,
+          })
+        : t(reasoning.levels.includes('none') ? 'chatReasoningLevels' : 'chatReasoningFixedLevels')
+    const selection = outdated
+      ? '_previous'
+      : typeof effort === 'number'
+        ? effort === -1
+          ? 'unlimited'
+          : 'custom'
+        : (effort ?? '')
     return (
       <>
         <Tooltip content={hint}>
@@ -121,6 +130,11 @@ export function ThinkingControl({ model, disabled }: { model: string; disabled: 
                 setReasoningEffort(key, choice)
               }}
             >
+              {outdated && (
+                <option value="_previous" disabled>
+                  {t('chatReasoningOutdated')}
+                </option>
+              )}
               <option value="">{t('chatReasoningDefault')}</option>
               {reasoning.levels.map((level) => {
                 const known = reasoningLevels.find((item) => item === level)

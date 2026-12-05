@@ -13,7 +13,7 @@
 | [Step 5 Preview](https://platform.stepfun.com/cookbook/step-5-reasoning) | 低、中、高。模型持续开启思考，通过[官方模板](https://huggingface.co/stepfun-ai/Step-5-Preview/blob/main/chat_template.jinja)传入档位。 |
 | [Nemotron 3 Ultra](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b/apireference) | 关闭、中、高。 |
 | [Nemotron 3.5 Super VL](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference) | 关闭、低、高。 |
-| [Mistral Large 4](https://build.nvidia.com/mistralai/mistral-large-4-1t-a52b/apireference) | 关闭、高。 |
+| [Mistral Large 4](https://docs.nvidia.com/nim/large-language-models/2.1.4/get-started/advanced/get-started-mistral-large-4) | 低、中、高。模型持续开启思考。托管端点拒绝 `none` 并返回 HTTP 400，省略强度字段也会产生思考内容。 |
 | [Nemotron 3.5 Lightning](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference)、[Nemotron 3 Nano Omni Reasoning](https://build.nvidia.com/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning/apireference) | 关闭、开启、自定义思考预算或不限预算。选「推理 · 预算」可输入 0 至 32768 个 token。不限预算使用接口约定的 `-1`，模型的总输出上限仍然有效。 |
 | [Nemotron 3.5 Bolt](https://build.nvidia.com/nvidia/nemotron-3.5-bolt-e4b/apireference)、[Laguna XS 2.1](https://huggingface.co/poolside/Laguna-XS-2.1) | 开启、关闭。 |
 | StarCoder2 15B、Gemma 3 4B / 12B、Cosmos Reason2 8B | 当前未确认 NVIDIA 托管接口提供可请求的强度档位，界面显示「推理 · 默认」。 |

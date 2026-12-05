@@ -559,6 +559,8 @@ export const zh = {
   chatThinkingAlwaysHint: '此接口的模型始终进行推理。回复中的思考过程可以展开或收起。',
   chatThinkingProvider: '此接口使用服务默认推理设置。收到的思考过程可以在回复中查看。',
   chatReasoningLabel: '推理强度',
+  chatReasoningOutdated: '旧档已失效',
+  chatReasoningOutdatedHint: '此模型已不再支持上次选择的档位。重新选择前将按服务默认强度发送。',
   chatReasoningDefault: '推理 · 默认',
   chatReasoningOff: '推理 · 关闭',
   chatReasoningLow: '推理 · 低',

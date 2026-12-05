@@ -74,7 +74,7 @@ const ns = [
   ['thinkingmachines/inkling-2-small', five, flat],
   ['z-ai/glm-5.3-flash', ['low','high','max'], flat],
   ['moonshotai/kimi-k3.1-pro', ['low','high','max'], flat],
-  ['mistralai/mistral-large-4-1t-a52b', ['none','high'], flat],
+  ['mistralai/mistral-large-4-1t-a52b', three, flat],
   ['nvidia/nemotron-3-ultra-550b-a55b', ['none','medium','high'], (v) => think(v !== 'none',v === 'medium' ? { medium_effort: true } : {})],
   ['nvidia/nemotron-3.5-super-vl-120b-a12b', ['none','low','high'], (v) => think(v !== 'none',v === 'low' ? { low_effort: true } : {})],
   ...['nvidia/nemotron-3.5-bolt-e4b','poolside/laguna-xs-2.1'].map(id => [id, ['none','on'], v => think(v === 'on')]),
@@ -100,6 +100,10 @@ for (const model of ['deepseek-flash','deepseek-v4-pro']) {
   }
 }
 
+// A previously saved Off setting must not emit a value rejected by the live NIM.
+const large4 = 'mistralai/mistral-large-4-1t-a52b'
+assert.deepEqual(reasoningForRequest(control('nvidia', large4, nv), 'none'), {thinking:true,reasoningEffort:undefined})
+await check('nvidia', large4, nv, 'none', {})
 const msCases = [
   ['deepseek-ai/DeepSeek-V4.1-Flash', 'none', {chat_template_kwargs:{thinking:false}}],
   ...['deepseek-ai/DeepSeek-V4.1-Flash', 'deepseek-ai/DeepSeek-V4.1-Flash-1017'].flatMap(id =>

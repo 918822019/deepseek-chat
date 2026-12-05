@@ -86,7 +86,7 @@ const nvidia: Record<string, ReasoningControl> = {
   'z-ai/glm-5.3-flash': lowToMax,
   'thinkingmachines/inkling-2-small': choices('effort', five),
   'minimaxai/minimax-m3.1-flash': choices('template-effort', five),
-  'mistralai/mistral-large-4-1t-a52b': choices('effort', ['none', 'high'], false),
+  'mistralai/mistral-large-4-1t-a52b': choices('effort', three),
   'stepfun-ai/step-5-preview': step,
 }
 

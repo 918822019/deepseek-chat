@@ -168,7 +168,8 @@ const reasoningCases = [
   ['nvidia/nemotron-3-ultra-550b-a55b', NVIDIA_LOCAL_PATH + '/', true, 'medium', {
     chat_template_kwargs: { enable_thinking: true, medium_effort: true },
   }],
-  ['mistralai/mistral-large-4-1t-a52b', '', false, 'none', { reasoning_effort: 'none' }],
+  ['mistralai/mistral-large-4-1t-a52b', '', false, 'none', {}],
+  ['mistralai/mistral-large-4-1t-a52b', '', true, 'low', { reasoning_effort: 'low' }],
   ['moonshotai/kimi-k3.1-pro', '', true, 'max', { reasoning_effort: 'max' }],
   ['moonshotai/kimi-k3.1-pro', '', false, 'none', {}],
   ['openai/gpt-oss-20b', '', true, 'low', { reasoning_effort: 'low' }],

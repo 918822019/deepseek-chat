@@ -571,6 +571,8 @@ export const en = {
   chatThinkingAlwaysHint: 'This endpoint always uses reasoning. Expand or collapse it in the reply.',
   chatThinkingProvider: 'This endpoint uses the service default. Any reasoning it returns is available in the reply.',
   chatReasoningLabel: 'Reasoning effort',
+  chatReasoningOutdated: 'Previous level unavailable',
+  chatReasoningOutdatedHint: 'The saved level is no longer available. Requests use the service default until you choose another level.',
   chatReasoningDefault: 'Reasoning · Default',
   chatReasoningOff: 'Reasoning · Off',
   chatReasoningLow: 'Reasoning · Low',
