@@ -39,7 +39,6 @@ export async function researchTask(
           (repair
             ? ' Recreate the plan as JSON only. The tool field must be a catalog ID such as T1, not a tool name. Use the listed inputs.'
             : ''),
-        maxTokens: 4096,
         limit: 12000,
         input: {
           objective: options.objective,

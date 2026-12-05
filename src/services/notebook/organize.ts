@@ -149,7 +149,6 @@ export async function organizeNotes(
     const raw = await taskModelText(model, {
       system: instructions,
       input: { language: settings.locale, subject: track, transcript: group },
-      maxTokens: 4096,
       limit: 32000,
     })
     const fenced = raw.trim().match(/^`{3}(?:json)?\s*\n([\s\S]*?)\n`{3}$/i)

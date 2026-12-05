@@ -86,7 +86,6 @@ async function requestMarkdown({
         ...(priorTitle ? { reviseDocument: priorTitle } : {}),
         sources,
       },
-      maxTokens: notes ? 1800 : undefined,
       onText,
     }
   )
@@ -108,7 +107,6 @@ export async function taskModelText(
   request: {
     system: string
     input: object
-    maxTokens?: number
     limit?: number
     onText?: (text: string) => void
   }
@@ -117,7 +115,6 @@ export async function taskModelText(
     apiKey,
     {
       model: chatModel,
-      ...(request.maxTokens ? { max_tokens: request.maxTokens } : {}),
       system: request.system,
       messages: [{ role: 'user', content: JSON.stringify(request.input) }],
       thinking: { type: thinking ? 'enabled' : 'disabled' },

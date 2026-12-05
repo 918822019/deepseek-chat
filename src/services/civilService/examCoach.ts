@@ -180,7 +180,6 @@ export async function explainExam(
   const raw = await taskModelText(model, {
     system: planner,
     input: { questions: items.map(questionData) },
-    maxTokens: model.thinking ? 6000 : 1800,
     limit: 12000,
   })
   model.signal.throwIfAborted()
@@ -203,7 +202,6 @@ export async function explainExam(
         ...tools,
         ...(mode === 'review' ? { reviewGuide: methods.review } : {}),
       },
-      maxTokens: (mode === 'review' ? 2700 : 1600) + (model.thinking ? 5000 : 0),
       limit: 22000,
       onText,
     })

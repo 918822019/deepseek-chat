@@ -121,7 +121,6 @@ export async function generateChatOverview(
       language +
       '.',
     input: { transcript },
-    maxTokens: 2300,
     limit: 1400,
   })
   return parseChatOverview(answer)

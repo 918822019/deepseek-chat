@@ -165,7 +165,6 @@ export const verifyApiKey = async (apiKey: string, signal = AbortSignal.timeout(
       body: JSON.stringify({
         model: provider.model,
         messages: [{ role: 'user', content: '回复 OK' }],
-        max_tokens: 64,
         stream: false,
       }),
     })
@@ -277,7 +276,12 @@ export async function* streamMessage(
       Accept: 'text/event-stream',
     },
     body: JSON.stringify({
-      ...body,
+      model: body.model,
+      system: body.system,
+      messages: body.messages,
+      tools: body.tools,
+      safety_check: body.safety_check,
+      title: body.title,
       ...nativeReasoningParams(body.thinking.type === 'enabled', reasoningEffort),
       stream: true,
     }),

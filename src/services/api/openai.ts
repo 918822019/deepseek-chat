@@ -145,7 +145,6 @@ export async function* streamOpenAI(
       model: provider.model,
       messages: toOpenAIMessages(body),
       ...openAIReasoningParams(provider.reasoning, reasoningEffort),
-      ...(body.max_tokens ? { max_tokens: body.max_tokens } : {}),
       stream: true,
     }),
     signal,

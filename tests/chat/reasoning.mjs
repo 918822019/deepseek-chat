@@ -22,7 +22,8 @@ globalThis.localStorage = {
   removeItem: (k) => storage.delete(k),
 }
 const { reasoningPreferenceKey: key, modelCapabilities, reasoningForRequest } = await import('../../src/services/api/modelCapabilities.ts')
-const { streamMessage } = await import('../../src/services/api/client.ts')
+const { streamMessage, verifyApiKey } = await import('../../src/services/api/client.ts')
+const { taskModelText } = await import('../../src/services/tasks/generate.ts')
 const { rememberCatalogEfforts } = await import('../../src/services/api/reasoningCatalog.ts')
 const { resolveProvider } = await import('../../src/services/api/providers.ts')
 const { archiveReasoning } = await import('../../src/services/chat/history/toArchive.ts')
@@ -50,7 +51,9 @@ async function check(provider, model, address, preference, expected) {
   const chosen = reasoningForRequest(cap, preference)
   const native = provider === 'deepseek'
   const data = { ...request, model: native ? model : request.model, thinking: { type: chosen.thinking ? 'enabled' : 'disabled' } }
-  const events = await Array.fromAsync(streamMessage('fake-key', data, new AbortController().signal, {
+  // Older callers may supply extra fields. Neither wire format should forward a total output cap.
+  const stale = { ...data, max_tokens: 64, max_completion_tokens: 65, max_output_tokens: 66 }
+  const events = await Array.fromAsync(streamMessage('fake-key', stale, new AbortController().signal, {
     provider: resolveProvider(provider, { baseUrl: address, model }), requireComplete: true,
     // Exercise validation at the transport boundary, including stale or corrupt settings.
     reasoningEffort: preference,
@@ -173,4 +176,31 @@ for (const v of ['on','xhigh',-1,0,37,32768]) {
   assert.equal(restored.messages[0].reasoning_setting,v)
 }
 for (const v of [true,{},-2,32769,1.5]) assert.throws(() => archive(v))
-console.log('PASS ' + requests + ' captured request bodies, 16 NVIDIA catalog models, native DeepSeek, ModelScope, discovery, scoped preferences, migration and history')
+// The task transport and the non-streaming settings probe have separate request builders.
+const signal = AbortSignal.timeout(5000)
+const taskModel = {
+  apiKey: 'fake-key', signal, chatModel: 'deepseek-flash', thinking: true, reasoningEffort: 17041,
+  provider: resolveProvider('nvidia', { baseUrl: nv, model: old }),
+}
+assert.equal(await taskModelText(taskModel, { system: 'summary', input: { text: 'fixture' } }), 'OK')
+assert.deepEqual(Object.keys(body).sort(), ['chat_template_kwargs', 'messages', 'model', 'reasoning_budget', 'stream'])
+assert.equal(body.reasoning_budget, 17041)
+
+let lastUrl
+globalThis.fetch = async (url, init) => {
+  lastUrl = url
+  body = JSON.parse(init.body)
+  return Response.json({ choices: [{ message: { content: 'OK' } }] })
+}
+useSettings.setState({ provider: 'nvidia', providerBaseUrl: nv, providerModel: id })
+assert.equal(await verifyApiKey('fake-key', signal), 'reply')
+assert.equal(lastUrl, nv + '/chat/completions')
+assert.deepEqual(body, { model: id, messages: [{ role: 'user', content: '回复 OK' }], stream: false })
+
+// A provider can still report a length stop when the request did not set a limit.
+globalThis.fetch = async () => new Response(fixture.replace('"stop"', '"length"'), {
+  headers: { 'Content-Type': 'text/event-stream' },
+})
+const truncated = await Array.fromAsync(streamMessage('fake-key', request, signal, { provider: taskModel.provider }))
+assert.ok(truncated.some(event => event.type === 'message_delta' && event.delta.stop_reason === 'max_tokens'))
+console.log('PASS ' + requests + ' streaming request formats without output caps, task reasoning budget, connection test, upstream length stop, model preferences and history')
