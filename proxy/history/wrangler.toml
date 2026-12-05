@@ -1,3 +1,4 @@
+# Production storage on the existing Workers plan. See wrangler.r2.toml for a separate R2 deployment.
 name = "deepseek-chat-history"
 main = "worker.mjs"
 compatibility_date = "2025-07-01"
@@ -5,21 +6,13 @@ workers_dev = false
 preview_urls = false
 
 [[routes]]
-pattern = "https://cipherchat1.dpdns.org/deepseek-history/v1/chats"
-zone_name = "cipherchat1.dpdns.org"
+pattern = "deepseek-history.cipherchat1.dpdns.org"
+custom_domain = true
 
-[[routes]]
-pattern = "https://cipherchat1.dpdns.org/deepseek-history/v1/tasks"
-zone_name = "cipherchat1.dpdns.org"
+[[durable_objects.bindings]]
+name = "PRIVATE_OBJECTS"
+class_name = "PrivateHistoryObject"
 
-[[r2_buckets]]
-binding = "HISTORY"
-bucket_name = "deepseek-chat-private-history"
-
-[[routes]]
-pattern = "https://cipherchat1.dpdns.org/deepseek-history/v1/reports"
-zone_name = "cipherchat1.dpdns.org"
-
-[[routes]]
-pattern = "https://cipherchat1.dpdns.org/deepseek-history/v1/reports/*"
-zone_name = "cipherchat1.dpdns.org"
+[[migrations]]
+tag = "history-sqlite-v1"
+new_sqlite_classes = ["PrivateHistoryObject"]

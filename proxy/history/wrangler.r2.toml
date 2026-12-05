@@ -1,0 +1,14 @@
+# Optional independent R2 deployment. No data is moved from the production SQLite namespace.
+name = "deepseek-chat-history-r2"
+main = "worker.mjs"
+compatibility_date = "2025-07-01"
+workers_dev = false
+preview_urls = false
+
+[[routes]]
+pattern = "deepseek-history-r2.cipherchat1.dpdns.org"
+custom_domain = true
+
+[[r2_buckets]]
+binding = "HISTORY"
+bucket_name = "deepseek-chat-private-history"

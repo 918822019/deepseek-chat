@@ -36,6 +36,7 @@ import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { ProviderField } from './ProviderField.js'
+import { CloudHistory } from './CloudHistory.js'
 import {
   closeSettings,
   openSettings,
@@ -151,6 +152,7 @@ const SettingsContent = () => {
             <>
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
+              {__HISTORY_BASE_URL__ && <CloudHistory disabled={historyBusy} />}
               <SettingCell
                 label={t('deleteAllSessions')}
                 status={null}

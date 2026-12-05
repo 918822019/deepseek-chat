@@ -135,6 +135,6 @@ export default defineConfig((env) =>
   createConfig({
     nvidiaRelayBaseUrl:
       process.env.CHAT_NVIDIA_BASE_URL?.trim() ||
-      (env.platform === 'android' ? 'https://deepseek-chat-nvidia.918822019.workers.dev/v1' : undefined),
+      (env.platform === 'android' ? 'https://deepseek-nim.cipherchat1.dpdns.org/v1' : undefined),
   })
 )

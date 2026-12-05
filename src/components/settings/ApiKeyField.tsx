@@ -23,6 +23,7 @@ export const ApiKeyField = ({ editor }: { editor: ApiKeyEditor }) => {
   const t = useTranslate()
   const isMobile = useIsMobile()
   const { apiKey, editing, setEditing, form } = editor
+  const isNvidia = useSettings((s) => s.provider === 'nvidia')
   const storageError = useSettings((s) => s.modelSettingsError)
 
   return (
@@ -42,7 +43,7 @@ export const ApiKeyField = ({ editor }: { editor: ApiKeyEditor }) => {
               disabled={form.verifying}
               onClick={() => void form.test()}
             >
-              {t(form.verifying ? 'apiKeyVerifying' : 'apiKeyTest')}
+              {t(form.verifying ? 'apiKeyVerifying' : isNvidia ? 'nvidiaTestChat' : 'apiKeyTest')}
             </button>
             <IconButton
               tone="primary"

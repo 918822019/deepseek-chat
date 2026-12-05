@@ -6,7 +6,7 @@ import { streamOpenAI, type OpenAIProvider } from './openai.js'
 import { resolveProvider } from './providers.js'
 import { readServerSentEvents } from './sse.js'
 import { fetchWithDesktopNvidia, remoteNvidiaBrowser } from './webview2.js'
-import { NVIDIA_BASE_URL, nvidiaRequest } from './nvidiaEndpoint.js'
+import { NVIDIA_BASE_URL, nvidiaChatIssue, nvidiaRequest } from './nvidiaEndpoint.js'
 import { detectNvidiaRoute, invalidateNvidiaRoute } from './nvidiaRoute.js'
 import { chatModelIds } from './modelCatalog.js'
 import type {
@@ -93,10 +93,17 @@ export const request = async (url: string, init: RequestInit): Promise<Response>
     throw new ApiError('network', error instanceof Error ? error.message : String(error))
   }
   if (!response.ok) {
+    const error = await readErrorResponse(response)
+    if (useSettings.getState().provider === 'nvidia' && url.endsWith('/chat/completions')) {
+      const issue = nvidiaChatIssue(response.status, error.message)
+      if (issue) {
+        throw new ApiError('http', { key: issue }, response.status)
+      }
+    }
     if (response.status >= 500) {
       invalidateNvidiaRoute(url)
     }
-    throw await readErrorResponse(response)
+    throw error
   }
   return response
 }
@@ -114,7 +121,12 @@ const activeProvider = () => {
   return resolveProvider(provider, { baseUrl: providerBaseUrl, model: providerModel })
 }
 
-const requestModels = (baseUrl: string, apiKey: string | null, signal?: AbortSignal, automatic = false) =>
+const requestModels = (
+  baseUrl: string,
+  apiKey: string | null,
+  signal?: AbortSignal,
+  automatic = false
+) =>
   request(`${baseUrl.replace(/\/+$/, '')}/models`, {
     method: 'GET',
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
@@ -134,11 +146,47 @@ async function routedProvider(provider: OpenAIProvider | null, signal?: AbortSig
   return { ...provider, baseUrl: route.baseUrl }
 }
 
-/** 用 GET /models 校验 API Key（不产生费用） */
-export const verifyApiKey = async (apiKey: string, signal?: AbortSignal): Promise<void> => {
+// NVIDIA publishes its catalog without authentication. Verify a saved key with
+// one short, user-initiated chat and require output from the selected model.
+export const verifyApiKey = async (apiKey: string, signal = AbortSignal.timeout(90000)) => {
+  const isNvidia = useSettings.getState().provider === 'nvidia'
   const provider = await routedProvider(activeProvider(), signal)
-  const response = await requestModels(provider?.baseUrl ?? API_ORIGIN, apiKey, signal, provider?.autoNvidia)
+  if (isNvidia && provider) {
+    const response = await request(provider.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
+      method: 'POST',
+      credentials: 'omit',
+      redirect: 'error',
+      signal,
+      headers: {
+        Authorization: 'Bearer ' + apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        model: provider.model,
+        messages: [{ role: 'user', content: '回复 OK' }],
+        max_tokens: 64,
+        stream: false,
+      }),
+    })
+    const choice = (await response.json())?.choices?.[0]
+    const msg = choice?.message
+    if (typeof msg?.content === 'string' && msg.content.trim()) {
+      return 'reply'
+    }
+    if (typeof msg?.reasoning_content === 'string' && msg.reasoning_content.trim()) {
+      return 'thinking'
+    }
+    throw new ApiError('protocol', { key: 'nvidiaTestEmpty' })
+  }
+  const response = await requestModels(
+    provider?.baseUrl ?? API_ORIGIN,
+    apiKey,
+    signal,
+    provider?.autoNvidia
+  )
   void response.body?.cancel().catch(() => {})
+  return 'models'
 }
 
 export const listChatModels = async (

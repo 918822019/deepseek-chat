@@ -21,3 +21,17 @@ export function nvidiaRequest(url: string, method = 'GET') {
   }
   return null
 }
+
+// A busy model can return 503 while the relay itself is healthy.
+export function nvidiaChatIssue(status: number, message: string) {
+  if (status === 404 || status === 410) {
+    return 'nvidiaTestModelUnavailable' as const
+  }
+  if (status === 429) {
+    return 'nvidiaRateLimited' as const
+  }
+  if (status === 503 && /overload|queue|max_wait_ms|capacity|temporarily busy/i.test(message)) {
+    return 'nvidiaModelBusy' as const
+  }
+  return null
+}

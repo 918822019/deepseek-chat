@@ -17,7 +17,7 @@ const personalKey = () =>
     encoding: 'utf8',
   }).trim()
 
-const workerModules = ['worker.mjs', 'auth.mjs', 'reports.mjs', 'report-page.mjs'].map((name) => ({
+const workerModules = ['worker.mjs', 'auth.mjs', 'reports.mjs', 'report-page.mjs', 'object-store.mjs'].map((name) => ({
   type: 'ESModule',
   path: path(name),
 }))
@@ -31,7 +31,11 @@ function archive(comment) {
   return Buffer.concat([end, text])
 }
 
-test('private backups survive restarts and competing writers cannot overwrite a newer revision', async () => {
+for (const backend of ['R2', 'Durable Objects']) {
+const storage = backend === 'R2' ? { r2Buckets: ['HISTORY'] } :
+  { durableObjects: { PRIVATE_OBJECTS: { className: 'PrivateHistoryObject', useSQLite: true } } }
+
+test(backend + ' private backups survive restarts and competing writers cannot overwrite a newer revision', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'deepseek-history-test-'))
   const createRuntime = () =>
     new Miniflare(
@@ -40,7 +44,7 @@ test('private backups survive restarts and competing writers cannot overwrite a 
         modulesRoot: path('.'),
         compatibilityDate: '2025-07-01',
         bindings: { HISTORY_SIGNING_KEY: secret },
-        r2Buckets: ['HISTORY'],
+        ...storage,
         resourcePersistencePath: directory,
         cf: false,
       })
@@ -106,13 +110,13 @@ test('private backups survive restarts and competing writers cannot overwrite a 
   }
 })
 
-test('a published civil report is an immutable snapshot visible only to its signed-in recipient', async () => {
+test(backend + ' a published civil report is an immutable snapshot visible only to its signed-in recipient', async () => {
   const runtime = new Miniflare(convertV4MiniflareOptions({
     modules: workerModules,
     modulesRoot: path('.'),
     compatibilityDate: '2025-07-01',
     bindings: { HISTORY_SIGNING_KEY: secret },
-    r2Buckets: ['HISTORY'],
+    ...storage,
     cf: false,
   }))
   const endpoint = base + '/reports'
@@ -183,4 +187,38 @@ test('a published civil report is an immutable snapshot visible only to its sign
   } finally {
     await runtime.dispose()
   }
+})
+
+}
+
+test('a multi-chunk SQLite download keeps its revision while a replacement is committed', async () => {
+  const runtime = new Miniflare(convertV4MiniflareOptions({
+    modules: workerModules, modulesRoot: path('.'), compatibilityDate: '2025-07-01',
+    bindings: { HISTORY_SIGNING_KEY: secret },
+    durableObjects: { PRIVATE_OBJECTS: { className: 'PrivateHistoryObject', useSQLite: true } }, cf: false,
+  }))
+  const url = base + '/chats'
+  const auth = { Authorization: 'Bearer ' + personalKey() }
+  const put = (data, conditions) => runtime.dispatchFetch(url, { method: 'PUT',
+    headers: { ...auth, 'Content-Type': 'application/zip', ...conditions }, body: data })
+  try {
+    const original = randomBytes(1024 * 1024 + 77)
+    const saved = await put(original, { 'If-None-Match': '*' })
+    assert.equal(saved.status, 204)
+    const before = await runtime.dispatchFetch(url, { headers: auth })
+    const reader = before.body.getReader()
+    const first = await reader.read()
+    assert.ok(first.value?.byteLength)
+    const replacement = randomBytes(256 * 1024 + 1)
+    assert.equal((await put(replacement, { 'If-Match': saved.headers.get('etag') })).status, 204)
+    const pieces = [Buffer.from(first.value)]
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      pieces.push(Buffer.from(value))
+    }
+    assert.deepEqual(Buffer.concat(pieces), original)
+    const after = await runtime.dispatchFetch(url, { headers: auth })
+    assert.deepEqual(Buffer.from(await after.arrayBuffer()), replacement)
+  } finally { await runtime.dispose() }
 })

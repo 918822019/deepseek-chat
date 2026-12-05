@@ -1,3 +1,5 @@
+import { historyBucket } from './object-store.mjs'
+export { PrivateHistoryObject } from './object-store.mjs'
 import { owner } from './auth.mjs'
 import { reportPath } from './report-page.mjs'
 import { handleReports } from './reports.mjs'
@@ -28,7 +30,7 @@ export default {
     const url = new URL(request.url)
     if (url.pathname === reportPath || url.pathname.startsWith(reportPath + '/')) {
       if (!env.HISTORY_SIGNING_KEY || env.HISTORY_SIGNING_KEY.length < 32) return reply(503)
-      return handleReports(request, env, url)
+      return handleReports(request, { HISTORY_SIGNING_KEY: env.HISTORY_SIGNING_KEY, HISTORY: historyBucket(env) }, url)
     }
     const match = route.exec(url.pathname)
     if (!match) {
@@ -50,10 +52,11 @@ export default {
     if (!id) {
       return reply(401)
     }
+    const bucket = historyBucket(env)
     const key = `v1/${id}/${match[1]}.zip`
     if (request.method === 'HEAD' || request.method === 'GET') {
       const object =
-        request.method === 'HEAD' ? await env.HISTORY.head(key) : await env.HISTORY.get(key)
+        request.method === 'HEAD' ? await bucket.head(key) : await bucket.get(key)
       if (!object) {
         return reply(404)
       }
@@ -78,7 +81,7 @@ export default {
     } else {
       return reply(428)
     }
-    const saved = await env.HISTORY.put(key, request.body, {
+    const saved = await bucket.put(key, request.body, {
       onlyIf: conditions,
       httpMetadata: { contentType: 'application/zip' },
     })

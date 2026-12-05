@@ -76,6 +76,24 @@ export const ProviderField = () => {
                 onChange={(event) => update({ providerBaseUrl: event.target.value })}
               />
             </label>
+            {provider === 'nvidia' &&
+              !desktopNvidia &&
+              baseUrl === 'https://deepseek-chat-nvidia.918822019.workers.dev/v1' &&
+              relayBaseUrl?.startsWith('https://') &&
+              relayBaseUrl !== baseUrl && (
+                <div className={styles.providerRoute}>
+                  <span className={styles.description}>
+                    {t('nvidiaRelayMoved', { url: relayBaseUrl })}
+                  </span>
+                  <Button
+                    variant="outlined"
+                    size="s"
+                    onClick={() => update({ providerBaseUrl: relayBaseUrl })}
+                  >
+                    {t('nvidiaSwitchRelay')}
+                  </Button>
+                </div>
+              )}
             {desktopNvidia && baseUrl && (
               <div className={styles.providerRoute}>
                 <span className={styles.description}>

@@ -41,7 +41,11 @@ NVIDIA NIM 默认使用 **自动识别**。应用先检查当前环境能否直�
 
 如需固定路径，可选 **官方直连**、**使用转发**，或填写自己的 Base URL。升级前在默认直连下已保存 Key 的配置会继续使用官方直连，可在连接方式中切换到 **自动识别**。ModelScope 的自定义服务地址仍在 Base URL 中设置。
 
-自行部署时，将 [NVIDIA 转发模块](../proxy/nvidia-worker.mjs)部署到 Cloudflare Workers。将 Worker 的 `PAGES_ORIGIN` 设为网页的来源（如 `https://918822019.github.io`），启用 `enable_request_signal` 以在客户端断开时取消请求。若用现有域名下的独立路径，把该前缀设为 Worker 的 `PATH_PREFIX`（如 `/deepseek-nim`），并为前缀下的 `/v1/models` 和 `/v1/chat/completions` 建立对应路由。在发布仓库中把 Actions 变量 `CHAT_NVIDIA_BASE_URL` 设为转发地址加 `/v1`，然后重新部署 Pages。这个变量配置的是 **使用转发** 选项的地址。转发只接受指定网页来源的模型列表和聊天请求，请求使用用户自己的 `nvapi-` Key，转发端无需配置共用 Key。便携 Web 包通过本机服务转发浏览器请求。
+项目的公网转发为 `https://deepseek-nim.cipherchat1.dpdns.org/v1`。GitHub Pages 在自动识别或手动选择项目转发时使用该地址。模型目录可以公开读取，发消息仍由 NVIDIA 校验用户自己的 API Key。旧版本手动保存过 workers.dev 转发地址时，可在设置中确认切换到新地址，其他自定义连接保持原样。点击「测试对话」会向当前模型发送一条简短的测试消息并使用少量模型额度。
+
+公网备份与日报使用 `https://deepseek-history.cipherchat1.dpdns.org/deepseek-history/v1`。构建本机包时将其设为 `CHAT_HISTORY_BASE_URL` 即可显示备份和分享入口。[存储、密钥与部署说明](../proxy/history/README.md)。
+
+自行部署时，将 [NVIDIA 转发模块](../proxy/nvidia-worker.mjs)部署到 Cloudflare Workers。将 Worker 的 `PAGES_ORIGIN` 设为网页的来源（如 `https://918822019.github.io`），启用 `enable_request_signal` 以在客户端断开时取消请求。若用现有域名下的独立路径，把该前缀设为 Worker 的 `PATH_PREFIX`（如 `/deepseek-nim`），并为前缀下的 `/v1/models` 和 `/v1/chat/completions` 建立对应路由。在发布仓库中把 Actions 变量 `CHAT_NVIDIA_BASE_URL` 设为转发地址加 `/v1`，然后重新部署 Pages。这个变量配置的是 **使用转发** 选项的地址。转发只接受指定网页来源的模型列表和聊天请求，聊天请求使用用户自己的 `nvapi-` Key，转发端无需配置共用 Key。便携 Web 包通过本机服务转发浏览器请求。
 
 在 **Releases** 中为自己的版本建立发布草稿。标签应指向构建下载包的提交。上传 `release/` 中的 Web ZIP、Windows 安装包、Android APK 和对应的 `SHA256SUMS.txt`。使用调试签名 APK 或未做代码签名的 Windows 安装包时，将本次发布标记为预发布并在说明中写清楚。
 

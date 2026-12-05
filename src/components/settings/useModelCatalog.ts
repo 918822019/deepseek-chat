@@ -134,7 +134,7 @@ export function useModelCatalog(
         if (signal.aborted) {
           return
         }
-        if (!localDirect) {
+        if (!localDirect && baseUrl !== normalized(nvidia.relayBaseUrl ?? '')) {
           setResult({ request, models: nvidiaChatModels, notice: publishedNotice })
           return
         }

@@ -94,6 +94,26 @@ export const loadRuns = async () => (await database()).getAll('runs')
 export const loadRun = async (id: string) => (await database()).get('runs', id)
 export const loadMarkdown = async (id: string) => (await database()).get('markdown', id)
 export const loadPluginSource = async (id: string) => (await database()).get('pluginSources', id)
+
+/** Snapshot committed runs, their output and referenced source text in one read transaction. */
+export async function taskHistorySnapshot() {
+  const tx = (await database()).transaction(['runs', 'markdown', 'pluginSources'])
+  const runs = await tx.objectStore('runs').getAll()
+  const sourceIds = new Set(
+    runs.flatMap((run) => (run.pluginSources ?? []).map((source) => source.id))
+  )
+  const [markdown, sources] = await Promise.all([
+    Promise.all(
+      runs.map(async (run) => [run.id, await tx.objectStore('markdown').get(run.id)] as const)
+    ),
+    Promise.all(
+      [...sourceIds].map(async (id) => [id, await tx.objectStore('pluginSources').get(id)] as const)
+    ),
+    tx.done,
+  ])
+  return { runs, markdown, sources }
+}
+
 export async function savePluginSources(results: PluginResult[]) {
   const tx = (await database()).transaction('pluginSources', 'readwrite')
   await Promise.all([...results.map((result) => tx.store.put(result.text, result.id)), tx.done])

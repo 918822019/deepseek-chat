@@ -47,9 +47,18 @@ export const useApiKeyForm = (onSaved?: () => void) => {
     setVerifying(true)
     setFeedback(null)
     try {
-      await verifyApiKey(current.apiKey)
+      const result = await verifyApiKey(current.apiKey)
       if (useSettings.getState().apiKey === current.apiKey) {
-        notify(t('apiKeyTestPassed'), false)
+        notify(
+          t(
+            result === 'reply'
+              ? 'nvidiaTestPassed'
+              : result === 'thinking'
+                ? 'nvidiaTestThinking'
+                : 'apiKeyTestPassed'
+          ),
+          false
+        )
       }
     } catch (cause) {
       const kind = classifyApiError(cause)

@@ -88,3 +88,9 @@ for (const baseUrl of [official, relay, 'https://custom.example.test/v1']) {
 }
 assert.equal(resolveProvider('nvidia', { baseUrl: '', model: 'test-model' }).autoNvidia, true)
 console.log('PASS NVIDIA route detection, credential-free probes, cancellation, pinned addresses and saved-key migration')
+
+const { nvidiaChatIssue } = await import('../../src/services/api/nvidiaEndpoint.ts')
+assert.equal(nvidiaChatIssue(503, '{"type":"Overloaded","details":{"limit_kind":"max_wait_ms"}}'), 'nvidiaModelBusy')
+assert.equal(nvidiaChatIssue(503, 'Worker unavailable'), null)
+assert.equal(nvidiaChatIssue(404, 'Not Found'), 'nvidiaTestModelUnavailable')
+assert.equal(nvidiaChatIssue(429, ''), 'nvidiaRateLimited')

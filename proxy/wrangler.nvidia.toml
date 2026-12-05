@@ -1,0 +1,16 @@
+name = "deepseek-chat-nvidia"
+main = "nvidia-worker.mjs"
+compatibility_date = "2025-07-01"
+compatibility_flags = ["enable_request_signal"]
+workers_dev = true
+preview_urls = false
+
+[[routes]]
+pattern = "deepseek-nim.cipherchat1.dpdns.org"
+custom_domain = true
+
+[vars]
+PAGES_ORIGIN = "https://918822019.github.io"
+WEB_ORIGIN = "https://deepseek-chat.cipherchat1.dpdns.org"
+ANDROID_ORIGIN = "https://chat-demo.localhost"
+PATH_PREFIX = "/deepseek-nim"
