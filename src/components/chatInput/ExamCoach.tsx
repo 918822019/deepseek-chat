@@ -2,11 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { ApiError } from '../../services/api/client.js'
 import { classifyApiError } from '../../services/api/errors.js'
-import {
-  modelCapabilities,
-  reasoningForRequest,
-  reasoningPreferenceKey,
-} from '../../services/api/modelCapabilities.js'
 import { resolveProvider } from '../../services/api/providers.js'
 import { selectedChatModel } from '../../services/api/types.js'
 import type { StudyCommand } from '../../services/chat/study.js'
@@ -24,7 +19,7 @@ import {
   type AnsweredQuestion,
   type PracticeBank,
 } from '../../services/civilService/practiceHistory.js'
-import { useSettings, type Locale } from '../../services/settings.js'
+import { selectedReasoning, useSettings, type Locale } from '../../services/settings.js'
 import { Button } from '../base/Button.js'
 import { Markdown } from '../markdown/Markdown.js'
 import { ensureModelConnection, openSettings } from '../settings/settingsDialogState.js'
@@ -97,17 +92,12 @@ function CoachSession(
       try {
         const chatModel = selectedChatModel(settings.providerModel)
         const name = provider?.model ?? chatModel
-        const { reasoning } = modelCapabilities(settings.provider, name, settings.providerBaseUrl)
         const result = await explainExam(
           {
             apiKey: settings.apiKey,
             provider,
             chatModel,
-            ...reasoningForRequest(
-              reasoning,
-              settings.thinking,
-              settings.reasoningByModel[reasoningPreferenceKey(settings.provider, name)]
-            ),
+            ...selectedReasoning(settings, name),
             signal,
           },
           bank,

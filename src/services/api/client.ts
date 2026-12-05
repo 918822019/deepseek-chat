@@ -1,7 +1,7 @@
 import { translate, type TranslationMessage } from '../../i18n/index.js'
 import { readMessageEvent } from './parseEvent.js'
 import { useSettings } from '../settings.js'
-import type { ReasoningEffort } from './modelCapabilities.js'
+import { nativeReasoningParams, type ReasoningEffort } from './modelCapabilities.js'
 import { streamOpenAI, type OpenAIProvider } from './openai.js'
 import { resolveProvider } from './providers.js'
 import { readServerSentEvents } from './sse.js'
@@ -193,13 +193,17 @@ export const listChatModels = async (
   baseUrl: string,
   apiKey: string | null,
   signal: AbortSignal,
-  automatic = false
+  automatic = false,
+  onCatalog?: (data: unknown) => void
 ) => {
   const response = await requestModels(baseUrl, apiKey, signal, automatic)
-  const models = chatModelIds(await response.json().catch(() => null))
+  const data: unknown = await response.json().catch(() => null)
+  const models = chatModelIds(data)
   if (!models) {
     throw new ApiError('protocol', '')
   }
+  signal.throwIfAborted()
+  onCatalog?.(data)
   return models
 }
 
@@ -272,7 +276,11 @@ export async function* streamMessage(
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
-    body: JSON.stringify({ ...body, stream: true }),
+    body: JSON.stringify({
+      ...body,
+      ...nativeReasoningParams(body.thinking.type === 'enabled', reasoningEffort),
+      stream: true,
+    }),
     signal,
   })
   const contentType = response.headers.get('Content-Type') ?? ''

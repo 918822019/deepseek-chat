@@ -306,6 +306,38 @@
   }
 }
 
+.thinkingNumber {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+
+  input {
+    box-sizing: content-box;
+    width: 6ch;
+    padding: 5px 6px;
+    border: 1px solid var(--dsw-alias-border-l2);
+    border-radius: 6px;
+    background: var(--dsw-alias-bg-layer-2);
+    color: var(--dsw-alias-label-primary);
+    font: inherit;
+    appearance: textfield;
+  }
+
+  input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  input[aria-invalid='true'] {
+    outline: 2px solid currentColor;
+  }
+}
+
+.toggles:has(.thinkingNumber) {
+  flex-wrap: wrap;
+}
+
 .thinkingStatus {
   color: var(--dsw-alias-label-secondary);
   cursor: default;

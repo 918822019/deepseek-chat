@@ -1,3 +1,5 @@
+import { reasoningScope } from '../../services/api/modelCapabilities.js'
+import { rememberCatalogEfforts } from '../../services/api/reasoningCatalog.js'
 import { useEffect, useMemo, useState } from 'react'
 import type { TranslationKey } from '../../i18n/index.js'
 import { listChatModels } from '../../services/api/client.js'
@@ -143,7 +145,9 @@ export function useModelCatalog(
         showFailure(browserDirect ? 'nvidiaDirectUnavailable' : offlineNotice)
         controller.abort()
       }, 12000)
-      const models = await listChatModels(baseUrl, key, signal, automatic)
+      const models = await listChatModels(baseUrl, key, signal, automatic, (data) =>
+        rememberCatalogEfforts(provider, reasoningScope(provider, address), data)
+      )
       if (signal.aborted) {
         return
       }

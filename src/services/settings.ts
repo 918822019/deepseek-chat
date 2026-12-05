@@ -1,5 +1,14 @@
 ﻿import { create } from 'zustand'
-import { reasoningEfforts, type ReasoningEffort } from './api/modelCapabilities.js'
+import {
+  modelCapabilities,
+  reasoningForRequest,
+  reasoningPreferenceKey,
+} from './api/modelCapabilities.js'
+import {
+  isReasoningEffort,
+  type ReasoningEffort,
+  type ReasoningLevel,
+} from './api/reasoningValue.js'
 import type { TtsVoice } from './api/speech.js'
 import type { ProviderId } from './api/providers.js'
 import {
@@ -32,7 +41,6 @@ type Settings = {
   themePreference: ThemePreference
   location: UserLocation | null
   ttsVoice: TtsVoice
-  thinking: boolean
   reasoningByModel: Record<string, ReasoningEffort | undefined>
   search: boolean
   pluginSearch: boolean
@@ -111,19 +119,48 @@ const initialThemePreference = (): ThemePreference => {
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
 const initialReasoning = (): Settings['reasoningByModel'] => {
+  const saved: Settings['reasoningByModel'] = {}
   try {
     const value: unknown = JSON.parse(read(KEYS.reasoningByModel) ?? 'null')
     if (value && typeof value === 'object' && !Array.isArray(value)) {
-      return Object.fromEntries(
-        Object.entries(value).filter(([, saved]) =>
-          reasoningEfforts.some((effort) => effort === saved)
-        )
-      )
+      for (const [key, choice] of Object.entries(value)) {
+        if (isReasoningEffort(choice)) {
+          saved[key] = choice
+        }
+      }
     }
   } catch {
-    // Models with no saved preference use the service default.
+    /* Use the model default if old preferences are unreadable. */
   }
-  return {}
+  const migration = 'chat-demo:migrated-thinking-switch'
+  const legacy = read(KEYS.thinking)
+  if (read(migration)) {
+    return saved
+  }
+  const existing =
+    legacy !== null ||
+    read('chat-demo:provider') !== null ||
+    read('connection:active') !== null ||
+    read(KEYS.reasoningByModel) !== null
+  if (existing) {
+    // Only models previously controlled by this switch inherit it. Keep explicit choices.
+    const oldModels: [ProviderId, string, ReasoningLevel][] = [
+      ['deepseek', 'deepseek-flash', 'high'],
+      ['deepseek', 'deepseek-v4-pro', 'high'],
+      ['nvidia', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'on'],
+      ['nvidia', 'nvidia/nemotron-3-nano-30b-a3b', 'on'],
+      ['nvidia', 'nvidia/nemotron-3-super-120b-a12b', 'high'],
+      ['nvidia', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'high'],
+    ]
+    for (const [provider, model, on] of oldModels) {
+      saved[reasoningPreferenceKey(provider, model)] ??= legacy === 'true' ? on : 'none'
+    }
+    if (!write(KEYS.reasoningByModel, JSON.stringify(saved))) {
+      return saved
+    }
+  }
+  write(migration, '1')
+  return saved
 }
 
 export const useSettings = create<Settings>(() => ({
@@ -135,7 +172,6 @@ export const useSettings = create<Settings>(() => ({
   location: initialLocation(),
   themePreference: initialThemePreference(),
   ttsVoice: initialTtsVoice(),
-  thinking: read(KEYS.thinking) === 'true',
   reasoningByModel: initialReasoning(),
   search: read(KEYS.search) === 'true',
   pluginSearch: read(KEYS.pluginSearch) === 'true',
@@ -214,9 +250,16 @@ export async function setApiKey(apiKey: string | null) {
   }
 }
 
-export const setThinking = (thinking: boolean) => {
-  write(KEYS.thinking, String(thinking))
-  useSettings.setState({ thinking })
+export function selectedReasoning(
+  settings: Pick<Settings, 'provider' | 'providerBaseUrl' | 'reasoningByModel'>,
+  model: string
+) {
+  const { provider, providerBaseUrl, reasoningByModel } = settings
+  const { reasoning } = modelCapabilities(provider, model, providerBaseUrl)
+  return reasoningForRequest(
+    reasoning,
+    reasoningByModel[reasoningPreferenceKey(provider, model, providerBaseUrl)]
+  )
 }
 
 export const setReasoningEffort = (key: string, effort: ReasoningEffort | undefined) => {

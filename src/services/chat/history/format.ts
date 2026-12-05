@@ -1,3 +1,4 @@
+import type { ProviderId } from '../../api/providers.js'
 import type { ReasoningEffort } from '../../api/modelCapabilities.js'
 import type { StudyAction, StudyTrack } from '../study.js'
 
@@ -60,7 +61,10 @@ export type ChatMessage = {
   role: ChatRole
   status: ChatMessageStatus
   thinking_enabled: boolean
+  provider?: ProviderId
+  model?: string
   reasoning_effort?: ReasoningEffort
+  reasoning_setting?: ReasoningEffort
   search_enabled: boolean
   study_track?: StudyTrack
   study_action?: StudyAction

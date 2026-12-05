@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from '../../api/reasoningValue.js'
 import type { ServerToolUseBlock } from '../../api/types.js'
 import { getVisibleMessages, normalizeSession } from '../branches.js'
 import { describeReply } from '../describe.js'
@@ -226,6 +227,15 @@ const numberMessages = (messages: Message[]) => {
   return { ordered, ids }
 }
 
+// Keep version-3 backups readable by older releases that validate reasoning_effort
+// against the original five strings and ignore additional optional fields.
+export const archiveReasoning = (value: ReasoningEffort | undefined) =>
+  value === undefined
+    ? {}
+    : typeof value === 'string' && ['none', 'low', 'medium', 'high', 'max'].includes(value)
+      ? { reasoning_effort: value }
+      : { reasoning_setting: value }
+
 export const toSessionFile = (original: Session, exportImage: ExportImage): SessionFile => {
   const session = normalizeSession(original)
   const { ordered, ids } = numberMessages(session.messages)
@@ -248,7 +258,11 @@ export const toSessionFile = (original: Session, exportImage: ExportImage): Sess
       role: message.role === 'user' ? 'USER' : 'ASSISTANT',
       status: message.role === 'user' ? 'FINISHED' : replyStatus(message),
       thinking_enabled: reply?.thinking ?? false,
-      reasoning_effort: message.role === 'assistant' ? message.reasoningEffort : undefined,
+      ...(message.role === 'assistant' && {
+        model: message.model ?? undefined,
+        provider: message.provider,
+        ...archiveReasoning(message.reasoningEffort),
+      }),
       search_enabled: reply?.search ?? false,
       study_track: message.role === 'assistant' ? message.studyTrack : undefined,
       study_action: message.role === 'assistant' ? message.studyAction : undefined,

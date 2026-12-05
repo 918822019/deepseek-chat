@@ -3,12 +3,7 @@ import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
 import { OpenAIStreamInterrupted, type OpenAIProvider } from '../api/openai.js'
 import { resolveProvider, type ProviderId } from '../api/providers.js'
-import {
-  modelCapabilities,
-  reasoningPreferenceKey,
-  reasoningForRequest,
-  type ReasoningEffort,
-} from '../api/modelCapabilities.js'
+import { modelCapabilities, type ReasoningEffort } from '../api/modelCapabilities.js'
 import { selectedChatModel, type ChatModel, type CreateMessageRequest } from '../api/types.js'
 import type { TranslationMessage } from '../../i18n/index.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
@@ -16,7 +11,7 @@ import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from 
 import { getDesktopBridge } from '../desktopBridge.js'
 import { usePlugins } from '../plugins.js'
 import { researchCatalog, type ResearchCandidate } from '../researchTools.js'
-import { useSettings } from '../settings.js'
+import { selectedReasoning, useSettings } from '../settings.js'
 import {
   appendBranch,
   getVisibleMessages,
@@ -327,24 +322,23 @@ export type SearchRetry = 'reuse' | 'refresh'
 
 /** 提交时固定连接，附件上传、重试或切换模型期间继续使用同一凭据。 */
 const chatConnection = (retry?: SearchRetry): ChatConnection | null => {
+  const settings = useSettings.getState()
   const {
     apiKey,
     modelKeyLoading,
     provider,
     providerBaseUrl,
     providerModel,
-    thinking,
-    reasoningByModel,
     search,
     pluginSearch,
-  } = useSettings.getState()
+  } = settings
   const endpoint = resolveProvider(provider, { baseUrl: providerBaseUrl, model: providerModel })
   if (!apiKey || modelKeyLoading || (endpoint && (!endpoint.baseUrl || !endpoint.model))) {
     return null
   }
   const nativeModel = selectedChatModel(providerModel)
   const model = endpoint?.model ?? nativeModel
-  const { reasoning, images: allowedImages } = modelCapabilities(provider, model, providerBaseUrl)
+  const { images: allowedImages } = modelCapabilities(provider, model, providerBaseUrl)
   const searchPlugins = Boolean(
     getDesktopBridge() && (retry === 'refresh' || (!retry && endpoint && pluginSearch))
   )
@@ -354,11 +348,7 @@ const chatConnection = (retry?: SearchRetry): ChatConnection | null => {
     endpoint,
     nativeModel,
     model,
-    ...reasoningForRequest(
-      reasoning,
-      thinking,
-      reasoningByModel[reasoningPreferenceKey(provider, model)]
-    ),
+    ...selectedReasoning(settings, model),
     search: searchPlugins || (!retry && !endpoint && search),
     searchPlugins,
     catalog: searchPlugins ? researchCatalog(usePlugins.getState().configs) : [],
@@ -585,6 +575,8 @@ async function requestSessionOverview(id: string, connection: ChatConnection | n
         apiKey: connection.apiKey,
         provider: connection.endpoint,
         chatModel: connection.nativeModel,
+        thinking: connection.thinking,
+        reasoningEffort: connection.reasoningEffort,
         signal: controller.signal,
       },
       useSettings.getState().locale
@@ -1435,7 +1427,14 @@ const streamReply = async (
           prepared.question.content
         ) {
           await searchForChat(
-            { apiKey, provider: endpoint, chatModel: nativeModel, signal: controller.signal },
+            {
+              apiKey,
+              provider: endpoint,
+              chatModel: nativeModel,
+              signal: controller.signal,
+              thinking: initial.thinking,
+              reasoningEffort: initial.reasoningEffort,
+            },
             connection.catalog,
             prepared.question.content,
             (pluginResearch) => {

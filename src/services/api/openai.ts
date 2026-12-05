@@ -144,7 +144,7 @@ export async function* streamOpenAI(
     body: JSON.stringify({
       model: provider.model,
       messages: toOpenAIMessages(body),
-      ...openAIReasoningParams(provider.reasoning, body.thinking.type === 'enabled', reasoningEffort),
+      ...openAIReasoningParams(provider.reasoning, reasoningEffort),
       ...(body.max_tokens ? { max_tokens: body.max_tokens } : {}),
       stream: true,
     }),

@@ -163,8 +163,8 @@ const { resolveProvider } = await import('../../src/services/api/providers.ts')
 const { streamOpenAI } = await import('../../src/services/api/openai.ts')
 const reasoningCases = [
   [model, '', false, 'none', {}],
-  ['nvidia/nemotron-3.5-lightning-30b-a3b', '', true, undefined, { chat_template_kwargs: { enable_thinking: true } }],
-  ['nvidia/nemotron-3-super-120b-a12b', '', false, undefined, { chat_template_kwargs: { enable_thinking: false } }],
+  ['nvidia/nemotron-3.5-lightning-30b-a3b', '', true, 3072, { chat_template_kwargs: { enable_thinking: true }, reasoning_budget: 3072 }],
+  ['nvidia/nemotron-3-super-120b-a12b', '', false, 'none', { chat_template_kwargs: { enable_thinking: false } }],
   ['nvidia/nemotron-3-ultra-550b-a55b', NVIDIA_LOCAL_PATH + '/', true, 'medium', {
     chat_template_kwargs: { enable_thinking: true, medium_effort: true },
   }],

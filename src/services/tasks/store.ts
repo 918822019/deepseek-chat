@@ -4,7 +4,7 @@ import { numberedReferences, sourceLabel, sourceReferences } from '../pluginResu
 import { ApiError } from '../api/client.js'
 import { resolveProvider } from '../api/providers.js'
 import { selectedChatModel } from '../api/types.js'
-import { useSettings } from '../settings.js'
+import { selectedReasoning, useSettings } from '../settings.js'
 import { usePlugins, type PluginSource, type PluginResult } from '../plugins.js'
 import { researchCatalog } from '../researchTools.js'
 import { researchTask } from './research.js'
@@ -522,6 +522,7 @@ function launchTask(
     provider,
     providerModel,
     providerBaseUrl,
+    reasoningByModel,
     locale,
   }: ReturnType<typeof useSettings.getState> & { apiKey: string },
   { thread, workspace }: { workspace?: Workspace; thread?: TaskThread }
@@ -534,6 +535,10 @@ function launchTask(
   const attached = draft.pluginSources?.filter((source) => thread || !research || !source.automatic)
   const endpoint = resolveProvider(provider, { model: providerModel, baseUrl: providerBaseUrl })
   const chatModel = selectedChatModel(providerModel)
+  const reasoning = selectedReasoning(
+    { provider, providerBaseUrl, reasoningByModel },
+    endpoint?.model ?? chatModel
+  )
   const id = crypto.randomUUID()
   const now = Math.max(Date.now(), (thread?.latest.createdAt ?? 0) + 1)
   const taskContext = thread && [
@@ -665,6 +670,7 @@ function launchTask(
             apiKey,
             provider: endpoint,
             chatModel,
+            ...reasoning,
             signal,
             objective: taskContext ? [...taskContext, objective].join('\n\n') : objective,
             catalog,
@@ -726,6 +732,7 @@ function launchTask(
           apiKey,
           provider: endpoint,
           chatModel,
+          ...reasoning,
           locale,
           objective,
           taskContext,

@@ -58,6 +58,9 @@ let answer = '某校学生从 100 人增加到 120 人，增长率是多少？'
 let finish = 'stop'
 globalThis.fetch = async (url, init) => {
   const request = JSON.parse(init.body)
+  if (!request.model && !request.messages) {
+    return Response.json({ error: { message: 'A model is required' } }, { status: 400 })
+  }
   const user = request.messages.at(-1)
   const overview = user.content.startsWith('{"transcript":')
   if (!overview) {
@@ -148,6 +151,8 @@ const archive = JSON.parse(JSON.stringify(toSessionFile(current(), () => null)))
 const imported = getVisibleMessages(toLocalSession(readSessionFile(archive)).session)
 assert.equal(studyPhase(imported, track), 'feedback')
 assert.equal(imported.at(-1).reasoningEffort, 'none')
+assert.equal(imported.at(-1).model, model)
+assert.equal(imported.at(-1).provider, 'nvidia')
 const oldReply = { ...feedback, studyAction: undefined }
 assert.equal(studyPhase([oldReply], track), 'guided')
 const dialogue = { ...feedback, studyTrack: 'english', studyAction: 'dialogue' }

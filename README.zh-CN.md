@@ -10,6 +10,8 @@
 
 [Cloudflare 网页入口](https://deepseek-chat.cipherchat1.dpdns.org/)也提供同一应用。私人备份在「设置 → 数据管理」，考公日报的收件人可以[登录查看自己的收件编号](https://deepseek-history.cipherchat1.dpdns.org/deepseek-history/v1/reports/account)。
 
+在聊天输入框下方点「推理」可调整所选模型的思考强度或 token 预算。[查看各模型支持的选项](docs/reasoning.zh-CN.md)。
+
 首次使用时，可在聊天输入框下方添加 API Key，也可以打开「设置 → 模型连接」。DeepSeek 提供[上游网页版](https://deepseek-ai.github.io/chat-demo/)和[上游发布包](https://github.com/deepseek-ai/deepseek-chat-demo/releases)。
 
 ## 考公备考

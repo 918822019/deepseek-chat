@@ -6,7 +6,7 @@ import { getContextRounds } from '../chat/reply.js'
 import { buildReplyView } from '../chat/view.js'
 import type { StudyTrack } from '../chat/study.js'
 import type { AssistantMessage, Session } from '../chat/types.js'
-import { useSettings } from '../settings.js'
+import { selectedReasoning, useSettings } from '../settings.js'
 import { taskModelText } from '../tasks/generate.js'
 import { noteKinds, sourceNoteId, type NoteDraft, type NoteSource, type NoteText } from './notes.js'
 
@@ -138,6 +138,7 @@ export async function organizeNotes(
     apiKey: settings.apiKey,
     provider,
     chatModel: selectedChatModel(settings.providerModel),
+    ...selectedReasoning(settings, provider?.model ?? selectedChatModel(settings.providerModel)),
     signal,
   }
   const groups = batches(rounds)

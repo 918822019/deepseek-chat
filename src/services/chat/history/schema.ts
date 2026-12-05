@@ -1,5 +1,5 @@
 import { BackupError, fail } from './errors.js'
-import { reasoningEfforts } from '../../api/modelCapabilities.js'
+import { isReasoningEffort, type ReasoningEffort } from '../../api/reasoningValue.js'
 import { studyActions, studyTracks } from '../study.js'
 import {
   EXPORT_FORMAT_VERSION,
@@ -71,7 +71,8 @@ const tipStyle = oneOf('INFO', 'WARNING', 'CAUTION')
 const searchStatus = oneOf('WIP', 'FINISHED', 'FAILED')
 const studyTrack = oneOf(...studyTracks)
 const studyAction = oneOf(...studyActions)
-const reasoningEffort = oneOf(...reasoningEfforts)
+const reasoningEffort: Read<ReasoningEffort> = (value) =>
+  isReasoningEffort(value) ? value : invalid()
 const toolMetadata = (item: Record<string, unknown>) => ({
   ...('stage_id' in item ? { stage_id: count(item.stage_id) } : {}),
   ...('group_id' in item ? { group_id: count(item.group_id) } : {}),
@@ -218,6 +219,13 @@ const message: Read<ChatMessage> = (value) => {
       'TIMEOUT'
     )(item.status),
     thinking_enabled: boolean(item.thinking_enabled),
+    model: item.model === undefined ? undefined : string(item.model),
+    provider:
+      item.provider === undefined
+        ? undefined
+        : oneOf('deepseek', 'nvidia', 'modelscope', 'custom')(item.provider),
+    reasoning_setting:
+      item.reasoning_setting === undefined ? undefined : reasoningEffort(item.reasoning_setting),
     reasoning_effort:
       item.reasoning_effort === undefined ? undefined : reasoningEffort(item.reasoning_effort),
     search_enabled: boolean(item.search_enabled),
