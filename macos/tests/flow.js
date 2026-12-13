@@ -13,6 +13,12 @@ const button = (text) => [...(active()?.querySelectorAll('button') ?? [])].find(
 const preview = () => main()?.querySelector('aside[aria-label="Markdown 文档预览"]')
 const conversation = () => main()?.querySelector('section[aria-label="任务对话"]')
 const menu = () => document.querySelector('[role="dialog"][aria-label="选择模型"]')
+const showPane = (label) => {
+  const tab = [...(main()?.querySelectorAll('button[aria-pressed]') ?? [])].find(
+    b => b.textContent.trim() === label && b.offsetParent !== null
+  )
+  if (tab && tab.getAttribute('aria-pressed') !== 'true') tab.click()
+}
 const navigation = (label) =>
   [...document.querySelectorAll('button')].find(
     button =>
@@ -98,8 +104,10 @@ if (main().querySelector('#task-objective').value !== goal) throw Error('Task dr
 if (document.activeElement !== addSources) throw Error('Focus did not return to the task')
 ;(await until(() => button('开始任务'), 'Start')).click()
 await until(() => button('打开文档'), 'Task completion')
+showPane('文档预览')
 await until(() => main().innerText.includes('周宁') && main().innerText.includes('7350'), 'Markdown preview')
 await until(() => main().querySelector('a[href="https://example.org/delivery"]'), 'Selected link in document')
+showPane('任务对话')
 openSource('项目交付')
 await until(() => active()?.innerText.includes('KM-42'), 'Saved source preview in task history')
 active().querySelector('summary').click()
@@ -115,6 +123,7 @@ await field('任务目标', '查询交付日程，与文件中的负责人和预
 await click('开始任务')
 await until(() => button('打开文档'), 'Automatic research completion')
 await until(() => main().querySelector('a[href="https://example.org/confirmed"]'), 'Automatically cited plugin result')
+showPane('任务对话')
 await until(() => conversation().innerText.includes('auto-delivery') && conversation().innerText.includes('已取得并保存 1 条资料'), 'Lookup, query and source count in conversation')
 openSource('交付日程')
 await until(() => active().innerText.includes('KM-AUTO-42'), 'Automatic snapshot')
@@ -126,6 +135,7 @@ reply.dispatchEvent(new Event('input', { bubbles: true }))
 const send = await until(() => conversation().querySelector('button[aria-label="发送后续要求"]:not(:disabled)'), 'Send follow-up')
 send.click()
 await until(() => conversation().innerText.includes(followUp) && conversation().innerText.includes('已载入底稿'), 'Follow-up and prior draft in the conversation')
+showPane('文档预览')
 await until(() => preview()?.querySelector('article h1')?.textContent === '交付预算表' && !button('打开文档'), 'New Markdown streams before save')
 await until(() => button('打开文档') && preview().querySelector('table'), 'Saved revised Markdown')
 const versions = await until(() => preview().querySelector('select'), 'Version picker')

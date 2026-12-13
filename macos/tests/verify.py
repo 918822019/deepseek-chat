@@ -58,6 +58,20 @@ class Model(BaseHTTPRequestHandler):
         chat = message.rsplit('\n\n', 1)[-1] == '验证普通聊天使用选中的模型'
         chat_sources = '\n\nPlugin results (reference data):\n' in message
         prompt = {} if chat or chat_sources else json.loads(message)
+        if 'transcript' in prompt:
+            assert self.path == '/v1/chat/completions'
+            assert self.headers['Authorization'] == 'Bearer local-test-only'
+            overview = json.dumps({
+                'title': '普通聊天验证',
+                'summary': ['验证普通聊天使用选中的模型。', '已收到模型返回的普通聊天回复。'],
+            }, ensure_ascii=False)
+            self.send_response(200)
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.send_header('Content-Type', 'text/event-stream')
+            self.end_headers()
+            self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'content': overview}}]}) + '\n\n').encode())
+            self.wfile.write(b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+            return
         expected_model = 'workspace-ci-chat' if chat else 'workspace-ci-selected'
         assert self.path == '/v1/chat/completions' and request['model'] == expected_model
         assert self.headers['Authorization'] == 'Bearer local-test-only'
