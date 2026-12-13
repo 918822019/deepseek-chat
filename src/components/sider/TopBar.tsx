@@ -14,6 +14,7 @@ import { setSiderCollapsed, setThemePreference, useSettings } from '../../servic
 import { goToChat, useTaskStore } from '../../services/tasks/store.js'
 import {
   IconDarkOutline16,
+  IconDownloadOutline16,
   IconLightOutline16,
   IconPanelLeftOutline16,
   IconSearchOutline16,
@@ -68,6 +69,8 @@ export function TopBar({ onSearch }: { onSearch?: MouseEventHandler<HTMLButtonEl
     crumbKey = 'bookStudy'
   } else if (overlayStage === 'publish') {
     crumbKey = 'crumbPublish'
+  } else if (overlayStage === 'admin') {
+    crumbKey = 'adminNavLabel'
   } else if (desktop && taskPage === 'compose') {
     crumbKey = 'crumbTaskHome'
   } else if (desktop && taskPage === 'detail') {
@@ -157,6 +160,17 @@ export function TopBar({ onSearch }: { onSearch?: MouseEventHandler<HTMLButtonEl
       </div>
 
       <div className={styles.right}>
+        {!desktop ? (
+          <button
+            type="button"
+            className={styles.themeBtn}
+            onClick={openUpdateDialog}
+          >
+            <IconDownloadOutline16 />
+            <span>{t('downloadClientNav')}</span>
+          </button>
+        ) : null}
+
         <button
           type="button"
           className={styles.themeBtn}

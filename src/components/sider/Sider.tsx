@@ -9,6 +9,7 @@ import { BookIcon } from '../books/BookIcon.js'
 import { useTranslate } from '../../i18n/index.js'
 import {
   IconBookOutline16,
+  IconDownloadOutline16,
   IconPanelLeftOutline16,
   IconSearchOutline16,
   IconSettingsOutline16,
@@ -427,6 +428,22 @@ export const Sider = ({
 
         <div className={styles.bottom}>
           <SiderUpdateBanner />
+          {!onNewTask ? (
+            <button
+              type="button"
+              className={styles.navItem}
+              onClick={() => {
+                closeMobileSider()
+                openUpdateDialog()
+              }}
+            >
+              <span className={styles.navLeft}>
+                <IconDownloadOutline16 />
+                <span>{t('downloadClientNav')}</span>
+              </span>
+              <span className={styles.navBadge}>macOS / Win</span>
+            </button>
+          ) : null}
           <button
             type="button"
             className={clsx(styles.navItem, styles.settings)}

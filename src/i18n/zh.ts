@@ -1707,4 +1707,12 @@ export const zh = {
   adminPageInfo: '第 {page} / {totalPages} 页 · 共 {total} 条',
   adminPrevPage: '上一页',
   adminNextPage: '下一页',
+  downloadClientNav: '下载客户端',
+  downloadClientSectionTitle: '客户端安装包（v{version}）',
+  downloadClientMacLabel: 'macOS (Apple Silicon)',
+  downloadClientWinLabel: 'Windows (x64)',
+  downloadClientAndroidLabel: 'Android (APK)',
+  downloadClientFast: '加速下载',
+  downloadClientMirror: 'GitHub',
+  downloadClientReleases: '前往发布页',
 } as const

@@ -1731,4 +1731,12 @@ export const en = {
   adminPageInfo: 'Page {page} / {totalPages} · {total} items',
   adminPrevPage: 'Previous',
   adminNextPage: 'Next',
+  downloadClientNav: 'Download app',
+  downloadClientSectionTitle: 'Client installers (v{version})',
+  downloadClientMacLabel: 'macOS (Apple Silicon)',
+  downloadClientWinLabel: 'Windows (x64)',
+  downloadClientAndroidLabel: 'Android (APK)',
+  downloadClientFast: 'Fast download',
+  downloadClientMirror: 'GitHub',
+  downloadClientReleases: 'Releases',
 } satisfies Record<keyof typeof zh, string>

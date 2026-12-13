@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import {
   applyOtaUpdate,
@@ -13,6 +13,7 @@ import {
   setCustomUpdateUrl,
   useAppUpdateStore,
 } from '../../services/appUpdate.js'
+import type { RemotePackageAsset, UpdatePlatform } from '../../services/appUpdateCore.js'
 import { useSettings } from '../../services/settings.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
@@ -80,6 +81,119 @@ export function UpdateDialog() {
   return <UpdateDialogContent />
 }
 
+function buildFallbackUrls(version: string, file: string): string[] {
+  const tag = encodeURIComponent(`v${version}`)
+  const encodedFile = encodeURIComponent(file)
+  const primary = (__UPDATE_PRIMARY_ORIGIN__ || '').trim().replace(/\/+$/, '')
+  const repo = (__UPDATE_GITHUB_REPO__ || '').trim().replace(/^\/+|\/+$/g, '')
+  const urls: string[] = []
+  if (primary) {
+    urls.push(`${primary}/api/update/asset/${tag}/${encodedFile}`)
+  }
+  if (repo) {
+    urls.push(`https://github.com/${repo}/releases/download/${tag}/${encodedFile}`)
+  }
+  return urls
+}
+
+export function ClientDownloadsSection() {
+  const t = useTranslate()
+  const manifest = useAppUpdateStore((s) => s.manifest)
+  const bundleVersion = useAppUpdateStore((s) => s.bundleVersion)
+  const version = manifest?.version || bundleVersion || '0.7.9'
+  const repo = (__UPDATE_GITHUB_REPO__ || '').trim().replace(/^\/+|\/+$/g, '')
+  const releasesUrl = repo ? `https://github.com/${repo}/releases` : ''
+
+  const rows: Array<{
+    platform: UpdatePlatform
+    labelKey: TranslationKey
+    defaultFile: string
+    pkg?: RemotePackageAsset
+    requireAvailableSize?: boolean
+  }> = [
+    {
+      platform: 'macos',
+      labelKey: 'downloadClientMacLabel',
+      defaultFile: `Desktop-Workspace-${version}-macos-arm64.dmg`,
+      pkg: manifest?.packages.macos,
+    },
+    {
+      platform: 'windows',
+      labelKey: 'downloadClientWinLabel',
+      defaultFile: `Desktop-Workspace-${version}-x64-setup.exe`,
+      pkg: manifest?.packages.windows,
+    },
+    {
+      platform: 'android',
+      labelKey: 'downloadClientAndroidLabel',
+      defaultFile: `DeepSeek-Chat-${version}-debug.apk`,
+      pkg: manifest?.packages.android,
+      requireAvailableSize: true,
+    },
+  ]
+
+  return (
+    <div className={styles.downloadSection}>
+      <div className={styles.downloadSectionTitle}>
+        {t('downloadClientSectionTitle', { version })}
+      </div>
+      <div className={styles.downloadList}>
+        {rows.map((row) => {
+          const file = row.pkg?.file || row.defaultFile
+          const size = row.pkg?.size ?? 0
+          const urls = row.pkg?.urls?.length ? row.pkg.urls : buildFallbackUrls(version, file)
+          const showDirect = !row.requireAvailableSize || size > 0
+          const primaryUrl = urls[0] ?? ''
+          const mirrorUrl = urls[1] ?? ''
+          return (
+            <div key={row.platform} className={styles.downloadRow}>
+              <div className={styles.downloadInfo}>
+                <span className={styles.downloadName}>{t(row.labelKey)}</span>
+                <span className={styles.downloadMeta}>
+                  {size > 0 ? `${file} · ${formatBytes(size)}` : file}
+                </span>
+              </div>
+              <div className={styles.downloadLinks}>
+                {showDirect && primaryUrl ? (
+                  <>
+                    <a
+                      className={styles.downloadPrimary}
+                      href={primaryUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {t('downloadClientFast')}
+                    </a>
+                    {mirrorUrl ? (
+                      <a
+                        className={styles.downloadSecondary}
+                        href={mirrorUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {t('downloadClientMirror')}
+                      </a>
+                    ) : null}
+                  </>
+                ) : releasesUrl ? (
+                  <a
+                    className={styles.downloadSecondary}
+                    href={releasesUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t('downloadClientReleases')}
+                  </a>
+                ) : null}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function UpdateDialogContent() {
   const t = useTranslate()
   const locale = useSettings((s) => s.locale)
@@ -91,6 +205,14 @@ function UpdateDialogContent() {
   const progress = useAppUpdateStore((s) => s.progress)
   const applyError = useAppUpdateStore((s) => s.applyError)
   const checking = useAppUpdateStore((s) => s.checking)
+  const autoRequested = useRef(false)
+
+  useEffect(() => {
+    if (!manifest && !checking && !autoRequested.current) {
+      autoRequested.current = true
+      void checkForAppUpdates({ manual: false })
+    }
+  }, [manifest, checking])
 
   const busy = applying !== 'none'
   const errorKey = mapApplyErrorKey(applyError)
@@ -266,6 +388,8 @@ function UpdateDialogContent() {
         ) : null}
 
         {errorKey ? <p className={styles.errorBox}>{t(errorKey)}</p> : null}
+
+        <ClientDownloadsSection />
       </div>
     </Modal>
   )
@@ -386,6 +510,8 @@ export function AppUpdateSettingsSection() {
           )}
         </div>
       </details>
+
+      <ClientDownloadsSection />
     </div>
   )
 }
