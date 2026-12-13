@@ -85,6 +85,40 @@ abort.abort(canceled)
 await assert.rejects(reader.read(), (error) => error === canceled)
 assert.deepEqual(nativeRequests.at(-1), { Id: generation.Id, Type: 'cancel' })
 
+const parseForm = new FormData()
+parseForm.set(
+  'document',
+  new Blob([Uint8Array.of(255, 216, 255, 217)], { type: 'image/jpeg' }),
+  'page.jpg'
+)
+const parseUrl = 'https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-parse/parse'
+const bridge = globalThis.window.chrome.webview
+const originalPost = bridge.postMessage
+const posted = Promise.withResolvers()
+bridge.postMessage = (message) => {
+  originalPost(message)
+  posted.resolve(message)
+}
+const parseResponse = fetchWithDesktopNvidia(parseUrl, {
+  ...post,
+  body: parseForm,
+  signal: AbortSignal.timeout(3000),
+})
+const ocr = await Promise.race([posted.promise, parseResponse])
+bridge.postMessage = originalPost
+assert.equal(ocr.Route, 'parse')
+assert.equal(ocr.Authorization, authorization)
+const multipart = await new Response(Buffer.from(ocr.Body, 'base64'), {
+  headers: { 'Content-Type': ocr.ContentType },
+}).formData()
+const page = multipart.get('document')
+assert.equal(page.name, 'page.jpg')
+assert.equal(page.type, 'image/jpeg')
+assert.deepEqual(new Uint8Array(await page.arrayBuffer()), Uint8Array.of(255, 216, 255, 217))
+sendHeaders(ocr.Id, 'application/json')
+sendBody(ocr.Id, '{"content":"recognized","finish_reason":"stop"}')
+assert.equal((await (await parseResponse).json()).content, 'recognized')
+
 const gateway = 'https://gateway.example.invalid/v1'
 await fetchWithDesktopNvidia(gateway + '/models', get)
 await fetchWithDesktopNvidia(NVIDIA_BASE_URL + '/embeddings', post)
@@ -111,12 +145,37 @@ assert.equal(mac.init.headers.get('Authorization'), authorization)
 assert.equal(mac.init.credentials, 'omit')
 assert.equal(mac.init.redirect, 'error')
 assert.equal(mac.init.body, body)
+await fetchWithDesktopNvidia(parseUrl, { ...post, body: parseForm })
+const macParse = webRequests.at(-1)
+assert.equal(macParse.url, NVIDIA_LOCAL_PATH + '/document/parse')
+assert.equal(macParse.init.headers.get('X-Workspace-Relay'), '1')
+assert.equal(macParse.init.body, parseForm)
 
 globalThis.location = { origin: 'https://example.org', hostname: 'example.org', protocol: 'https:' }
 globalThis.window = {}
 await fetchWithDesktopNvidia(NVIDIA_BASE_URL + '/models', get)
 assert.equal(webRequests.at(-1).url, NVIDIA_BASE_URL + '/models')
 assert.deepEqual(normalizeModelConnection(old), old)
+
+const omitCookies = { credentials: 'omit', redirect: 'error' }
+for (const [url, options] of [
+  [NVIDIA_LOCAL_PATH + '/models', get],
+  [location.origin + NVIDIA_LOCAL_PATH + '/models', get],
+  [NVIDIA_LOCAL_PATH + '/chat/completions', post],
+  [NVIDIA_LOCAL_PATH + '/chat/completions', { ...post, headers: {}, body: '{}' }],
+]) {
+  await fetchWithDesktopNvidia(url, { ...options, ...omitCookies })
+  const forwarded = webRequests.at(-1)
+  assert.equal(forwarded.url, url)
+  assert.equal(forwarded.init.credentials, 'same-origin')
+  assert.equal(forwarded.init.redirect, 'error')
+  assert.deepEqual(forwarded.init.headers, options.headers)
+  assert.equal(forwarded.init.body, options.body)
+}
+for (const url of [NVIDIA_BASE_URL + '/models', gateway.replace('/v1', NVIDIA_LOCAL_PATH) + '/models']) {
+  await fetchWithDesktopNvidia(url, { ...get, ...omitCookies })
+  assert.equal(webRequests.at(-1).init.credentials, 'omit')
+}
 
 // A regular browser may use the official endpoint through its own local app server.
 // Probe without a key. A static page or a custom gateway must keep its selected route.

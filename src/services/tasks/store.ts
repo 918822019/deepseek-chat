@@ -132,7 +132,7 @@ async function commit(run: TaskRun, markdown?: string, snapshots: PluginResult[]
 
 export const taskMarkdown = async (id: string) =>
   dirty.get(id)?.markdown ?? (await loadMarkdown(id))
-const withTaskLock = (id: string, action: () => Promise<void>) =>
+const withTaskLock = async (id: string, action: () => Promise<void>) =>
   navigator.locks.request('desktop-task:' + id, { ifAvailable: true }, async (lock) => {
     if (lock) {
       await action()
@@ -152,9 +152,18 @@ function withLocalRuns(stored: TaskRun[]) {
 
 export function initTasks() {
   initialized ??= (async () => {
-    if (!channel) {
-      channel = new BroadcastChannel('desktop-workspace-tasks')
+    if (!channel && typeof BroadcastChannel !== 'undefined') {
+      try {
+        channel = new BroadcastChannel('desktop-workspace-tasks')
+      } catch {
+        // Some WebViews disable cross-window messaging.
+      }
+    }
+    if (channel) {
       channel.onmessage = async ({ data }: MessageEvent<{ changed?: string; stop?: string }>) => {
+        if (!data || typeof data !== 'object') {
+          return
+        }
         if (data.stop) {
           controllers.get(data.stop)?.abort()
         }
@@ -174,7 +183,7 @@ export function initTasks() {
       const stored = await loadRuns()
       set({ runs: withLocalRuns(stored).sort((a, b) => b.createdAt - a.createdAt) })
       for (const run of stored) {
-        if (run.status === 'running') {
+        if (run.status === 'running' && navigator.locks && !dirty.has(run.id) && !controllers.has(run.id)) {
           await withTaskLock(run.id, async () => {
             const latest = await loadRun(run.id)
             if (latest?.status === 'running') {
@@ -202,9 +211,12 @@ export function initTasks() {
           draft = {
             objective: saved.objective,
             files: saved.files.filter((f) => typeof f === 'string'),
-            workspaceId: saved.workspaceId,
-            path: saved.path,
-            basedOn: saved.basedOn,
+            workspaceId: typeof saved.workspaceId === 'string' ? saved.workspaceId : undefined,
+            path: typeof saved.path === 'string' ? saved.path : undefined,
+            basedOn:
+              typeof saved.basedOn?.id === 'string' && typeof saved.basedOn.title === 'string'
+                ? saved.basedOn
+                : undefined,
             includePluginLinks: saved.includePluginLinks !== false,
             research:
               typeof saved.research === 'boolean'
@@ -241,7 +253,9 @@ export function initTasks() {
 export async function retryHistory() {
   set({ historyError: false })
   for (const change of [...dirty.values()]) {
-    await commit(change.run, change.markdown)
+    if (dirty.get(change.run.id) === change) {
+      await commit(change.run, change.markdown)
+    }
   }
   initialized = undefined
   await initTasks()
@@ -336,6 +350,10 @@ type FollowUpResult = 'started' | 'busy' | 'unavailable'
 
 export function followUpTask(threadId: string, followUp?: FollowUp): Promise<FollowUpResult> {
   return new Promise((resolve) => {
+    if (!navigator.locks) {
+      resolve('unavailable')
+      return
+    }
     void navigator.locks
       .request(threadLock(threadId), { ifAvailable: true }, async (lock) => {
         if (!lock) {
@@ -346,7 +364,12 @@ export function followUpTask(threadId: string, followUp?: FollowUp): Promise<Fol
           (item) => item.id === threadId
         )
         const settings = useSettings.getState()
-        if (!thread || !settings.apiKey || (!followUp && !canRetryTask(thread.latest))) {
+        if (
+          !thread ||
+          !settings.apiKey ||
+          settings.modelKeyLoading ||
+          (!followUp && !canRetryTask(thread.latest))
+        ) {
           resolve('unavailable')
           return
         }
@@ -478,8 +501,13 @@ export function startTask() {
   const catalog = researchCatalog(usePlugins.getState().configs)
   const research = researchEnabled(draft, catalog.length > 0)
   const attached = draft.pluginSources?.filter((source) => !research || !source.automatic)
+  if (!navigator.locks) {
+    set({ historyError: true })
+    return
+  }
   if (
     !settings.apiKey ||
+    settings.modelKeyLoading ||
     picking ||
     !workspace ||
     draft.workspaceId !== workspace.id ||
@@ -577,6 +605,7 @@ function launchTask(
       let failure: TranslationMessage = { key: 'taskGenerateFailed' }
       try {
         await commit(run)
+        signal.throwIfAborted()
         const sources: TaskSource[] = []
         const retainedResearch: TaskSource[] = []
         let bytes = 0
@@ -591,6 +620,12 @@ function launchTask(
           }
           sources.push({ name: run.basedOn.title, content, priorDraft: Boolean(thread) })
           bytes = new TextEncoder().encode(content).byteLength
+          if (bytes > activeWorkspace.inputLimit) {
+            throw new ApiError('protocol', {
+              key: 'taskInputLimit',
+              params: { limit: activeWorkspace.inputLimit / 1024 },
+            })
+          }
           run = event(run, { key: 'taskBaseRead', params: { name: run.basedOn.title } })
           await commit(run)
         }
@@ -599,7 +634,10 @@ function launchTask(
           signal.throwIfAborted()
           const name = sourceLabel(source)
           failure = { key: 'pluginSourceMissing', params: { name } }
-          const content = await loadPluginSource(source.id)
+          const pendingSource = thread?.turns
+            .flatMap((turn) => dirty.get(turn.id)?.snapshots ?? [])
+            .find((snapshot) => snapshot.id === source.id)
+          const content = pendingSource?.text ?? (await loadPluginSource(source.id))
           if (!content) {
             if (!thread || !run.basedOn) {
               throw new Error('Plugin result unavailable')
@@ -666,6 +704,7 @@ function launchTask(
         sources.push(...retainedResearch)
         failure = { key: 'taskGenerateFailed' }
         if (research) {
+          const beforeResearch = sources.length
           const warnings = await researchTask({
             apiKey,
             provider: endpoint,
@@ -708,7 +747,7 @@ function launchTask(
             },
           })
           signal.throwIfAborted()
-          run = { ...run, researchDone: sources.length > 0, researchWarnings: warnings }
+          run = { ...run, researchDone: sources.length > beforeResearch, researchWarnings: warnings }
           await commit(run)
         }
         if (!sources.length) {
@@ -783,7 +822,9 @@ function launchTask(
             .slice(0, 80) || run.title
         run = event(run, { key: 'taskDraftReady' }, { status: 'unsaved', title, hasMarkdown: true })
         await commit(run, markdown)
-        await writeDocument(run, markdown)
+        if (!signal.aborted) {
+          await writeDocument(run, markdown)
+        }
       } catch (cause) {
         const error: TranslationMessage = signal.aborted
           ? { key: 'taskStopped' }

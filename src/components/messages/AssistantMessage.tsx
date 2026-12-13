@@ -1,11 +1,22 @@
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
-import { memo, useMemo } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { IconBookOutline16, IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
 import { searchSummary, sourceExtract } from '../../services/chat/research.js'
-import { continueReply, regenerateReply, useChatStore, type SearchRetry } from '../../services/chat/store.js'
+import { supportsDesktopProxy } from '../../services/desktopProxy.js'
+import { useSettings } from '../../services/settings.js'
+import { DesktopProxyField } from '../settings/DesktopProxyField.js'
+import { ModelPicker } from '../settings/ModelPicker.js'
+import { Modal } from '../base/Modal.js'
+import {
+  continueReply,
+  newChat,
+  regenerateReply,
+  useChatStore,
+  type SearchRetry,
+} from '../../services/chat/store.js'
 import type { StudyTrack } from '../../services/chat/study.js'
 import { excerptNote, isNoteReply } from '../../services/notebook/organize.js'
 import { openNotebook } from '../notebook/notebookState.js'
@@ -55,6 +66,8 @@ export const AssistantMessage = memo(function AssistantMessage({
   const t = useTranslate()
   const view = useReplyView(message, streaming)
   const panelEntry = useSearchPanel((state) => state.entry)
+  const [proxyOpen, setProxyOpen] = useState(false)
+  const modelKeyLoading = useSettings((s) => s.modelKeyLoading)
   const notice = streaming ? null : describeReply(message)
   // 安全拒绝：已下发的思考与正文按协议丢弃，只显示模板答复。
   const refused = message.stopReason === 'refusal'
@@ -67,6 +80,14 @@ export const AssistantMessage = memo(function AssistantMessage({
   const research = message.pluginResearch
   const researchStatus = research && searchSummary(research, streaming)
   const pluginSources = research?.sources
+  const showResearch = Boolean(
+    research &&
+    (streaming ||
+      Boolean(pluginSources?.length) ||
+      message.status !== 'error' ||
+      Boolean(responseText) ||
+      message.error?.localMessage?.key === 'chatSearchEmptyAnswer')
+  )
   const referenceLinks = useMemo(
     () =>
       new Map(
@@ -100,11 +121,23 @@ export const AssistantMessage = memo(function AssistantMessage({
       showToast(issue)
       return
     }
+    if (!Object.hasOwn(useChatStore.getState().streaming, sessionId)) {
+      showToast({ key: 'chatActionFailed', type: 'error' })
+      return
+    }
+    showToast({ key: 'chatRegenerating' })
     stopReadAloud()
   }
   return (
     <div className={styles.message} data-chat-message={message.id} tabIndex={-1}>
-      {research && researchStatus && (
+      {message.provider && message.model ? (
+        <div className={styles.modelHeader}>
+          <span className={styles.replyModel} title={message.model}>
+            {modelName(message.model)}
+          </span>
+        </div>
+      ) : null}
+      {showResearch && research && researchStatus && (
         <details className={styles.pluginActivity}>
           <summary aria-label={t('chatPluginActivity')}>
             {message.studyTrack === 'civil-service' && streaming && research.status === 'searching'
@@ -138,7 +171,7 @@ export const AssistantMessage = memo(function AssistantMessage({
         />
       ) : null}
       {waiting ? (
-        <div className={styles.waiting}>
+        <div className={styles.waiting} role="status" aria-label={t('sessionGenerating')}>
           {[0, 1, 2].map((index) => (
             <span key={index} className={styles.waitingDot} />
           ))}
@@ -153,7 +186,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           disableLink={false}
         />
       ) : notice ? (
-        <div className={styles.notice}>
+        <div className={styles.notice} role="status">
           <IconWarningOutline16 />
           <span>
             {notice.text}
@@ -182,11 +215,59 @@ export const AssistantMessage = memo(function AssistantMessage({
                 </a>
               </>
             ) : null}
+            {notice.action === 'newChat' && (
+              <button type="button" className={styles.noticeAction} onClick={newChat}>
+                {t('newChat')}
+              </button>
+            )}
+            {(notice.action === 'retry' ||
+              notice.action === 'network' ||
+              notice.action === 'switchModel') && (
+              <span className={styles.recoveryActions}>
+                {notice.action === 'network' && (
+                  <button
+                    type="button"
+                    className={styles.noticeAction}
+                    onClick={() => {
+                      if (supportsDesktopProxy()) {
+                        setProxyOpen(true)
+                      } else {
+                        openSettings('connection')
+                      }
+                    }}
+                  >
+                    {t(supportsDesktopProxy() ? 'checkDesktopProxy' : 'checkModelConnection')}
+                  </button>
+                )}
+                {notice.action === 'switchModel' && (
+                  <ModelPicker
+                    actionLabel={t('switchReplyModel')}
+                    disabled={busy}
+                    showNativeSearch
+                  />
+                )}
+                <button
+                  type="button"
+                  className={styles.noticeAction}
+                  disabled={busy || modelKeyLoading}
+                  onClick={() => regenerate()}
+                >
+                  {t('retry')}
+                </button>
+              </span>
+            )}
           </span>
         </div>
       ) : null}
+      {proxyOpen && (
+        <Modal title={t('desktopProxy')} closable onClose={() => setProxyOpen(false)}>
+          <DesktopProxyField />
+        </Modal>
+      )}
       {!streaming && !refused && view.searchResults.length > 0 ? (
-        <div
+        <button
+          type="button"
+          aria-expanded={panelEntry === summaryEntry}
           className={clsx(styles.summary, panelEntry === summaryEntry && styles.summaryActive)}
           onClick={() => toggleSearchPanel(summaryEntry, view.searchResults)}
         >
@@ -197,7 +278,7 @@ export const AssistantMessage = memo(function AssistantMessage({
               { count: view.searchResults.length }
             )}
           </span>
-        </div>
+        </button>
       ) : null}
       {!!pluginSources?.length && (
         <div className={styles.pluginSources}>
@@ -239,7 +320,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           </ol>
         </div>
       )}
-      {research && !streaming && !refused && (
+      {showResearch && research && !streaming && !refused && (
         <div className={styles.pluginActions}>
           {!!pluginSources?.length && (
             <Button
@@ -273,7 +354,10 @@ export const AssistantMessage = memo(function AssistantMessage({
                 onClick={() => {
                   const session = useChatStore.getState().sessionCache[sessionId]
                   if (session) {
-                    openNotebook({ page: 'edit', ...excerptNote(session, message, answer.text, studyTrack) })
+                    openNotebook({
+                      page: 'edit',
+                      ...excerptNote(session, message, answer.text, studyTrack),
+                    })
                   }
                 }}
               />
@@ -286,15 +370,10 @@ export const AssistantMessage = memo(function AssistantMessage({
               icon={<IconRefreshOutline16 />}
               tooltip={t('regenerate')}
               tooltipPlacement="bottom"
-              disabled={busy || refused}
+              disabled={busy || refused || modelKeyLoading}
               onClick={() => regenerate()}
             />
           </div>
-          {message.provider && message.model && (
-            <span className={styles.replyModel} title={message.model}>
-              {modelName(message.model)}
-            </span>
-          )}
           {isLast && canContinueReply(message) ? (
             <Button
               variant="outlined"

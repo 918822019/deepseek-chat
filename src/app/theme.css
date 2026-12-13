@@ -1,28 +1,98 @@
 :root {
-  --dsw-font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI',
-    'Microsoft YaHei', Roboto, 'Noto Sans CJK SC', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans:
+    'Inter', 'MiSans', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC',
+    'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
+  --dsw-font-family: var(--font-sans);
   font-variant-ligatures: no-contextual;
 }
 
+html[data-font='default'] {
+  --font-sans:
+    'Inter', 'MiSans', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC',
+    'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
+}
+
+html[data-font='notosans'] {
+  --font-sans: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+}
+
 body {
+  --focus-ring: 0 0 0 3px var(--accent-soft);
+  --radius-control: 9px;
+  --radius-panel: 16px;
   --ds-control-height-xl: 44px;
   --ds-control-height-l: 40px;
   --ds-control-height-m: 36px;
   --ds-control-height-s: 32px;
   --ds-control-height-xs: 28px;
 
-  --ds-font-size-m: 14px;
+  --ds-font-size-m: 14.5px;
 
   --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
 
-  --ds-font-family-code:
-    Menlo, Monaco, Consolas, 'Cascadia Mono', 'Ubuntu Mono', 'DejaVu Sans Mono', 'Liberation Mono',
-    'JetBrains Mono', 'Fira Code', Cousine, 'Roboto Mono', 'Courier New', Courier, sans-serif,
-    system-ui;
+  --ds-font-family-code: var(--font-mono);
 
-  --ds-transition-duration: 0.2s;
-  --ds-transition-duration-slow: 0.3s;
+  --ds-transition-duration: 0.16s;
+  --ds-transition-duration-slow: 0.28s;
+}
+
+:root,
+[data-theme='light'] {
+  --scrim: rgb(18 24 40 / 32%);
+  --bg-sidebar: #f2f1ed;
+  --bg-main: #fbfaf7;
+  --bg-surface: #ffffff;
+  --bg-elevated: #eeede8;
+  --bg-hover: rgba(24, 24, 27, 0.045);
+  --bg-active: rgba(24, 24, 27, 0.08);
+  --border: rgba(24, 24, 27, 0.085);
+  --border-strong: rgba(24, 24, 27, 0.16);
+  --text: #20232c;
+  --text-sec: #535967;
+  --text-mut: #6f7480;
+  --accent: #315fd5;
+  --accent-soft: rgba(49, 95, 213, 0.1);
+  --accent-border: rgba(49, 95, 213, 0.28);
+  --ok: #137749;
+  --ok-soft: rgba(30, 155, 97, 0.11);
+  --warn: #996009;
+  --warn-soft: rgba(200, 129, 18, 0.12);
+  --err: #be393e;
+  --err-soft: rgba(217, 72, 72, 0.11);
+  --btn-fg: #ffffff;
+  --btn-bg: #20232c;
+  --shadow-card: 0 8px 28px -12px rgb(40 44 60 / 14%), 0 2px 4px rgb(40 44 60 / 4%);
+  --shadow-pop: 0 18px 42px -10px rgba(24, 24, 27, 0.16), 0 0 0 1px rgba(24, 24, 27, 0.08);
+}
+
+[data-theme='dark'],
+body[data-ds-dark-theme] {
+  --scrim: rgb(4 8 16 / 62%);
+  --bg-sidebar: #10151f;
+  --bg-main: #151b27;
+  --bg-surface: #1e2736;
+  --bg-elevated: #283345;
+  --bg-hover: rgba(255, 255, 255, 0.045);
+  --bg-active: rgba(255, 255, 255, 0.08);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --text: #edf1f8;
+  --text-sec: #b7c2d4;
+  --text-mut: #929fb5;
+  --accent: #92b4ff;
+  --accent-soft: rgba(122, 162, 255, 0.13);
+  --accent-border: rgba(122, 162, 255, 0.34);
+  --ok: #3fc083;
+  --ok-soft: rgba(63, 192, 131, 0.13);
+  --warn: #e6a93b;
+  --warn-soft: rgba(230, 169, 59, 0.14);
+  --err: #ff9292;
+  --err-soft: rgba(240, 104, 104, 0.14);
+  --btn-fg: #10151f;
+  --btn-bg: #edf1f8;
+  --shadow-card: 0 10px 30px -12px rgb(0 0 0 / 42%);
+  --shadow-pop: 0 20px 48px -10px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.09);
 }
 
 body {
@@ -31,223 +101,80 @@ body {
   --dsw-static-amber-500: rgb(245, 158, 11);
   --dsw-static-amber-600: rgb(221, 134, 41);
   --dsw-static-amber-900: rgb(39, 36, 31);
-  --dsw-static-blue-100: rgb(228, 237, 253);
-  --dsw-static-blue-200: rgb(211, 226, 255);
-  --dsw-static-blue-300: rgb(183, 200, 254);
-  --dsw-static-blue-400: rgb(103, 158, 254);
-  --dsw-static-blue-450: rgb(86, 134, 254);
-  --dsw-static-blue-500: rgb(57, 100, 254);
-  --dsw-static-blue-50: rgb(237, 243, 254);
-  --dsw-static-blue-600: rgb(72, 104, 178);
-  --dsw-static-blue-800: rgb(52, 65, 91);
-  --dsw-static-blue-900: rgb(40, 49, 66);
-  --dsw-static-green-100: rgb(230, 250, 237);
-  --dsw-static-green-400: rgb(78, 209, 126);
-  --dsw-static-green-500: rgb(34, 197, 94);
-  --dsw-static-green-900: rgb(35, 60, 44);
-  --dsw-static-neutral-850: rgb(33, 33, 35);
-  --dsw-static-neutral-bluish-00: rgb(255, 255, 255);
-  --dsw-static-neutral-bluish-1000: rgb(15, 17, 21);
-  --dsw-static-neutral-bluish-100: rgb(235, 238, 242);
-  --dsw-static-neutral-bluish-150: rgb(233, 236, 242);
-  --dsw-static-neutral-bluish-200: rgb(225, 229, 238);
-  --dsw-static-neutral-bluish-300: rgb(207, 211, 214);
-  --dsw-static-neutral-bluish-400: rgb(173, 178, 184);
-  --dsw-static-neutral-bluish-50: rgb(249, 250, 251);
-  --dsw-static-neutral-bluish-600: rgb(129, 133, 140);
-  --dsw-static-neutral-bluish-60: rgb(245, 246, 247);
-  --dsw-static-neutral-bluish-700: rgb(97, 102, 107);
-  --dsw-static-neutral-bluish-750: rgb(67, 69, 74);
-  --dsw-static-neutral-bluish-75: rgb(241, 243, 245);
-  --dsw-static-neutral-bluish-800: rgb(53, 54, 56);
-  --dsw-static-neutral-bluish-850: rgb(44, 44, 46);
-  --dsw-static-neutral-bluish-900: rgb(27, 27, 28);
-  --dsw-static-neutral-bluish-950: rgb(21, 21, 23);
-  --dsw-static-neutral-100: rgb(245, 245, 245);
-  --dsw-static-neutral-300: rgb(212, 212, 212);
-  --dsw-static-neutral-550: rgb(101, 103, 107);
-  --dsw-static-red-400: rgb(242, 90, 90);
-  --dsw-static-red-600: rgb(236, 19, 19);
-}
+  --dsw-static-blue-400: #92b4ff;
+  --dsw-static-blue-450: #315fd5;
+  --dsw-static-blue-500: #315fd5;
+  --dsw-static-green-400: #3fc083;
+  --dsw-static-green-500: #137749;
+  --dsw-static-neutral-bluish-00: #ffffff;
+  --dsw-static-neutral-100: #edf1f8;
+  --dsw-static-red-400: #ff9292;
+  --dsw-static-red-600: #be393e;
 
-body[data-ds-dark-theme] {
-  --dsw-static-amber-100: rgb(254, 245, 231);
-  --dsw-static-amber-400: rgb(247, 173, 49);
-  --dsw-static-amber-500: rgb(245, 158, 11);
-  --dsw-static-amber-600: rgb(221, 134, 41);
-  --dsw-static-amber-900: rgb(39, 36, 31);
-  --dsw-static-blue-100: rgb(228, 237, 253);
-  --dsw-static-blue-200: rgb(211, 226, 255);
-  --dsw-static-blue-300: rgb(183, 200, 254);
-  --dsw-static-blue-400: rgb(103, 158, 254);
-  --dsw-static-blue-450: rgb(86, 134, 254);
-  --dsw-static-blue-500: rgb(57, 100, 254);
-  --dsw-static-blue-50: rgb(237, 243, 254);
-  --dsw-static-blue-600: rgb(72, 104, 178);
-  --dsw-static-blue-800: rgb(52, 65, 91);
-  --dsw-static-blue-900: rgb(40, 49, 66);
-  --dsw-static-green-100: rgb(230, 250, 237);
-  --dsw-static-green-400: rgb(78, 209, 126);
-  --dsw-static-green-500: rgb(34, 197, 94);
-  --dsw-static-green-900: rgb(35, 60, 44);
-  --dsw-static-neutral-850: rgb(33, 33, 35);
-  --dsw-static-neutral-bluish-00: rgb(255, 255, 255);
-  --dsw-static-neutral-bluish-1000: rgb(15, 17, 21);
-  --dsw-static-neutral-bluish-100: rgb(235, 238, 242);
-  --dsw-static-neutral-bluish-150: rgb(233, 236, 242);
-  --dsw-static-neutral-bluish-200: rgb(225, 229, 238);
-  --dsw-static-neutral-bluish-300: rgb(207, 211, 214);
-  --dsw-static-neutral-bluish-400: rgb(173, 178, 184);
-  --dsw-static-neutral-bluish-50: rgb(249, 250, 251);
-  --dsw-static-neutral-bluish-600: rgb(129, 133, 140);
-  --dsw-static-neutral-bluish-60: rgb(249, 250, 251);
-  --dsw-static-neutral-bluish-700: rgb(97, 102, 107);
-  --dsw-static-neutral-bluish-750: rgb(67, 69, 74);
-  --dsw-static-neutral-bluish-75: rgb(241, 243, 245);
-  --dsw-static-neutral-bluish-800: rgb(53, 54, 56);
-  --dsw-static-neutral-bluish-850: rgb(44, 44, 46);
-  --dsw-static-neutral-bluish-900: rgb(27, 27, 28);
-  --dsw-static-neutral-bluish-950: rgb(21, 21, 23);
-  --dsw-static-neutral-100: rgb(245, 245, 245);
-  --dsw-static-neutral-300: rgb(212, 212, 212);
-  --dsw-static-neutral-550: rgb(101, 103, 107);
-  --dsw-static-red-400: rgb(242, 90, 90);
-  --dsw-static-red-600: rgb(236, 19, 19);
+  --dsw-alias-bg-base: var(--bg-main);
+  --dsw-alias-bg-layer-2: var(--bg-surface);
+  --dsw-alias-bg-layer-3: var(--bg-elevated);
+  --dsw-alias-bg-skeleton: var(--bg-elevated);
+  --dsw-alias-border-inverted: var(--border);
+  --dsw-alias-border-l1: var(--border);
+  --dsw-alias-border-l2-darkmode-thin: var(--border);
+  --dsw-alias-border-l2: var(--border);
+  --dsw-alias-border-l3: var(--border-strong);
+  --dsw-alias-brand-primary-invert: var(--accent);
+  --dsw-alias-brand-primary: var(--accent);
+  --dsw-alias-brand-text: var(--accent);
+  --dsw-alias-button-contrast-fill: var(--text-sec);
+  --dsw-alias-button-elevated-fill: var(--bg-elevated);
+  --dsw-alias-button-ghost-active-border: var(--accent-border);
+  --dsw-alias-button-ghost-active-fill: var(--accent-soft);
+  --dsw-alias-button-ghost-active-hover: var(--accent-soft);
+  --dsw-alias-button-primary-fill: var(--btn-bg);
+  --dsw-alias-button-primary-hover: var(--btn-bg);
+  --dsw-alias-interactive-bg-active: var(--bg-active);
+  --dsw-alias-interactive-bg-hover-danger: var(--err-soft);
+  --dsw-alias-interactive-bg-hover: var(--bg-hover);
+  --dsw-alias-interactive-bg-hover-accent: var(--bg-active);
+  --dsw-alias-label-caption: var(--text-mut);
+  --dsw-alias-label-dimmed: var(--border-strong);
+  --dsw-alias-label-primary-foreground: var(--btn-fg);
+  --dsw-alias-label-primary-inverted: var(--btn-fg);
+  --dsw-alias-label-primary: var(--text);
+  --dsw-alias-label-secondary: var(--text-sec);
+  --dsw-alias-label-tertiary: var(--text-mut);
+  --dsw-alias-markdown-citation: var(--bg-active);
+  --dsw-alias-markdown-code-block-banner: var(--bg-elevated);
+  --dsw-alias-markdown-code-block: var(--bg-surface);
+  --dsw-alias-markdown-inline-code: var(--bg-elevated);
+  --dsw-alias-markdown-placeholder: var(--bg-elevated);
+  --dsw-alias-markdown-tag: var(--bg-elevated);
+  --dsw-alias-state-error-primary: var(--err);
+  --dsw-alias-state-error-secondary: var(--err);
+  --dsw-alias-toast-bg: var(--bg-surface);
+  --dsw-specific-bubble: var(--bg-elevated);
+  --dsw-specific-input-major: var(--bg-surface);
+  --dsw-specific-login-input: var(--bg-elevated);
+  --dsw-specific-menu: var(--bg-surface);
+  --dsw-alias-tooltip-bg: var(--bg-elevated);
+  --dsw-specific-selector: var(--bg-elevated);
+  --dsw-specific-sidebar-fill: var(--bg-sidebar);
+  --dsw-specific-sidebar-nav-item-active-accent: var(--accent-soft);
+  --dsw-specific-sidebar-nav-item-hover: var(--bg-hover);
+  --dsw-shadow-lv3: var(--shadow-pop);
 }
 
 body {
-  --dsw-alias-bg-base: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-bg-layer-2: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-bg-layer-3: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-bg-skeleton: rgba(0, 0, 0, 0.04);
-  --dsw-alias-border-inverted: rgba(0, 0, 0, 0);
-  --dsw-alias-border-l1: rgba(0, 0, 0, 0.04);
-  --dsw-alias-border-l2-darkmode-thin: rgba(0, 0, 0, 0.1);
-  --dsw-alias-border-l2: rgba(0, 0, 0, 0.1);
-  --dsw-alias-border-l3: rgba(0, 0, 0, 0.12);
-  --dsw-alias-brand-primary-invert: var(--dsw-static-blue-500);
-  --dsw-alias-brand-primary: var(--dsw-static-blue-500);
-  --dsw-alias-brand-text: var(--dsw-static-blue-500);
-  --dsw-alias-button-contrast-fill: var(--dsw-static-neutral-bluish-700);
-  --dsw-alias-button-elevated-fill: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-button-ghost-active-border: var(--dsw-static-blue-300);
-  --dsw-alias-button-ghost-active-fill: var(--dsw-static-blue-50);
-  --dsw-alias-button-ghost-active-hover: var(--dsw-static-blue-100);
-  --dsw-alias-button-primary-fill: var(--dsw-alias-brand-primary);
-  --dsw-alias-button-primary-hover: var(--dsw-static-blue-450);
-  --dsw-alias-interactive-bg-active: rgba(38, 49, 72, 0.1);
-  --dsw-alias-interactive-bg-hover-danger: rgba(236, 19, 19, 0.05);
-  --dsw-alias-interactive-bg-hover: rgba(38, 49, 72, 0.06);
-  --dsw-alias-interactive-bg-hover-accent: rgba(38, 49, 72, 0.14);
-  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-400);
-  --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-200);
-  --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-label-primary-inverted: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-1000);
-  --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-700);
-  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-600);
-  --dsw-alias-markdown-citation: var(--dsw-static-neutral-bluish-100);
-  --dsw-alias-markdown-code-block-banner: var(--dsw-static-neutral-bluish-50);
-  --dsw-alias-markdown-code-block: var(--dsw-static-neutral-bluish-50);
-  --dsw-alias-markdown-inline-code: var(--dsw-static-neutral-bluish-100);
-  --dsw-alias-markdown-placeholder: var(--dsw-static-neutral-bluish-60);
-  --dsw-alias-markdown-tag: var(--dsw-static-neutral-bluish-75);
-  --dsw-alias-state-error-primary: var(--dsw-static-red-600);
-  --dsw-alias-state-error-secondary: var(--dsw-static-red-400);
-  --dsw-alias-toast-bg: var(--dsw-static-neutral-bluish-800);
-  --dsw-specific-bubble: var(--dsw-static-blue-50);
-  --dsw-specific-input-major: var(--dsw-static-neutral-bluish-00);
-  --dsw-specific-login-input: var(--dsw-static-neutral-bluish-50);
-  --dsw-specific-menu: var(--dsw-alias-bg-layer-3);
-  --dsw-alias-tooltip-bg: var(--dsw-static-neutral-bluish-850);
-  --dsw-specific-selector: var(--dsw-static-neutral-bluish-75);
-  --dsw-specific-sidebar-fill: var(--dsw-static-neutral-bluish-50);
-  --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-static-blue-100);
-  --dsw-specific-sidebar-nav-item-hover: var(--dsw-static-neutral-bluish-75);
-}
-
-body[data-ds-dark-theme] {
-  --dsw-alias-bg-base: var(--dsw-static-neutral-bluish-950);
-  --dsw-alias-bg-layer-2: var(--dsw-static-neutral-bluish-850);
-  --dsw-alias-bg-layer-3: var(--dsw-static-neutral-bluish-800);
-  --dsw-alias-bg-skeleton: rgba(255, 255, 255, 0.08);
-  --dsw-alias-border-inverted: rgba(255, 255, 255, 0.06);
-  --dsw-alias-border-l1: rgba(255, 255, 255, 0.06);
-  --dsw-alias-border-l2-darkmode-thin: rgba(255, 255, 255, 0.06);
-  --dsw-alias-border-l2: rgba(255, 255, 255, 0.12);
-  --dsw-alias-border-l3: rgba(255, 255, 255, 0.16);
-  --dsw-alias-brand-primary-invert: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-brand-primary: var(--dsw-static-blue-450);
-  --dsw-alias-brand-text: var(--dsw-static-blue-400);
-  --dsw-alias-button-contrast-fill: var(--dsw-static-neutral-bluish-50);
-  --dsw-alias-button-elevated-fill: var(--dsw-static-neutral-bluish-750);
-  --dsw-alias-button-ghost-active-border: var(--dsw-static-blue-600);
-  --dsw-alias-button-ghost-active-fill: var(--dsw-static-blue-900);
-  --dsw-alias-button-ghost-active-hover: var(--dsw-static-blue-800);
-  --dsw-alias-button-primary-fill: var(--dsw-alias-brand-primary);
-  --dsw-alias-button-primary-hover: var(--dsw-static-blue-500);
-  --dsw-alias-interactive-bg-active: rgba(255, 255, 255, 0.14);
-  --dsw-alias-interactive-bg-hover-danger: rgba(242, 90, 90, 0.15);
-  --dsw-alias-interactive-bg-hover: rgba(255, 255, 255, 0.08);
-  --dsw-alias-interactive-bg-hover-accent: rgba(255, 255, 255, 0.24);
-  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-600);
-  --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-750);
-  --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-label-primary-inverted: var(--dsw-static-neutral-bluish-800);
-  --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-50);
-  --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-300);
-  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-400);
-  --dsw-alias-markdown-citation: var(--dsw-static-neutral-bluish-800);
-  --dsw-alias-markdown-code-block-banner: var(--dsw-static-neutral-bluish-850);
-  --dsw-alias-markdown-code-block: var(--dsw-static-neutral-bluish-900);
-  --dsw-alias-markdown-inline-code: var(--dsw-static-neutral-bluish-850);
-  --dsw-alias-markdown-placeholder: var(--dsw-static-neutral-bluish-850);
-  --dsw-alias-markdown-tag: var(--dsw-static-neutral-bluish-850);
-  --dsw-alias-state-error-primary: var(--dsw-static-red-400);
-  --dsw-alias-state-error-secondary: var(--dsw-static-red-400);
-  --dsw-alias-toast-bg: var(--dsw-static-neutral-bluish-750);
-  --dsw-specific-bubble: var(--dsw-static-neutral-bluish-850);
-  --dsw-specific-input-major: var(--dsw-static-neutral-bluish-850);
-  --dsw-specific-login-input: var(--dsw-static-neutral-bluish-900);
-  --dsw-specific-menu: var(--dsw-alias-bg-layer-3);
-  --dsw-alias-tooltip-bg: var(--dsw-static-neutral-bluish-750);
-  --dsw-specific-selector: var(--dsw-static-neutral-bluish-750);
-  --dsw-specific-sidebar-fill: var(--dsw-static-neutral-bluish-900);
-  --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-static-neutral-bluish-800);
-  --dsw-specific-sidebar-nav-item-hover: var(--dsw-static-neutral-bluish-850);
-}
-
-body {
-  --dsw-shadow-lv3:
-    0 0 1px 0 rgba(0, 0, 0, 0.2), 0 0 4px 0 rgba(0, 0, 0, 0.02), 0 12px 32px 0 rgba(0, 0, 0, 0.08);
-}
-
-body {
-  --dsw-font-markdown-h1: 700 24px/34px var(--dsw-font-family);
-
-  --dsw-font-markdown-h2: 700 22px/32px var(--dsw-font-family);
-
-  --dsw-font-markdown-h3: 700 20px/30px var(--dsw-font-family);
-
-  --dsw-font-markdown-h4: 600 16px/28px var(--dsw-font-family);
-
-  --dsw-font-markdown-base: 16px/28px var(--dsw-font-family);
-
-  --dsw-font-markdown-base-strong: 600 16px/28px var(--dsw-font-family);
-
-  --dsw-font-markdown-table: 15px/25px var(--dsw-font-family);
-
-  --dsw-font-markdown-table-head: 500 15px/25px var(--dsw-font-family);
-
-  --dsw-font-markdown-small: 14px/24px var(--dsw-font-family);
-
-  --dsw-font-markdown-small-strong: 600 14px/24px var(--dsw-font-family);
-
-  --dsw-font-markdown-code: 14px/22px var(--ds-font-family-code);
-
-  --dsw-font-markdown-code-block: 13px/22px var(--ds-font-family-code);
-
-  --dsw-font-s-strong-14: 500 14px/22px var(--dsw-font-family);
-
-  --dsw-font-xs-13: 13px/20px var(--dsw-font-family);
+  --dsw-font-markdown-h1: 650 22px/32px var(--dsw-font-family);
+  --dsw-font-markdown-h2: 650 19px/28px var(--dsw-font-family);
+  --dsw-font-markdown-h3: 650 17px/26px var(--dsw-font-family);
+  --dsw-font-markdown-h4: 600 15.5px/24px var(--dsw-font-family);
+  --dsw-font-markdown-base: 15.5px/1.78 var(--dsw-font-family);
+  --dsw-font-markdown-base-strong: 600 15.5px/1.78 var(--dsw-font-family);
+  --dsw-font-markdown-table: 13.5px/1.6 var(--dsw-font-family);
+  --dsw-font-markdown-table-head: 550 13.5px/1.6 var(--dsw-font-family);
+  --dsw-font-markdown-small: 13px/1.6 var(--dsw-font-family);
+  --dsw-font-markdown-small-strong: 600 13px/1.6 var(--dsw-font-family);
+  --dsw-font-markdown-code: 13px/1.65 var(--ds-font-family-code);
+  --dsw-font-markdown-code-block: 13px/1.65 var(--ds-font-family-code);
+  --dsw-font-s-strong-14: 600 14px/20px var(--dsw-font-family);
+  --dsw-font-xs-13: 12.5px/19px var(--dsw-font-family);
 }

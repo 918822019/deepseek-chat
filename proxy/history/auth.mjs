@@ -18,9 +18,12 @@ export async function personalId(token, secret) {
     : null
 }
 
+function bearerToken(request) {
+  return /^Bearer +([^\s,]+)$/i.exec(request.headers.get('Authorization') ?? '')?.[1]
+}
+
 export function owner(request, secret) {
-  const bearer = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')
-  return personalId(bearer?.[1], secret)
+  return personalId(bearerToken(request), secret)
 }
 
 export async function signHex(secret, message) {
@@ -33,6 +36,21 @@ export async function signHex(secret, message) {
 export const loginLifetime = 8 * 60 * 60
 export const cookieName = '__Secure-civil-report'
 const readerScope = 'deepseek-report/reader-session/v1/'
+const appScope = 'deepseek-report/app-session/v1/'
+
+export async function reportAppSession(id, secret) {
+  const data = id + '.' + (Math.floor(Date.now() / 1000) + loginLifetime)
+  return 'r1.' + data + '.' + (await signHex(secret, appScope + data))
+}
+
+export async function reportAppOwner(request, secret) {
+  const match = /^r1\.([a-f0-9]{32})\.(\d{10})\.([a-f0-9]{64})$/.exec(
+    bearerToken(request) ?? ''
+  )
+  if (!match || Number(match[2]) <= Math.floor(Date.now() / 1000)) return null
+  const valid = await verify(secret, appScope + match[1] + '.' + match[2], match[3])
+  return valid ? match[1] : null
+}
 
 export async function readerSession(id, secret) {
   const data = id + '.' + (Math.floor(Date.now() / 1000) + loginLifetime)
@@ -40,10 +58,12 @@ export async function readerSession(id, secret) {
 }
 
 export async function signedInReader(request, secret) {
-  const cookie = (request.headers.get('Cookie') ?? '')
+  const cookies = (request.headers.get('Cookie') ?? '')
     .split(';')
     .map((part) => part.trim())
-    .find((part) => part.startsWith(cookieName + '='))
+    .filter((part) => part.startsWith(cookieName + '='))
+  if (cookies.length !== 1) return null
+  const [cookie] = cookies
   const match = /^([a-f0-9]{32})\.(\d{10})\.([a-f0-9]{64})$/.exec(
     cookie?.slice(cookieName.length + 1) ?? ''
   )

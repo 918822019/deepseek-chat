@@ -10,6 +10,59 @@ export const MAX_SECONDS = 120
 
 const BUFFER_SIZE = 4096
 
+const createRecordingContext = (): AudioContext => {
+  try {
+    return new AudioContext({ sampleRate: SAMPLE_RATE })
+  } catch {
+    return new AudioContext()
+  }
+}
+
+/** 将录音采样按实际采样率线性重采样为 16 kHz 单声道并裁剪至最长时长 */
+export const downsampleTo16k = (
+  chunks: readonly Float32Array[],
+  totalLength: number,
+  inputRate: number
+): Float32Array => {
+  const safeInputRate = inputRate > 0 ? inputRate : SAMPLE_RATE
+  const maxInputSamples = Math.min(totalLength, Math.floor(MAX_SECONDS * safeInputRate))
+  if (maxInputSamples <= 0 || chunks.length === 0) {
+    return new Float32Array(0)
+  }
+
+  const merged = new Float32Array(maxInputSamples)
+  let offset = 0
+  for (const chunk of chunks) {
+    const remaining = maxInputSamples - offset
+    if (remaining <= 0) {
+      break
+    }
+    const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk
+    merged.set(slice, offset)
+    offset += slice.length
+  }
+
+  if (safeInputRate === SAMPLE_RATE) {
+    return merged
+  }
+
+  const ratio = safeInputRate / SAMPLE_RATE
+  const outLength = Math.min(
+    MAX_SECONDS * SAMPLE_RATE,
+    Math.max(1, Math.floor(maxInputSamples / ratio))
+  )
+  const output = new Float32Array(outLength)
+  for (let i = 0; i < outLength; i++) {
+    const srcPos = i * ratio
+    const index = Math.floor(srcPos)
+    const frac = srcPos - index
+    const s0 = merged[index] ?? 0
+    const s1 = merged[Math.min(index + 1, maxInputSamples - 1)] ?? s0
+    output[i] = s0 + (s1 - s0) * frac
+  }
+  return output
+}
+
 export type Recording = {
   /** 停止录音并返回 WAV；没有采到声音时返回 null */
   stop: () => Promise<Blob | null>
@@ -53,7 +106,9 @@ export const startRecording = async (onLimit: () => void): Promise<Recording> =>
   }
 
   try {
-    context = new AudioContext({ sampleRate: SAMPLE_RATE })
+    context = createRecordingContext()
+    const inputRate = context.sampleRate || SAMPLE_RATE
+    const maxInputSamples = Math.floor(MAX_SECONDS * inputRate)
     source = context.createMediaStreamSource(stream)
     processor = context.createScriptProcessor(BUFFER_SIZE, 1, 1)
     // 频谱分析用：串在录音链路中间（原样透传），WebKit 不会处理未连到输出的分析节点
@@ -67,9 +122,10 @@ export const startRecording = async (onLimit: () => void): Promise<Recording> =>
       if (limited) {
         return
       }
-      chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)))
-      length += BUFFER_SIZE
-      if (length >= MAX_SECONDS * SAMPLE_RATE) {
+      const samples = new Float32Array(event.inputBuffer.getChannelData(0))
+      chunks.push(samples)
+      length += samples.length
+      if (length >= maxInputSamples) {
         limited = true
         onLimit()
       }
@@ -80,13 +136,17 @@ export const startRecording = async (onLimit: () => void): Promise<Recording> =>
     processor.connect(context.destination)
     // 在 await getUserMedia 之后创建，iOS 上可能处于 suspended
     if (context.state === 'suspended') {
-      void context.resume().catch(() => {})
+      await context.resume()
     }
 
     return {
       stop: async () => {
+        if (released) {
+          return null
+        }
         release()
-        return length === 0 ? null : encodeWav(chunks, length)
+        const normalized = downsampleTo16k(chunks, length, inputRate)
+        return normalized.length === 0 ? null : encodeWav(normalized)
       },
       cancel: release,
       analyser,
@@ -97,9 +157,9 @@ export const startRecording = async (onLimit: () => void): Promise<Recording> =>
   }
 }
 
-const encodeWav = (chunks: Float32Array[], length: number) => {
-  const samples = Math.min(length, MAX_SECONDS * SAMPLE_RATE)
-  const buffer = new ArrayBuffer(44 + samples * 2)
+const encodeWav = (samples: Float32Array) => {
+  const count = Math.min(samples.length, MAX_SECONDS * SAMPLE_RATE)
+  const buffer = new ArrayBuffer(44 + count * 2)
   const view = new DataView(buffer)
   const writeString = (offset: number, text: string) => {
     for (let i = 0; i < text.length; i++) {
@@ -107,7 +167,7 @@ const encodeWav = (chunks: Float32Array[], length: number) => {
     }
   }
   writeString(0, 'RIFF')
-  view.setUint32(4, 36 + samples * 2, true)
+  view.setUint32(4, 36 + count * 2, true)
   writeString(8, 'WAVE')
   writeString(12, 'fmt ')
   view.setUint32(16, 16, true)
@@ -118,15 +178,12 @@ const encodeWav = (chunks: Float32Array[], length: number) => {
   view.setUint16(32, 2, true)
   view.setUint16(34, 16, true)
   writeString(36, 'data')
-  view.setUint32(40, samples * 2, true)
+  view.setUint32(40, count * 2, true)
   let offset = 44
-  let written = 0
-  for (const chunk of chunks) {
-    for (let i = 0; i < chunk.length && written < samples; i++, written++) {
-      const sample = Math.max(-1, Math.min(1, chunk[i]))
-      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true)
-      offset += 2
-    }
+  for (let i = 0; i < count; i++) {
+    const sample = Math.max(-1, Math.min(1, samples[i]))
+    view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true)
+    offset += 2
   }
   return new Blob([buffer], { type: 'audio/wav' })
 }

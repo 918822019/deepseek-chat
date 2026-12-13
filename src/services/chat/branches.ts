@@ -145,7 +145,9 @@ export const appendBranch = (
 export const selectVersion = (original: Session, messageId: string): Session => {
   const session = normalizeSession(original)
   const message = session.messages.find((item) => item.id === messageId)
-  if (!message || !getVisibleMessages(session).some((item) => item.parentId === message.parentId)) {
+  const selected =
+    message && getVisibleMessages(session).find((item) => item.parentId === message.parentId)
+  if (!message || !selected || selected.id === messageId) {
     return original
   }
   return {

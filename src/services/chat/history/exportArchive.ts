@@ -14,6 +14,14 @@ const json = (value: unknown) => new Blob([JSON.stringify(value)], { type: 'appl
 export const exportArchive = async (
   sessions: Iterable<Session> | AsyncIterable<Session>
 ): Promise<Blob> => {
+  return exportSnapshot(sessions, new Set(), new Map())
+}
+
+export const exportSnapshot = async (
+  sessions: Iterable<Session> | AsyncIterable<Session>,
+  pins: ReadonlySet<string>,
+  pending: ReadonlyMap<string, Blob>
+): Promise<Blob> => {
   const manifest: Manifest = { export_format_version: EXPORT_FORMAT_VERSION }
   const entries = [{ name: MANIFEST_PATH, blob: json(manifest) }]
   const imageEntries: { name: string; blob: Blob }[] = []
@@ -24,7 +32,7 @@ export const exportArchive = async (
       if (message.role === 'user') {
         for (const file of message.files) {
           if (file.isImage && !originals.has(file.id)) {
-            originals.set(file.id, await db.loadFile(file.id))
+            originals.set(file.id, pending.get(file.id) ?? (await db.loadFile(file.id)))
           }
         }
       }
@@ -39,6 +47,7 @@ export const exportArchive = async (
       images.set(path, blob)
       return path
     })
+    data.pinned = pins.has(session.id)
     entries.push({ name: sessionPath(session.id), blob: json(data) })
     for (const [name, blob] of images) {
       imageEntries.push({ name, blob })

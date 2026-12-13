@@ -223,6 +223,7 @@ export async function restoreModelPreferences() {
   const profiles = Object.keys(PROVIDER_PRESETS) as ProviderId[]
   await Promise.all(
     profiles.map(async (id) => {
+      const previous = connections.get(id)
       const snapshot =
         parseConfig(readLocal(configSlot(id)), id) ??
         (hasLegacySelection && id === config.provider ? config : undefined)
@@ -230,7 +231,7 @@ export async function restoreModelPreferences() {
         ? await entry('seed', configSlot(id), serializeConnection(snapshot))
         : await entry('read', configSlot(id))
       const restored = parseConfig(stored, id)
-      if (restored) {
+      if (restored && connections.get(id) === previous) {
         connections.set(id, restored)
       }
     })

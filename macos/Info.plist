@@ -15,6 +15,7 @@
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+  <key>NSMicrophoneUsageDescription</key><string>Record your voice for speech-to-text input.</string>
   <key>NSDesktopFolderUsageDescription</key><string>Read the selected task files and save the resulting Markdown document.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>Read the selected task files and save the resulting Markdown document.</string>
   <key>NSDownloadsFolderUsageDescription</key><string>Read the selected task files and save the resulting Markdown document.</string>

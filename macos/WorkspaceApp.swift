@@ -1,17 +1,24 @@
 import AppKit
 import Darwin
+import Network
 import WebKit
 
 final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
     let resources: URL
     let helperURL: URL
     let profile: URL
-    let service = HostProcess()
+    private(set) var service = HostProcess()
+    private var restarting = false
+    private var canRestart: Bool { Bundle.main.bundleURL.pathExtension == "app" }
     private(set) var window: NSWindow!
     private(set) var web: WKWebView!
     private var entry: URL?
     private var choosing = false
     private lazy var modelSettings = ModelSettingsStore(profile: profile)
+    private var activeAssets: URL!
+    private var updater: AppUpdater!
+    private var activeProxy = ""
+    private var proxyFile: URL { profile.appendingPathComponent("network-proxy") }
 
     // The integration runner supplies a temporary WebKit context and operates the same native panel.
     var configureWeb: ((WKWebViewConfiguration) -> Void)?
@@ -29,7 +36,37 @@ final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     func applicationDidFinishLaunching(_ notification: Notification) {
         let config = WKWebViewConfiguration()
         configureWeb?(config)
-        config.userContentController.addUserScript(WKUserScript(source: "window.__workspaceModelSettings = 1",
+        do {
+            activeProxy = try readProxy()
+            if !activeProxy.isEmpty {
+                guard let address = URLComponents(string: activeProxy), let host = address.host,
+                      let rawPort = address.port, let port = NWEndpoint.Port(String(rawPort))
+                else { throw ProxySettingsError.invalid }
+                let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))), port: port)
+                var proxy = ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: nil)
+                proxy.excludedDomains = ["localhost", "127.0.0.1", "::1"]
+                config.websiteDataStore.proxyConfigurations = [proxy]
+            }
+        } catch {
+            fail(error.localizedDescription)
+            return
+        }
+        let bundledAssets = resources.appendingPathComponent("dist")
+        let startup = AppUpdater.resolveStartupAssets(bundledAssets: bundledAssets, profile: profile)
+        activeAssets = startup.activeAssets
+        updater = AppUpdater(
+            startup: startup,
+            bundledAssets: bundledAssets,
+            profileRoot: profile,
+            proxyAddress: { [weak self] in self?.activeProxy ?? "" },
+            applyAssets: { [weak self] next in self?.switchAssetsAndReload(next) },
+            emitProgress: { [weak self] id, downloaded, total in
+                self?.emitUpdateProgress(id: id, downloaded: downloaded, total: total)
+            }
+        )
+        let capabilities = "window.__workspaceModelSettings = 1; window.__workspaceDesktopProxy = 1; window.__workspaceAppUpdate = 1;"
+            + (canRestart ? "window.__workspaceDesktopProxyRestart = 1;" : "")
+        config.userContentController.addUserScript(WKUserScript(source: capabilities,
                                                                injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "workspace")
         web = WKWebView(frame: .zero, configuration: config)
@@ -45,19 +82,70 @@ final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        do { try startService() }
+        catch { fail(error.localizedDescription) }
+    }
+
+    private func startService(reload: Bool = true) throws {
         service.ready = { [weak self] url in
-            self?.entry = url
-            self?.web.load(URLRequest(url: url))
+            guard let self, reload || self.entry != url else { return }
+            self.entry = url
+            self.web.load(URLRequest(url: url))
         }
         service.failed = { [weak self] detail in self?.fail(detail) }
-        do { try service.start(executable: helperURL, assets: resources.appendingPathComponent("dist"), profile: profile) }
-        catch { fail(error.localizedDescription) }
+        try service.start(executable: helperURL, assets: activeAssets,
+                          profile: profile, proxy: activeProxy)
+    }
+
+    private func switchAssetsAndReload(_ nextAssets: URL) {
+        activeAssets = nextAssets
+        service.stop { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.service = HostProcess()
+                self.entry = nil
+                do { try self.startService(reload: true) }
+                catch { self.fail(error.localizedDescription) }
+            }
+        }
+    }
+
+    private func emitUpdateProgress(id: String, downloaded: Int64, total: Int64) {
+        DispatchQueue.main.async { [weak self] in
+            guard let web = self?.web, UUID(uuidString: id) != nil else { return }
+            let script = "window.dispatchEvent(new CustomEvent('workspace-update-progress',{detail:{id:'\(id)',downloaded:\(downloaded),total:\(total)}}));"
+            web.evaluateJavaScript(script, completionHandler: nil)
+        }
+    }
+
+    private func restartAfterStoppingHelper(completion: @escaping (Bool) -> Void) {
+        restarting = true
+        // The replacement helper must bind the same origin to recover local WebKit data.
+        service.stop { [weak self] in
+            guard let self else { completion(false); return }
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.createsNewApplicationInstance = true
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { running, error in
+                DispatchQueue.main.async {
+                    if running != nil && error == nil {
+                        completion(true)
+                        NSApp.terminate(nil)
+                    } else {
+                        self.restarting = false
+                        self.service = HostProcess()
+                        completion(false)
+                        do { try self.startService(reload: false) }
+                        catch { self.fail(error.localizedDescription) }
+                    }
+                }
+            }
+        }
     }
 
     private func fail(_ detail: String) {
         if let onFailure { onFailure(detail); return }
         let alert = NSAlert()
-        alert.messageText = window.title
+        alert.messageText = window?.title ?? "Desktop Workspace"
         alert.informativeText = detail
         alert.runModal()
         NSApp.terminate(nil)
@@ -90,6 +178,19 @@ final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         panel.beginSheetModal(for: window) { response in completionHandler(response == .OK ? panel.urls : nil) }
     }
 
+    func webView(_ webView: WKWebView,
+                 requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        if frame.isMainFrame, type == .microphone, let entry,
+           origin.protocol == entry.scheme, origin.host == entry.host, origin.port == (entry.port ?? 0) {
+            decisionHandler(.grant)
+            return
+        }
+        decisionHandler(.deny)
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame, let entry, message.webView?.url == entry,
@@ -102,6 +203,46 @@ final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
                 let value = try modelSettings.handle(action: action, scope: body["Scope"] as? String, value: body["Value"] as? String)
                 replyHandler(["id": id, "channel": channel, "value": (value as Any?) ?? NSNull()], nil)
             } catch { replyHandler(["id": id, "channel": channel, "error": "storage"], nil) }
+            return
+        }
+        if channel == "desktop-proxy" {
+            do {
+                let address: String
+                switch action {
+                case "read":
+                    address = try readProxy()
+                case "restart":
+                    address = try readProxy()
+                    guard canRestart, !restarting, let expected = body["Value"] as? String,
+                          expected == address, expected != activeProxy
+                    else { throw ProxySettingsError.invalid }
+                    restartAfterStoppingHelper { success in
+                        if success {
+                            replyHandler(["id": id, "channel": channel, "value": ["address": address, "active": address]], nil)
+                        } else {
+                            replyHandler(["id": id, "channel": channel, "error": "storage"], nil)
+                        }
+                    }
+                    return
+                case "save":
+                    guard let value = body["Value"] as? String else { throw ProxySettingsError.invalid }
+                    address = try normalizeProxy(value)
+                    try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+                    try Data(address.utf8).write(to: proxyFile, options: .atomic)
+                default:
+                    throw ProxySettingsError.invalid
+                }
+                replyHandler(["id": id, "channel": channel, "value": ["address": address, "active": activeProxy]], nil)
+            } catch {
+                let code = error is ProxySettingsError ? "invalid" : "storage"
+                replyHandler(["id": id, "channel": channel, "error": code], nil)
+            }
+            return
+        }
+        if channel == AppUpdater.channel {
+            updater.handle(id: id, action: action, payloadJson: body["Payload"] as? String) { response in
+                replyHandler(response, nil)
+            }
             return
         }
         if channel == "workspace-plugins", ["connect", "call", "cancel", "disconnect"].contains(action),
@@ -174,6 +315,33 @@ final class WorkspaceApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
                 }
             }
         }
+    }
+
+    private enum ProxySettingsError: Error { case invalid }
+
+    private func readProxy() throws -> String {
+        do { return try normalizeProxy(String(contentsOf: proxyFile, encoding: .utf8)) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile { return "" }
+    }
+
+    private func normalizeProxy(_ input: String) throws -> String {
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty { return "" }
+        guard value.utf8.count <= 320,
+              value.range(of: #"\Ahttp://([a-z0-9.-]+|\[[0-9a-f:.]+\])(:[0-9]{1,5})?/?\z"#,
+                          options: [.regularExpression, .caseInsensitive]) != nil,
+              let address = URLComponents(string: value), let host = address.host,
+              let port = UInt16(exactly: address.port ?? 80), port > 0
+        else { throw ProxySettingsError.invalid }
+        let name = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
+        if name.contains(":") {
+            guard IPv6Address(name) != nil else { throw ProxySettingsError.invalid }
+            return "http://[\(name)]:\(port)"
+        }
+        let labels = (name.hasSuffix(".") ? String(name.dropLast()) : name).split(separator: ".", omittingEmptySubsequences: false)
+        guard name.utf8.count <= 254, labels.allSatisfy({ !$0.isEmpty && $0.count <= 63 && $0.first != "-" && $0.last != "-" })
+        else { throw ProxySettingsError.invalid }
+        return "http://\(name):\(port)"
     }
 
     private func openDocument(_ url: URL, completion: @escaping (Bool) -> Void) {

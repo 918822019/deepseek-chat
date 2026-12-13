@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.util.Base64;
+import android.webkit.MimeTypeMap;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -15,6 +16,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Locale;
 
 @CapacitorPlugin(name = "ChatFiles")
 public class ChatFilesPlugin extends Plugin {
@@ -67,7 +69,16 @@ public class ChatFilesPlugin extends Plugin {
         }
         String suggestedName = call.getString("name", "chat-history.zip");
         String mime = call.getString("mime", "application/zip");
-        if (!"application/json".equals(mime) && !"text/csv".equals(mime)) mime = "application/zip";
+        if ("text/plain".equals(mime)) {
+            // DocumentsUI adds an extension when the supplied type disagrees with the name.
+            int dot = suggestedName.lastIndexOf('.');
+            String extension = dot < 0 ? "" : suggestedName.substring(dot + 1).toLowerCase(Locale.ROOT);
+            String codeMime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
+            mime = codeMime == null ? "application/octet-stream" : codeMime;
+        } else if (!"application/json".equals(mime) && !"text/csv".equals(mime)
+                && !"text/markdown".equals(mime)) {
+            mime = "application/zip";
+        }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType(mime)

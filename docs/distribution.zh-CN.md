@@ -47,7 +47,7 @@ NVIDIA NIM 默认使用 **自动识别**。应用先检查当前环境能否直�
 
 自行部署时，将 [NVIDIA 转发模块](../proxy/nvidia-worker.mjs)部署到 Cloudflare Workers。将 Worker 的 `PAGES_ORIGIN` 设为网页的来源（如 `https://918822019.github.io`），启用 `enable_request_signal` 以在客户端断开时取消请求。若用现有域名下的独立路径，把该前缀设为 Worker 的 `PATH_PREFIX`（如 `/deepseek-nim`），并为前缀下的 `/v1/models` 和 `/v1/chat/completions` 建立对应路由。在发布仓库中把 Actions 变量 `CHAT_NVIDIA_BASE_URL` 设为转发地址加 `/v1`，然后重新部署 Pages。这个变量配置的是 **使用转发** 选项的地址。转发只接受指定网页来源的模型列表和聊天请求，聊天请求使用用户自己的 `nvapi-` Key，转发端无需配置共用 Key。便携 Web 包通过本机服务转发浏览器请求。
 
-在 **Releases** 中为自己的版本建立发布草稿。标签应指向构建下载包的提交。上传 `release/` 中的 Web ZIP、Windows 安装包、Android APK 和对应的 `SHA256SUMS.txt`。使用调试签名 APK 或未做代码签名的 Windows 安装包时，将本次发布标记为预发布并在说明中写清楚。
+在 **Releases** 中为自己的版本建立发布草稿。标签应指向构建下载包的提交。上传 `release/` 中的 Web ZIP、Windows 安装包、Android APK 和对应的 `SHA256SUMS.txt`。macOS Apple Silicon 版（`Desktop-Workspace-<版本>-macos-arm64.dmg` 及 `.sha256`）可通过推送 `v*` 标签或手动运行 `Build macOS DMG (Apple silicon)` 工作流并填写 `release_tag` 自动构建并上传到对应 Release。使用调试签名 APK 或未做代码签名的 Windows 安装包时，将本次发布标记为预发布并在说明中写清楚。
 
 ## Windows 桌面应用
 
@@ -74,3 +74,19 @@ pnpm android:build
 Android 版的 **使用转发** 选项使用本项目的 HTTPS 转发，选中后填写自己的 NVIDIA API Catalog Key 即可。可以在 Base URL 中手填手机可访问的 HTTPS 转发地址，或在构建前设置 `CHAT_NVIDIA_BASE_URL` 来更换预置地址。自建 Worker 时，将 `ANDROID_ORIGIN` 设为应用来源 `https://chat-demo.localhost`，或在自托管时使用已允许该来源的 `proxy/server.mjs`。
 
 正式分发前运行 `pnpm android:sync`，在 Android Studio 中打开 `android/`，使用 **Build → Generate Signed Bundle / APK** 和发布方的密钥生成签名包。正式发布时确定应用 ID 并在每次更新时递增 `android/app/build.gradle` 中的 `versionCode`。同一发布渠道上的升级包需要沿用签名密钥。
+
+## 远程更新（热更新与安装包升级）
+
+Windows、macOS、Android 与 Web 端共享同一套远程更新机制，默认使用 **Cloudflare 站点（`https://deepseek-chat.cipherchat1.dpdns.org`）+ GitHub Pages / GitHub Releases（`918822019/deepseek-chat`）双源容灾**：
+
+- **前端资源免重装热更新（OTA）**：当仅修改 `src/` 前端功能并递增 `package.json` 中的 `version`（保持 `minNativeVersion` 不变）时，已安装的桌面端与 Android 客户端只需下载并校验 `ota-bundle.zip`（SHA-256 校验通过后原子切换本地静态目录），无需重装即可生效；若连续两次启动未完成前端挂载，客户端会自动回退至内置稳定版本。
+- **原生安装包升级**：当修改了 `desktop/`、`macos/` 或 `android/` 原生层能力时，将 `package.json` 中的 `minNativeVersion` 一并提升到新版本号。外壳版本低于 `minNativeVersion` 的客户端会自动切换为下载对应平台的完整安装包（`.exe` / `.dmg` / `.apk`），校验通过后直接拉起安装。
+- **网页端版本提示**：在线站点部署新版后，已打开的旧网页标签页检测到同源 `update.json` 版本变化时会在顶栏与设置提示刷新。
+
+生成完整热更包、更新清单与 `release/SHA256SUMS.txt`：
+
+```sh
+pnpm cloudflare:build
+```
+
+该命令会在 `dist/` 下产出 `ota-bundle.zip` 与带 SHA-256 摘要的 `update.json`（GitHub Pages 工作流已自动集成此步骤；部署 Cloudflare Web Worker 时运行 `npx wrangler deploy -c proxy/wrangler.web.toml` 即可同步上线热更源与 GitHub Release 安装包加速转发）。

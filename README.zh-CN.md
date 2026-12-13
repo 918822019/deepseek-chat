@@ -10,6 +10,8 @@
 
 [Cloudflare 网页入口](https://deepseek-chat.cipherchat1.dpdns.org/)也提供同一应用。私人备份在「设置 → 数据管理」，考公日报的收件人可以[登录查看自己的收件编号](https://deepseek-history.cipherchat1.dpdns.org/deepseek-history/v1/reports/account)。
 
+Cloudflare 网页可启用邮箱和验证器 App 双重验证。[账号登录配置](docs/account-login.zh-CN.md)
+
 在聊天输入框下方点「推理」可调整所选模型的思考强度或 token 预算。[查看各模型支持的选项](docs/reasoning.zh-CN.md)。
 
 首次使用时，可在聊天输入框下方添加 API Key，也可以打开「设置 → 模型连接」。DeepSeek 提供[上游网页版](https://deepseek-ai.github.io/chat-demo/)和[上游发布包](https://github.com/deepseek-ai/deepseek-chat-demo/releases)。
@@ -21,7 +23,8 @@
 - **换题库**可以直接从平台取题。「公务员考试专项」从魔搭社区读取 CMMLU 公务员科目。「行测综合练习」「法学基础」「逻辑学基础」通过 Hugging Face 的分页接口获取 C-Eval 对应科目的题目与参考答案。「逻辑判断专项」使用 LogiQA 2.0 中文开发集。选好后点「下载并开练」，以后可以离线接着做。各题库来源可在面板底部查看。[魔搭题库](https://www.modelscope.cn/datasets/modelscope/cmmlu) · [CMMLU 作者与许可](https://github.com/haonan-li/CMMLU) · [C-Eval](https://huggingface.co/datasets/ceval/ceval-exam) · [LogiQA 2.0](https://github.com/csitfun/LogiQA2.0)
 - **数据鱼 · 事业单位抽题**可以选职业能力测验或公共基础知识。填入自己的数据鱼密钥，每点一次「取一组题并开练」会向平台请求最多 10 道带答案的文字题，按平台规则计费。新题按科目追加，重复题按平台题号合并，之后做题和回看可离线使用。密钥仅在本次练习窗口中使用。桌面版、安卓版和自托管网页版支持这个入口。[数据鱼事业单位题库接口](https://www.shujuyu.cn/api/detail/218)
 - **请教练讲讲**会结合这道题和你的选择给出讲解。它使用你在设置中选好的 AI 服务，已保存的讲解可以离线重看。「换题库 → 练习设置」中可以开启错题自动讲解。
-- **我的错题**收录本题库最近一次答错的题。点题号可以重做，也可以请教练一起分析一组错题。每组最多 6 题，长材料会分成更小的组。
+- **限时训练**从当前题库抽取最多 10 题，优先选尚未作答的题，每题给整组增加 1 分钟。交卷后统一判分，可逐题查看参考答案和题库解析。到时自动交卷，答错的题进入错题复盘，作答计入学习日报。切换页面或刷新时，当前标签页内的进度可继续，计时持续进行。
+- **我的错题**收录本题库最近一次答错的题。答案默认收起，可查看上次作答、单题重做或整组重练。答对的题移出列表，一轮结束后可只练仍答错的题。复习时保留逐题练习所在题目，也可以请教练一起分析错题。每组最多 6 题，长材料会分成更小的组。
 - **换题库 → 导入新题库**可以选择本地 JSON、JSONL、CSV、TSV 或 Excel（.xlsx），也可以粘贴支持跨域下载的 HTTPS 文件链接。面板提供可直接用 Excel 编辑的 CSV 模板。首行用「题干、A、B、答案」，可增加选项至 H、题号和解析。Excel 读取第一个工作表。单选填 B，多选填 AC，判断题可设 A 为正确、B 为错误。JSON 可用题目数组或带有 `name` 和 `questions` 的对象，每题含 `stem`、`options` 和 `answer`。字母答案适用于所有格式，JSON 的数字索引从 0 开始。
 - **换题库 → 管理当前题库**可以导出带题号、参考答案和来源的 JSON 备份，也可以更新在线题库或移除本地副本。导入前会显示题数和第一题。同名题库经确认才替换，修改名称可以保留两套。再次打开时会恢复上次使用的题库和练到的位置。
 - **历年试卷**支持国考、联考及地方卷，涵盖行测、申论和公务员面试。随应用提供带日期的卷名、来源与原文链接。桌面版、Android 和自托管网页版可手动更新当前地区与科目的目录，静态网页版可打开出版方的最新目录。维护者安装 Python 的 requests 包后可运行 `python scripts/sync-exam-papers.py` 更新随附目录。[公开真题库接口](https://gwy.gkzhenti.cn/api)
@@ -50,17 +53,21 @@ pnpm build
 
 ## 功能
 
-在「学习模式 → 考公备考」可做行测模拟卷，按题号交卷后由教练逐题批改。「考公学习日报」按本机日期汇集「去刷题」中的题目、作答和判题结果，以及各对话当前分支上的考公练习和模拟卷成绩。勾选要分享的记录，填写收件编号和自己的个人密钥，即可生成日报网址。收件人打开网址，用自己的个人密钥登录查看。云端服务的配置见[私人备份与日报](proxy/history/README.md)。
+在「学习模式 → 考公备考」可做行测模拟卷，按题号交卷后由教练逐题批改。「考公学习日报」按本机日期汇集「去刷题」中的题目、作答和判题结果，以及各对话当前分支上的考公练习和模拟卷成绩。在「阅读授权」用对方的收件编号授予持续阅读权限，再到「我的日报」发布选中的记录。对方用自己的个人密钥登录后，可以在「收到的日报」直接阅读你发布的日报。云端服务的配置见[私人备份与日报](proxy/history/README.md)。
 
 - 点击聊天输入框的「学习模式」，选择考公备考、英语学习或自由学习。点选专项练习后可修改要求再发送，也可以粘贴自己的题目。作答过程中可以要提示、看解析、练同类题或复盘本次对话。学习方向随对话保存。
 - 从侧栏或学习输入框打开「学习笔记」，可手写笔记，或点学习回复下方的书本图标摘录题目与解析。「整理本次学习」使用当前模型，从当前分支和学习方向的问答中提取笔记草稿，支持修改、勾选和保存。笔记可按知识点、错题和词汇分类检索，并通过遮住答案的自测卡复习。笔记单独保存在本机，清理聊天历史后仍可用。支持将筛选结果导出为 Markdown，Android 和 Mac 桌面版可复制为 Markdown。
+- **远程发布**：在任务工作台文档预览、聊天页顶部/导出弹窗、学习笔记（整组或单条）以及 PDF 伴读面板中均可点击「远程发布」，依托现有 Cloudflare Workers（`deepseek-chat-web` 的 `/api/publish` 与 `/p/<slug>`，或 `deepseek-chat-history` 的 `/deepseek-history/v1/publications` 与 `/deepseek-history/v1/p/<slug>`）将 Markdown 内容发布为独立的远程阅读网页，自动生成短链与扫码二维码。支持公开链接或口令访问保护、有效期设置、原地更新正文保持网址不变，以及在侧栏「远程发布」管理中心随时搜索、编辑与撤回。
 - 多会话、自动标题、重命名与删除；编辑提问、重新生成和切换消息分支。
 - 流式回答、深度思考、智能搜索、链接阅读与来源引用；支持停止和符合条件的继续生成。
 - 附件上传、粘贴与拖拽，语音输入和回复朗读；移动端录音时输入框首行显示实时频谱。
+- **模型管理**：在「设置 → 模型管理」可下载本地语音识别（Whisper Tiny/Base/Small）和朗读（Kokoro 中英双语、Meta MMS 英文）模型，支持试听、识别语言选择以及 HF 镜像 / 官方 / 自定义下载源，支持取消、失败后断点续传和删除。把「语音输入」或「回复朗读」切换为「本地模型」后可在 Web、Windows、macOS、Android 与 iOS（Safari / PWA）上离线运行，语音不再上传。Android 与 iOS 推荐优先选用 Whisper Tiny 与 Kokoro Q8 轻量版本，应用切入后台时会自动释放模型内存。模型保存在本地 IndexedDB 中，推理在 Web Worker 里用 ONNX Runtime（WASM）完成。
 - Markdown、代码高亮、KaTeX 公式和 Mermaid 图表。
 - 简体中文与英文、浅色与深色主题、移动端布局、位置设置、历史导入导出。
 
 ## Windows 和 macOS 任务工作区
+
+在「设置 → 通用 → 系统代理地址」可以指定桌面应用的 HTTP 代理，例如 `http://127.0.0.1:7890`。登录页也提供「系统代理」入口。保存后完全退出并重新打开应用。清空地址并保存即可恢复跟随系统代理。自定义代理覆盖内置网页和原生服务发出的外部 HTTP(S) 请求，包括流式回答、同步和远程 MCP。本机回环连接仍直接访问。通过系统浏览器打开的链接使用浏览器自己的配置，本地 stdio 插件通过环境变量接收代理地址。
 
 在「新建任务」输入目标，在输入框下方选文件夹。点击文件数量可以筛选和勾选资料。发送按钮旁的模型菜单显示当前模型及服务商，支持按名称或 ID 搜索、切换最近选过的模型，也可以通过「输入模型 ID」指定兼容接口的模型。工作台会记住选择，每次任务从检索到生成都会使用启动时选定的模型。
 
@@ -90,7 +97,12 @@ Windows 和 Mac 桌面版的侧栏有「插件」入口。要试用，可以选�
 
 ### 在 Windows 上打包 Apple 芯片版
 
-打开 [Build macOS DMG (Apple silicon)](https://github.com/918822019/deepseek-chat/actions/workflows/build-macos.yml)，点 **Run workflow**，选择 `main` 并运行。成功后，在该次运行的 **Artifacts** 下载 `Desktop-Workspace-macos-arm64`，解压得到 DMG。工作流会在 Apple 芯片的 Mac 上挂载镜像，连接本地和远程测试插件，读取 DOCX 和 XLSX，使用本地模拟模型将这些资料生成 Markdown，并验证系统打开文档和访达定位。
+支持两种方式通过 GitHub Actions 在云端 Apple 芯片虚拟机上构建 DMG 并自动验证：
+
+- **推送版本标签自动发布**：推送 `v*` 标签（例如 `v0.7.8`）会自动触发 [Build macOS DMG (Apple silicon)](https://github.com/918822019/deepseek-chat/actions/workflows/build-macos.yml)，构建并验证后自动将 `Desktop-Workspace-<版本>-macos-arm64.dmg` 与 `.sha256` 校验文件上传到对应 GitHub Release（若 Release 尚未创建会自动新建）。
+- **手动触发**：打开 [Build macOS DMG (Apple silicon)](https://github.com/918822019/deepseek-chat/actions/workflows/build-macos.yml)，点 **Run workflow**，选择分支并运行；若需要补传到指定 Release，可在 `release_tag` 参数中填入标签名（如 `v0.7.8`）。成功后，也可以在该次运行的 **Artifacts** 下载 `Desktop-Workspace-macos-arm64`，解压得到 DMG 与 `.sha256`。
+
+工作流会在 Apple 芯片的 Mac 上挂载镜像，连接本地和远程测试插件，读取 DOCX 和 XLSX，使用本地模拟模型将这些资料生成 Markdown，并验证系统打开文档和访达定位。
 
 当前是适用于 macOS 14 及以上的 Apple 芯片测试版，采用本地签名，尚未进行 Developer ID 签名和 Apple 公证。在 Mac 上打开 DMG，将 Desktop Workspace 拖入「应用程序」。首次使用时在「设置」填写模型的 API Key。若系统拦截首次打开，可按 [Apple 关于打开受信任应用的说明](https://support.apple.com/zh-cn/102445)操作。
 

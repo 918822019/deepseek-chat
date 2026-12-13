@@ -58,8 +58,10 @@ export const synthesize = async (
     body: JSON.stringify({ text, voice_id: voice, format: 'pcm', filter_markdown: true }),
     signal,
   })
-  if (!response.body) {
-    throw new ApiError('protocol', await response.text())
+  const type = response.headers.get('content-type')?.toLowerCase()
+  if (!response.body || type?.includes('json') || type?.startsWith('text/')) {
+    void response.body?.cancel().catch(() => {})
+    throw new ApiError('protocol', { key: 'ttsFailed' })
   }
   return response.body
 }

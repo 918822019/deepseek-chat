@@ -81,6 +81,7 @@ export function studyPhase(messages: readonly Message[], track: StudyTrack): Stu
     }
     if (
       reply.status !== 'done' ||
+      reply.blocks.some((block) => block.type === 'text' && block.isTemplate) ||
       (reply.stopReason !== undefined && reply.stopReason !== 'end_turn') ||
       !reply.blocks.some((block) => block.type === 'text' && !block.isTemplate && block.text.trim())
     ) {

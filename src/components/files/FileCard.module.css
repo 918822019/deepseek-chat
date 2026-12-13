@@ -4,15 +4,16 @@
   align-items: center;
   flex-shrink: 0;
   box-sizing: border-box;
-  width: 240px;
-  min-height: 64px;
+  width: min(216px, 100%);
+  min-height: 56px;
   padding: 0 12px 0 14px;
-  border-radius: 16px;
+  border-radius: 11px;
   border: 1px solid var(--dsw-alias-border-l2);
   background-color: var(--dsw-specific-input-major);
   cursor: default;
   transition: background-color 0.2s ease-in-out;
 
+  &:focus-within .remove,
   &:hover .remove {
     opacity: 1;
   }
@@ -74,7 +75,7 @@
 .content {
   flex: 1;
   min-width: 0;
-  padding: 10px 0;
+  padding: 7px 0;
   user-select: none;
 }
 
@@ -120,4 +121,8 @@
   opacity: 1;
   color: var(--dsw-alias-label-primary-foreground);
   background-color: var(--dsw-alias-state-error-primary);
+}
+
+@media (hover: none) {
+  .remove { opacity: 1; width: 22px; height: 22px; }
 }

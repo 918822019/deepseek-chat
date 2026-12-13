@@ -2,8 +2,17 @@
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
   overflow: hidden;
-  background-color: var(--dsw-alias-bg-base);
+  background-color: var(--bg-main);
+}
+
+.workspace {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
 }
 
 .main {
@@ -12,9 +21,12 @@
   flex-direction: column;
   flex: 1;
   min-width: 0;
+  background-color: var(--bg-main);
 }
 
 .content {
+  min-width: 0;
+  isolation: isolate;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -26,10 +38,11 @@
   justify-content: center;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 12px 16px;
-  color: var(--dsw-alias-label-primary);
-  background-color: var(--dsw-alias-bg-base);
-  font-size: 14px;
+  padding: 10px 16px;
+  color: var(--err);
+  background-color: var(--err-soft);
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
 }
 
 .loadingView {
@@ -46,8 +59,9 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
+  overflow: auto;
   padding: 24px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--text-sec);
   font-size: 14px;
   text-align: center;
 }
@@ -59,4 +73,18 @@
     bottom: auto;
     height: var(--app-viewport-height, 100dvh);
   }
+}
+
+.loadingState[aria-busy='true']::before {
+  content: '';
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--accent-border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }

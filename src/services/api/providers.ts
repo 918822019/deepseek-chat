@@ -21,7 +21,7 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     label: 'NVIDIA NIM',
     baseUrl: NVIDIA_BASE_URL,
     relayBaseUrl: __NVIDIA_RELAY_BASE_URL__,
-    model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+    model: 'moonshotai/kimi-k3.1-pro',
   },
   modelscope: {
     id: 'modelscope',

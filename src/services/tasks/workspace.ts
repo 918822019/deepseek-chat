@@ -54,7 +54,12 @@ function request<T>(body: WorkspaceRequest, signal?: AbortSignal): Promise<T> {
 
   return new Promise((resolve, reject) => {
     const id = crypto.randomUUID()
+    const timer = setTimeout(() => {
+      cleanup()
+      reject(new TaskWorkspaceError('failed'))
+    }, body.Action === 'select' || body.Action === 'save-exam-file' ? 300_000 : 120_000)
     const cleanup = () => {
+      clearTimeout(timer)
       bridge.removeEventListener('message', receive)
       signal?.removeEventListener('abort', abort)
     }

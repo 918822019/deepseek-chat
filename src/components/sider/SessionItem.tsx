@@ -15,9 +15,14 @@ import {
 } from '../../services/chat/store.js'
 import { sessionDisplayTitle } from '../../services/chat/sessionTitle.js'
 import type { SessionSummary } from '../../services/chat/types.js'
+import { studyProfiles } from '../../services/chat/study.js'
 import { IconButton } from '../base/IconButton.js'
+import { TaskIcon } from '../tasks/TaskIcon.js'
+import { showToast } from '../base/toastState.js'
 import { Menu } from '../base/Menu.js'
+import { hideSiderHover, showSiderHover } from './HoverSummary.js'
 import { closeMobileSider } from './mobileSiderState.js'
+import { toggleSessionPin, usePinnedSessions } from '../../services/chat/pinnedSessions.js'
 import styles from './SessionItem.module.css'
 
 export const SessionItem = memo(function SessionItem({
@@ -34,13 +39,12 @@ export const SessionItem = memo(function SessionItem({
   const t = useTranslate()
   const [editing, setEditing] = useState(false)
   const overviewDescriptionId = useId()
-  const savedTitle = session.title?.trim()
   const displayTitle = sessionDisplayTitle(session) || t('untitledChat')
-  const wrapTopic = !savedTitle && displayTitle.length > 24
+  const pinned = usePinnedSessions((state) => state.ids.includes(session.id))
+  const streaming = useChatStore((state) => Object.hasOwn(state.streaming, session.id))
   const status = useChatStore((state) => state.overviewStatus[session.id])
   const cannotGenerate =
-    useChatStore((state) => state.importingHistory || Object.hasOwn(state.streaming, session.id)) ||
-    status === 'chatOverviewWorking'
+    useChatStore((state) => state.importingHistory) || streaming || status === 'chatOverviewWorking'
   const summary = session.overview?.sentences.join(' ')
   const sourceCount = session.overview?.searchSourceCount
   const preview = status === 'chatOverviewWorking' ? t(status) : summary || (status && t(status))
@@ -48,21 +52,34 @@ export const SessionItem = memo(function SessionItem({
   if (editing) {
     const finish = (title: string) => {
       setEditing(false)
-      if (title.trim() && title.trim() !== savedTitle) {
-        renameSession(session.id, title.trim())
+      const next = title.trim()
+      if (!next) {
+        showToast({ key: 'chatTitleEmpty', type: 'error' })
+      } else if (next !== displayTitle) {
+        renameSession(session.id, next)
+        const renamed = useChatStore.getState().sessions.some(
+          (item) => item.id === session.id && item.title === next
+        )
+        showToast(renamed ? { key: 'chatRenamed' } : { key: 'chatActionFailed', type: 'error' })
       }
     }
     return (
       <input
         className={styles.renameInput}
+        aria-label={t('sessionItemMenuRenameOption')}
         defaultValue={displayTitle}
         autoFocus
         onFocus={(event) => event.target.select()}
         onBlur={(event) => finish(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+            return
+          }
+          if (event.key === 'Enter') {
+            event.preventDefault()
             finish(event.currentTarget.value)
           } else if (event.key === 'Escape') {
+            event.preventDefault()
             setEditing(false)
           }
         }}
@@ -70,45 +87,49 @@ export const SessionItem = memo(function SessionItem({
     )
   }
 
+  const tagParts = [t('siderHoverChatTag')]
+  if (session.studyTrack) {
+    tagParts.push(t(studyProfiles[session.studyTrack].label))
+  }
+  if (sourceCount) {
+    tagParts.push(t('chatOverviewSourceCount', { count: sourceCount }))
+  }
+  const hoverText = preview || ''
+
   return (
     <div
-      className={clsx(
-        styles.item,
-        active && styles.active,
-        wrapTopic && styles.wrapTopic,
-        preview && styles.withPreview
-      )}
+      className={clsx(styles.item, active && styles.active)}
+      onMouseEnter={(event) => {
+        if (hoverText) {
+          showSiderHover(event.currentTarget, tagParts.join(' · '), displayTitle, hoverText)
+        }
+      }}
+      onMouseLeave={hideSiderHover}
     >
       <button
         type="button"
         className={styles.label}
         aria-current={active ? 'page' : undefined}
-        aria-label={displayTitle}
-        aria-describedby={sourceCount || preview ? overviewDescriptionId : undefined}
+        aria-label={streaming ? displayTitle + ' · ' + t('sessionGenerating') : displayTitle}
+        aria-describedby={hoverText ? overviewDescriptionId : undefined}
         onClick={() => {
+          hideSiderHover()
           onOpen?.()
           selectSession(session.id)
           closeMobileSider()
         }}
       >
-        <span className={styles.title} title={displayTitle}>
+        {pinned && <TaskIcon name="pin" size={14} />}
+        {streaming && <span className="chat-stream-dot" aria-hidden="true" />}
+        <span className={styles.title} title={hoverText ? undefined : displayTitle}>
           {displayTitle}
         </span>
-        {sourceCount || preview ? (
-          <span id={overviewDescriptionId}>
-            {sourceCount ? (
-              <span className={styles.sources}>
-                {t('chatOverviewSourceCount', { count: sourceCount })}
-              </span>
-            ) : null}
-            {preview && (
-              <span className={styles.preview} title={summary} role={status ? 'status' : undefined}>
-                {preview}
-              </span>
-            )}
-          </span>
-        ) : null}
       </button>
+      {hoverText ? (
+        <span id={overviewDescriptionId} hidden>
+          {hoverText}
+        </span>
+      ) : null}
       <div className={styles.action}>
         <Menu
           options={[
@@ -122,6 +143,15 @@ export const SessionItem = memo(function SessionItem({
                   },
                 ]
               : []),
+            {
+              key: 'pin',
+              label: t(pinned ? 'sessionUnpin' : 'sessionPin'),
+              icon: <TaskIcon name="pin" size={16} />,
+              onSelect: () => {
+                toggleSessionPin(session.id)
+                showToast({ key: pinned ? 'chatUnpinned' : 'chatPinned' })
+              },
+            },
             {
               key: 'rename',
               label: t('sessionItemMenuRenameOption'),
@@ -137,8 +167,18 @@ export const SessionItem = memo(function SessionItem({
             },
           ]}
         >
-          {({ toggle }) => (
-            <IconButton icon={<IconEllipsisOutline16 />} aria-label={t('more')} onClick={toggle} />
+          {({ toggle, open }) => (
+            <IconButton
+              size="xs"
+              icon={<IconEllipsisOutline16 />}
+              aria-label={t('more')}
+              aria-expanded={open}
+              aria-haspopup="menu"
+              onClick={() => {
+                hideSiderHover()
+                toggle()
+              }}
+            />
           )}
         </Menu>
       </div>

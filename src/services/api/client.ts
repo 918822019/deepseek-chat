@@ -66,6 +66,9 @@ const readErrorResponse = async (
   try {
     const body: unknown = JSON.parse(text)
     if (isErrorBody(body)) {
+      if (response.status === 401 && body.error.code === 'app_session_required') {
+        return new ApiError(kind, { key: 'nvidiaRelaySignInRequired' }, response.status)
+      }
       message = body.error.message
     }
   } catch {
@@ -75,6 +78,8 @@ const readErrorResponse = async (
 }
 
 export const request = async (url: string, init: RequestInit): Promise<Response> => {
+  const provider = useSettings.getState().provider
+  init.signal?.throwIfAborted()
   let response: Response
   try {
     response = await fetchWithDesktopNvidia(url, init)
@@ -94,14 +99,15 @@ export const request = async (url: string, init: RequestInit): Promise<Response>
   }
   if (!response.ok) {
     const error = await readErrorResponse(response)
-    if (useSettings.getState().provider === 'nvidia' && url.endsWith('/chat/completions')) {
+    init.signal?.throwIfAborted()
+    if (response.status >= 500) {
+      invalidateNvidiaRoute(url)
+    }
+    if (provider === 'nvidia' && url.endsWith('/chat/completions')) {
       const issue = nvidiaChatIssue(response.status, error.message)
       if (issue) {
         throw new ApiError('http', { key: issue }, response.status)
       }
-    }
-    if (response.status >= 500) {
-      invalidateNvidiaRoute(url)
     }
     throw error
   }
@@ -197,11 +203,11 @@ export const listChatModels = async (
 ) => {
   const response = await requestModels(baseUrl, apiKey, signal, automatic)
   const data: unknown = await response.json().catch(() => null)
+  signal.throwIfAborted()
   const models = chatModelIds(data)
   if (!models) {
     throw new ApiError('protocol', '')
   }
-  signal.throwIfAborted()
   onCatalog?.(data)
   return models
 }
@@ -227,7 +233,11 @@ export const uploadFile = async (
     body: form,
     signal,
   })
-  return (await response.json()) as FileObject
+  const result = (await response.json()) as FileObject | null
+  if (typeof result?.id !== 'string' || !result.id.trim()) {
+    throw new ApiError('protocol', { key: 'uploadFileStatusFailed' })
+  }
+  return result
 }
 
 /** DELETE /anthropic/v1/files/{file_id} */
@@ -288,7 +298,7 @@ export async function* streamMessage(
     signal,
   })
   const contentType = response.headers.get('Content-Type') ?? ''
-  if (!response.body || !contentType.includes('text/event-stream')) {
+  if (!response.body || contentType.split(';')[0].trim().toLowerCase() !== 'text/event-stream') {
     throw await readErrorResponse(response, 'protocol', '')
   }
   for await (const { event: eventName, data } of readServerSentEvents(response.body, signal)) {

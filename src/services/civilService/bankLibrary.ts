@@ -3,6 +3,7 @@ import { createId } from '../../utils/id.js'
 import { bankId, validBankName, type BankFile } from './bankFiles.js'
 import { BankFileError, type BankProgress } from './bankTransfer.js'
 import { fishCredit, fishSubjects, type FishSubject } from './dataFish.js'
+import { storeTimedPractice } from './timedPractice.js'
 import { recordsForBank } from './practiceHistory.js'
 import {
   bankDatabase,
@@ -41,6 +42,7 @@ export async function readBankLibrary() {
   const [ids, imports] = await Promise.all([
     tx.objectStore('banks').getAllKeys(),
     tx.objectStore('imports').getAll(),
+    tx.done,
   ])
   return { ids, imports: imports.sort((a, b) => a.name.localeCompare(b.name)) }
 }
@@ -142,7 +144,11 @@ export async function removeImportedBank(bank: ImportedBank) {
     'readwrite'
   )
   const meta = tx.objectStore('imports')
-  if ((await meta.get(bank.id))?.revision !== bank.revision) {
+  const stored = await meta.get(bank.id).catch(async (error: unknown) => {
+    await tx.done.catch(() => {})
+    throw error
+  })
+  if (stored?.revision !== bank.revision) {
     await tx.done
     throw new BankFileError('examBankChanged')
   }
@@ -154,6 +160,7 @@ export async function removeImportedBank(bank: ImportedBank) {
     tx.objectStore('coaching').delete(recordsForBank(bank.id)),
     tx.done,
   ])
+  storeTimedPractice(bank.id, undefined)
   try {
     localStorage.removeItem('study:exam:cursor:' + bank.id)
   } catch {
@@ -184,6 +191,7 @@ export async function removeDownloadedBank(bank: Bank) {
     tx.objectStore('coaching').delete(recordsForBank(bank)),
     tx.done,
   ])
+  storeTimedPractice(bank, undefined)
   useDownloads.setState({ [bank]: undefined })
   try {
     localStorage.removeItem('study:exam:cursor:' + bank)

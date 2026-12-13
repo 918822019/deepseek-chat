@@ -1,34 +1,19 @@
-import { useEffect, useState, type KeyboardEventHandler } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
   searchChatHistory,
   type ChatHistorySearchResult,
 } from '../../services/chat/historySearch.js'
+import { sessionDisplayTitle } from '../../services/chat/sessionTitle.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { Button } from '../base/Button.js'
-import { IconSearchOutline16 } from '../base/icons.js'
+import { IconCloseOutline16, IconSearchOutline16 } from '../base/icons.js'
 import { Modal } from '../base/Modal.js'
 import styles from './ChatHistorySearch.module.css'
 
 type SearchState = {
   query: string
   response: Awaited<ReturnType<typeof searchChatHistory>> | null
-}
-
-const keepFocusInSearch: KeyboardEventHandler<HTMLDivElement> = (event) => {
-  if (event.key !== 'Tab') {
-    return
-  }
-  const controls = event.currentTarget.querySelectorAll<HTMLElement>(
-    'button:not(:disabled), input:not(:disabled)'
-  )
-  const first = controls[0]
-  const last = controls[controls.length - 1]
-  if (event.shiftKey ? event.target === first : event.target === last) {
-    event.preventDefault()
-    const next = event.shiftKey ? last : first
-    next?.focus()
-  }
 }
 
 const HighlightedExcerpt = ({ excerpt }: { excerpt: ChatHistorySearchResult['excerpt'] }) => (
@@ -48,6 +33,20 @@ export const ChatHistorySearch = ({
 }) => {
   const t = useTranslate()
   const sessions = useChatStore((state) => state.sessions)
+  const [track, setTrack] = useState<'all' | 'civil-service' | 'english' | 'free'>('all')
+  const [index, setIndex] = useState(-1)
+  const listId = useId()
+  const scoped = useMemo(
+    () =>
+      sessions.filter(
+        (session) =>
+          track === 'all' ||
+          (track === 'free'
+            ? !session.studyTrack || session.studyTrack === 'general'
+            : session.studyTrack === track)
+      ),
+    [sessions, track]
+  )
   const [input, setInput] = useState('')
   const [search, setSearch] = useState<SearchState | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -55,6 +54,19 @@ export const ChatHistorySearch = ({
   const query = input.trim()
   const current = search?.query === query ? search : null
   const response = current?.response
+  const results: ChatHistorySearchResult[] = query
+    ? (response?.results ?? [])
+    : scoped.slice(0, 5).map((session) => {
+        const title = sessionDisplayTitle(session) || untitled
+        return {
+          sessionId: session.id,
+          role: 'title',
+          title,
+          excerpt: { before: title, match: '', after: '' },
+        }
+      })
+  const active = results[index] ? index : -1
+  const resultId = (row: number) => listId + '-' + row
 
   useEffect(() => {
     setSearch(null)
@@ -68,7 +80,7 @@ export const ChatHistorySearch = ({
           setSearch({ query, response })
         }
       }
-      void searchChatHistory(sessions, query, untitled, controller.signal).then(complete, () =>
+      void searchChatHistory(scoped, query, untitled, controller.signal).then(complete, () =>
         complete(null)
       )
     }, 180)
@@ -76,15 +88,13 @@ export const ChatHistorySearch = ({
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [query, sessions, untitled, attempt])
+  }, [query, scoped, untitled, attempt])
 
   return (
     <Modal
-      title={t('chatHistorySearch')}
-      closable
+      ariaLabel={t('chatHistorySearch')}
       className={styles.dialog}
       onClose={onClose}
-      onKeyDown={keepFocusInSearch}
     >
       <div className={styles.field}>
         <IconSearchOutline16 />
@@ -94,38 +104,102 @@ export const ChatHistorySearch = ({
           aria-label={t('chatHistorySearchPlaceholder')}
           placeholder={t('chatHistorySearchPlaceholder')}
           value={input}
-          onChange={(event) => setInput(event.target.value)}
+          role="combobox"
+          aria-controls={results.length ? listId : undefined}
+          aria-expanded={results.length > 0}
+          aria-activedescendant={active >= 0 ? resultId(active) : undefined}
+          onChange={(event) => {
+            setIndex(-1)
+            setInput(event.target.value)
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || !results.length) {
+              return
+            }
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              onSelect(results[Math.max(0, active)])
+            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              const step = event.key === 'ArrowDown' ? 1 : -1
+              const next =
+                active < 0 && step < 0
+                  ? results.length - 1
+                  : (active + step + results.length) % results.length
+              setIndex(next)
+              document.getElementById(resultId(next))?.scrollIntoView({ block: 'nearest' })
+            }
+          }}
         />
+        <span className={styles.limitHint}>{t('searchLimitHint')}</span>
+        <button type="button" aria-label={t('close')} onClick={onClose}>
+          <IconCloseOutline16 />
+        </button>
       </div>
-      {query ? (
-        <div className={styles.results} aria-busy={!current}>
-          {!current ? (
-            <p className={styles.status} role="status">
-              {t('chatHistorySearching')}
+      <div className={styles.filters} role="group" aria-label={t('historyFilter')}>
+        {(
+          [
+            ['all', 'uxAll'],
+            ['civil-service', 'studyCivilService'],
+            ['english', 'studyEnglish'],
+            ['free', 'historyFree'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={track === value}
+            onClick={() => {
+              if (value === track) {
+                return
+              }
+              setIndex(-1)
+              setSearch(null)
+              setTrack(value)
+            }}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
+      {!query && results.length > 0 && <div className={styles.status}>{t('historyRecent')}</div>}
+      <div className={styles.results} aria-busy={!!query && !current}>
+        {query && !current ? (
+          <p className={styles.status} role="status">
+            {t('chatHistorySearching')}
+          </p>
+        ) : query && !response ? (
+          <div className={styles.failure}>
+            <p className={styles.status} role="alert">
+              {t('chatHistorySearchFailed')}
             </p>
-          ) : !response ? (
-            <div className={styles.failure}>
-              <p className={styles.status} role="alert">
-                {t('chatHistorySearchFailed')}
-              </p>
-              <Button variant="outlined" size="s" onClick={() => setAttempt(attempt + 1)}>
-                {t('retry')}
-              </Button>
-            </div>
-          ) : response.results.length === 0 ? (
-            <p className={styles.status} role="status">
-              {t('chatHistorySearchEmpty')}
-            </p>
-          ) : (
-            <>
-              <ul className={styles.list}>
-                {response.results.map((result) => (
-                  <li key={JSON.stringify([result.sessionId, result.messageId])}>
-                    <button
-                      type="button"
-                      className={styles.result}
-                      onClick={() => onSelect(result)}
-                    >
+            <Button variant="outlined" size="s" onClick={() => setAttempt(attempt + 1)}>
+              {t('retry')}
+            </Button>
+          </div>
+        ) : results.length === 0 ? (
+          <p className={styles.status} role="status">
+            {t(!query && !sessions.length ? 'historyNoChats' : 'chatHistorySearchEmpty')}
+          </p>
+        ) : (
+          <>
+            <ul
+              className={styles.list}
+              id={listId}
+              role="listbox"
+              aria-label={t('chatHistorySearch')}
+            >
+              {results.map((result, row) => (
+                <li key={JSON.stringify([result.sessionId, result.messageId])} role="presentation">
+                  <button
+                    id={resultId(row)}
+                    role="option"
+                    aria-selected={active === row}
+                    type="button"
+                    className={styles.result}
+                    onClick={() => onSelect(result)}
+                  >
+                    <span className={styles.resultTop}>
                       <span className={styles.title} title={result.title}>
                         {result.role === 'title' ? (
                           <HighlightedExcerpt excerpt={result.excerpt} />
@@ -133,31 +207,35 @@ export const ChatHistorySearch = ({
                           result.title
                         )}
                       </span>
-                      {result.role !== 'title' ? (
-                        <span className={styles.excerpt}>
-                          {t(
-                            result.role === 'user'
-                              ? 'chatHistorySearchUser'
-                              : 'chatHistorySearchAssistant'
-                          )}
-                          {' · '}
-                          {result.otherBranch ? t('chatHistorySearchOtherBranch') + ' · ' : null}
-                          <HighlightedExcerpt excerpt={result.excerpt} />
+                      {result.role !== 'title' && result.otherBranch ? (
+                        <span className={`${styles.branchTag} ${styles.branchTagOther}`}>
+                          {t('chatHistorySearchOtherBranch')}
                         </span>
                       ) : null}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {response.limited ? (
-                <p className={styles.status} role="status">
-                  {t('chatHistorySearchLimited', { count: response.results.length })}
-                </p>
-              ) : null}
-            </>
-          )}
-        </div>
-      ) : null}
+                    </span>
+                    {result.role !== 'title' ? (
+                      <span className={styles.excerpt}>
+                        {t(
+                          result.role === 'user'
+                            ? 'chatHistorySearchUser'
+                            : 'chatHistorySearchAssistant'
+                        )}
+                        {' · '}
+                        <HighlightedExcerpt excerpt={result.excerpt} />
+                      </span>
+                    ) : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {response?.limited ? (
+              <p className={styles.status} role="status">
+                {t('chatHistorySearchLimited', { count: results.length })}
+              </p>
+            ) : null}
+          </>
+        )}
+      </div>
     </Modal>
   )
 }

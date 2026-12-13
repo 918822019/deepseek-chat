@@ -1,5 +1,6 @@
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
+import { useSettings } from '../../services/settings.js'
 import { memo, useEffect, useState, type ReactNode } from 'react'
 import {
   IconBrowseOutline16,
@@ -65,11 +66,14 @@ export const ReplyArea = memo(function ReplyArea({
   hasResponse: boolean
 }) {
   useTranslate()
+  const collapseThinking = useSettings((state) => state.collapseThinking)
   const [expanded, setExpanded] = useState<boolean | null>(null)
   // 练习题的思考过程可能提前透露答案，学习者可以自行展开。
   const open =
     expanded ??
-    (!message.studyTrack && (!message.provider || message.provider === 'deepseek' || streaming))
+    (!message.studyTrack &&
+      (!collapseThinking || !hasResponse) &&
+      (!message.provider || message.provider === 'deepseek' || streaming))
   const titleActive = streaming && !hasResponse
   useTicker(titleActive, 1000)
   if (view.steps.length === 0 && !(message.thinking && streaming)) {
@@ -258,6 +262,14 @@ const SearchRow = ({
         clickable && styles.clickable,
         entry === panelEntry && styles.active
       )}
+      role={clickable ? 'button' : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      onKeyDown={(event) => {
+        if (clickable && !event.nativeEvent.isComposing && ['Enter', ' '].includes(event.key)) {
+          event.preventDefault()
+          toggleSearchPanel(panelEntry, step.results)
+        }
+      }}
       onClick={clickable ? () => toggleSearchPanel(panelEntry, step.results) : undefined}
     >
       <span className={styles.rowIcon}>
@@ -332,7 +344,8 @@ const OpenRow = ({
             <PageLink key={page.id} page={page} failedTip={t('toolOpenFailTooltip')} />
           ))}
           {count > 5 ? (
-            <span
+            <button
+              type="button"
               className={styles.chip}
               onClick={() =>
                 toggleSearchPanel(
@@ -342,7 +355,7 @@ const OpenRow = ({
               }
             >
               {t('toolOpenViewAll')}
-            </span>
+            </button>
           ) : null}
         </>
       )}

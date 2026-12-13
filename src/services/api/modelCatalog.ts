@@ -31,7 +31,7 @@ export function chatModelIds(catalog: unknown): string[] | null {
     const id = model.id.trim()
     const type =
       'model_type' in model && typeof model.model_type === 'string'
-        ? model.model_type.toLowerCase()
+        ? model.model_type.trim().toLowerCase()
         : ''
     if (id && id.length <= 256 && !nonChatModelTypes.has(type) && !nonChatNvidiaId.test(id)) {
       models.add(id)

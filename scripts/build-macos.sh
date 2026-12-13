@@ -11,6 +11,7 @@ app="$stage/image/Desktop Workspace.app"
 contents="$app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Helpers" "$contents/Resources" release/macos
 ditto dist "$contents/Resources/dist"
+rm -f "$contents/Resources/dist/ota-bundle.zip"
 cp macos/Info.plist "$contents/Info.plist"
 ditto macos/zh-Hans.lproj "$contents/Resources/zh-Hans.lproj"
 cp macos/Workspace.icns "$contents/Resources/Workspace.icns"
@@ -21,7 +22,7 @@ dotnet publish macos/Helper/WorkspaceHost.csproj -c Release -r osx-arm64 \
   -p:PublishAot=true -p:StripSymbols=true -o "$stage/helper" --nologo
 install -m 755 "$stage/helper/WorkspaceHost" "$contents/Helpers/WorkspaceHost"
 xcrun swiftc -O -swift-version 5 -target arm64-apple-macos14.0 \
-  macos/HostProcess.swift macos/ModelSettingsStore.swift macos/WorkspaceApp.swift macos/main.swift -o "$contents/MacOS/Workspace"
+  macos/AppUpdater.swift macos/HostProcess.swift macos/ModelSettingsStore.swift macos/WorkspaceApp.swift macos/main.swift -o "$contents/MacOS/Workspace"
 for executable in "$contents/Helpers/WorkspaceHost" "$contents/MacOS/Workspace"; do
   [[ "$(lipo -archs "$executable")" == arm64 ]]
 done

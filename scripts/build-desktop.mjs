@@ -22,11 +22,13 @@ if (process.argv.includes('--run')) {
   run(path.join(app, 'ChatDemo.exe'), [])
 } else {
   const bootstrap = path.join(stage, 'MicrosoftEdgeWebview2Setup.exe')
-  const response = await fetch('https://go.microsoft.com/fwlink/p/?LinkId=2124703', {
-    signal: AbortSignal.timeout(60_000),
-  })
-  if (!response.ok) throw new Error('WebView2 bootstrapper download failed (HTTP ' + response.status + ').')
-  writeFileSync(bootstrap, Buffer.from(await response.arrayBuffer()))
+  if (!existsSync(bootstrap)) {
+    const response = await fetch('https://go.microsoft.com/fwlink/p/?LinkId=2124703', {
+      signal: AbortSignal.timeout(60_000),
+    })
+    if (!response.ok) throw new Error('WebView2 bootstrapper download failed (HTTP ' + response.status + ').')
+    writeFileSync(bootstrap, Buffer.from(await response.arrayBuffer()))
+  }
   // Windows PowerShell must load its own security module, even when invoked from PowerShell 7.
   const signatureEnv = Object.fromEntries(
     Object.entries(process.env).filter(([name]) => name.toLowerCase() !== 'psmodulepath'),

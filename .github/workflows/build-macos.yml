@@ -1,10 +1,33 @@
 name: Build macOS DMG (Apple silicon)
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Optional GitHub Release tag (e.g. v0.7.8) to attach the built DMG and checksum to
+        type: string
+        required: false
+        default: ''
+      prerelease:
+        description: Mark newly created Release as prerelease (ignored if Release already exists)
+        type: boolean
+        required: false
+        default: false
+      skip_verify:
+        description: Skip mounting the DMG and running macos/tests/verify.py
+        type: boolean
+        required: false
+        default: false
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: build-macos-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   package:
@@ -13,19 +36,51 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.6.0
+
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
+
       - name: Set up .NET
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: 10.0.x
+
+      - name: Resolve release metadata
+        id: meta
+        env:
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          target_tag=""
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" && "${GITHUB_REF_NAME:-}" == v* ]]; then
+            target_tag="$GITHUB_REF_NAME"
+          else
+            trimmed=$(printf '%s' "${INPUT_RELEASE_TAG:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            if [[ -n "$trimmed" ]]; then
+              if [[ ! "$trimmed" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+                echo "Invalid release_tag '$trimmed'. Expected format like v0.7.8 or v0.7.8-rc.1." >&2
+                exit 1
+              fi
+              target_tag="$trimmed"
+            fi
+          fi
+          if [[ -n "$target_tag" && "$target_tag" != "v$version" ]]; then
+            echo "::warning::Release tag $target_tag does not match package.json version v$version"
+          fi
+          {
+            echo "version=$version"
+            echo "target_tag=$target_tag"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Install and check the frontend
         run: |
           pnpm install --frozen-lockfile
@@ -33,16 +88,79 @@ jobs:
           pnpm lint
           node tests/plugins/research.mjs
           node tests/nvidia/transport.mjs
+          node tests/update/remote-update.mjs
+          node --experimental-transform-types tests/chat/reasoning.mjs
+          node --experimental-transform-types tests/chat/speech.mjs
+
       - name: Build the Apple silicon disk image
+        id: build
         env:
           CHAT_HISTORY_BASE_URL: ${{ vars.CHAT_HISTORY_BASE_URL }}
-        run: pnpm macos:build
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          pnpm macos:build
+          dmg_name="Desktop-Workspace-${APP_VERSION}-macos-arm64.dmg"
+          dmg_path="release/macos/$dmg_name"
+          if [[ ! -f "$dmg_path" ]]; then
+            echo "Expected DMG not found at $dmg_path" >&2
+            exit 1
+          fi
+          (cd release/macos && shasum -a 256 "$dmg_name" > "${dmg_name}.sha256")
+          sha256_path="${dmg_path}.sha256"
+          sha256=$(awk '{print $1}' "$sha256_path")
+          {
+            echo "dmg_path=$dmg_path"
+            echo "dmg_name=$dmg_name"
+            echo "sha256_path=$sha256_path"
+            echo "sha256=$sha256"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Mount the DMG and exercise the workspace
-        run: python3 macos/tests/verify.py release/macos/*.dmg
+        if: ${{ inputs.skip_verify != true }}
+        run: python3 macos/tests/verify.py "${{ steps.build.outputs.dmg_path }}"
+
       - name: Upload the verified DMG
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Desktop-Workspace-macos-arm64
-          path: release/macos/*.dmg
+          path: |
+            release/macos/*.dmg
+            release/macos/*.dmg.sha256
           if-no-files-found: error
           compression-level: 0
+
+      - name: Publish DMG to GitHub Release
+        if: ${{ steps.meta.outputs.target_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ steps.meta.outputs.target_tag }}
+          DMG_PATH: ${{ steps.build.outputs.dmg_path }}
+          SHA_PATH: ${{ steps.build.outputs.sha256_path }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if gh release view "$TARGET_TAG" >/dev/null 2>&1; then
+            gh release upload "$TARGET_TAG" "$DMG_PATH" "$SHA_PATH" --clobber
+          else
+            flags=(--title "$TARGET_TAG" --target "$GITHUB_SHA" --generate-notes)
+            if [[ "$PRERELEASE" == "true" || "$TARGET_TAG" == *-* ]]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$TARGET_TAG" "$DMG_PATH" "$SHA_PATH" "${flags[@]}"
+          fi
+
+      - name: Write build summary
+        env:
+          DMG_NAME: ${{ steps.build.outputs.dmg_name }}
+          SHA256: ${{ steps.build.outputs.sha256 }}
+          TARGET_TAG: ${{ steps.meta.outputs.target_tag }}
+        run: |
+          {
+            echo "### macOS Apple Silicon Build"
+            echo "- DMG: \`$DMG_NAME\`"
+            echo "- SHA-256: \`$SHA256\`"
+            if [[ -n "$TARGET_TAG" ]]; then
+              echo "- GitHub Release: \`$TARGET_TAG\`"
+            else
+              echo "- GitHub Release: not published (artifact only)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

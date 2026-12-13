@@ -12,6 +12,17 @@ import {
 import type { TtsVoice } from './api/speech.js'
 import type { ProviderId } from './api/providers.js'
 import {
+  DEFAULT_LOCAL_TTS_VOICE,
+  getSpeechModelDefinition,
+  isLocalAsrModelId,
+  isLocalTtsModelId,
+  type LocalAsrModelId,
+  type LocalTtsModelId,
+  type SpeechEngineMode,
+  type SpeechMirrorId,
+} from './speech/modelCatalog.js'
+import { getRecommendedModelId } from './speech/platform.js'
+import {
   apiKeyScope,
   initialConnection,
   keyFromCache,
@@ -27,8 +38,12 @@ import { normalizeLocation, type UserLocation } from './location.js'
 
 export type Locale = 'zh-CN' | 'en-US'
 
+export type FontFamily = 'default' | 'notosans'
+
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
+
+export type LocalAsrLanguage = 'auto' | 'chinese' | 'english'
 
 type Settings = {
   apiKey: string | null
@@ -39,8 +54,19 @@ type Settings = {
   providerModel: string
   locale: Locale
   themePreference: ThemePreference
+  collapseThinking: boolean
+  fontFamily: FontFamily
   location: UserLocation | null
   ttsVoice: TtsVoice
+  asrEngine: SpeechEngineMode
+  ttsEngine: SpeechEngineMode
+  localAsrModel: LocalAsrModelId
+  localAsrLanguage: LocalAsrLanguage
+  localTtsModel: LocalTtsModelId
+  localTtsVoice: string
+  localTtsSpeed: number
+  speechMirror: SpeechMirrorId
+  speechCustomMirror: string
   reasoningByModel: Record<string, ReasoningEffort | undefined>
   search: boolean
   pluginSearch: boolean
@@ -51,7 +77,18 @@ const KEYS = {
   locale: 'chat-demo:locale',
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
+  fontFamily: 'chat-demo:font-family',
+  collapseThinking: 'chat-demo:collapse-thinking',
   ttsVoice: 'chat-demo:tts-voice',
+  asrEngine: 'chat-demo:asr-engine',
+  ttsEngine: 'chat-demo:tts-engine',
+  localAsrModel: 'chat-demo:local-asr-model',
+  localAsrLanguage: 'chat-demo:local-asr-language',
+  localTtsModel: 'chat-demo:local-tts-model',
+  localTtsVoice: 'chat-demo:local-tts-voice',
+  localTtsSpeed: 'chat-demo:local-tts-speed',
+  speechMirror: 'chat-demo:speech-mirror',
+  speechCustomMirror: 'chat-demo:speech-custom-mirror',
   thinking: 'chat-demo:thinking',
   reasoningByModel: 'chat-demo:reasoning-by-model',
   search: 'chat-demo:search',
@@ -115,8 +152,61 @@ const initialThemePreference = (): ThemePreference => {
   return saved === 'light' || saved === 'dark' ? saved : 'system'
 }
 
+const initialFontFamily = (): FontFamily =>
+  read(KEYS.fontFamily) === 'notosans' ? 'notosans' : 'default'
+
 /** 未保存过时使用服务端默认音色 stella（海星） */
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
+
+const initialEngineMode = (key: string): SpeechEngineMode =>
+  read(key) === 'local' ? 'local' : 'cloud'
+
+const initialLocalAsrModel = (): LocalAsrModelId => {
+  const saved = read(KEYS.localAsrModel)
+  return isLocalAsrModelId(saved) ? saved : (getRecommendedModelId('asr') as LocalAsrModelId)
+}
+
+const initialLocalAsrLanguage = (): LocalAsrLanguage => {
+  const saved = read(KEYS.localAsrLanguage)
+  if (saved === 'auto' || saved === 'chinese' || saved === 'english') {
+    return saved
+  }
+  return 'auto'
+}
+
+const initialLocalTtsModel = (): LocalTtsModelId => {
+  const saved = read(KEYS.localTtsModel)
+  return isLocalTtsModelId(saved) ? saved : (getRecommendedModelId('tts') as LocalTtsModelId)
+}
+
+const initialLocalTtsVoice = (modelId: LocalTtsModelId): string => {
+  const saved = read(KEYS.localTtsVoice)
+  const model = getSpeechModelDefinition(modelId)
+  if (model?.voices && saved && model.voices.some((voice) => voice.id === saved)) {
+    return saved
+  }
+  return model?.defaultVoice ?? DEFAULT_LOCAL_TTS_VOICE
+}
+
+const clampTtsSpeed = (value: number): number => {
+  if (!Number.isFinite(value)) {
+    return 1
+  }
+  return Math.min(1.5, Math.max(0.75, Math.round(value * 20) / 20))
+}
+
+const initialLocalTtsSpeed = (): number => {
+  const raw = read(KEYS.localTtsSpeed)
+  return raw === null ? 1 : clampTtsSpeed(Number(raw))
+}
+
+const initialSpeechMirror = (): SpeechMirrorId => {
+  const saved = read(KEYS.speechMirror)
+  if (saved === 'hf-mirror' || saved === 'huggingface' || saved === 'custom') {
+    return saved
+  }
+  return isChineseBrowser() ? 'hf-mirror' : 'huggingface'
+}
 
 const initialReasoning = (): Settings['reasoningByModel'] => {
   const saved: Settings['reasoningByModel'] = {}
@@ -171,7 +261,18 @@ export const useSettings = create<Settings>(() => ({
   locale: initialLocale(),
   location: initialLocation(),
   themePreference: initialThemePreference(),
+  fontFamily: initialFontFamily(),
+  collapseThinking: read(KEYS.collapseThinking) !== 'false',
   ttsVoice: initialTtsVoice(),
+  asrEngine: initialEngineMode(KEYS.asrEngine),
+  ttsEngine: initialEngineMode(KEYS.ttsEngine),
+  localAsrModel: initialLocalAsrModel(),
+  localAsrLanguage: initialLocalAsrLanguage(),
+  localTtsModel: initialLocalTtsModel(),
+  localTtsVoice: initialLocalTtsVoice(initialLocalTtsModel()),
+  localTtsSpeed: initialLocalTtsSpeed(),
+  speechMirror: initialSpeechMirror(),
+  speechCustomMirror: read(KEYS.speechCustomMirror) ?? '',
   reasoningByModel: initialReasoning(),
   search: read(KEYS.search) === 'true',
   pluginSearch: read(KEYS.pluginSearch) === 'true',
@@ -194,22 +295,90 @@ export const setThemePreference = (themePreference: ThemePreference) => {
   useSettings.setState({ themePreference })
 }
 
+export const setCollapseThinking = (collapseThinking: boolean) => {
+  write(KEYS.collapseThinking, String(collapseThinking))
+  useSettings.setState({ collapseThinking })
+}
+
+export const setFontFamily = (fontFamily: FontFamily) => {
+  write(KEYS.fontFamily, fontFamily)
+  useSettings.setState({ fontFamily })
+}
+
 export const setTtsVoice = (ttsVoice: TtsVoice) => {
   write(KEYS.ttsVoice, ttsVoice)
   useSettings.setState({ ttsVoice })
 }
 
+export const setAsrEngine = (asrEngine: SpeechEngineMode) => {
+  write(KEYS.asrEngine, asrEngine)
+  useSettings.setState({ asrEngine })
+}
+
+export const setTtsEngine = (ttsEngine: SpeechEngineMode) => {
+  write(KEYS.ttsEngine, ttsEngine)
+  useSettings.setState({ ttsEngine })
+}
+
+export const setLocalAsrLanguage = (localAsrLanguage: LocalAsrLanguage) => {
+  write(KEYS.localAsrLanguage, localAsrLanguage)
+  useSettings.setState({ localAsrLanguage })
+}
+
+export const setLocalAsrModel = (localAsrModel: LocalAsrModelId) => {
+  write(KEYS.localAsrModel, localAsrModel)
+  useSettings.setState({ localAsrModel })
+}
+
+export const setLocalTtsModel = (localTtsModel: LocalTtsModelId) => {
+  write(KEYS.localTtsModel, localTtsModel)
+  const model = getSpeechModelDefinition(localTtsModel)
+  const currentVoice = useSettings.getState().localTtsVoice
+  const nextVoice =
+    model?.voices && !model.voices.some((voice) => voice.id === currentVoice)
+      ? (model.defaultVoice ?? DEFAULT_LOCAL_TTS_VOICE)
+      : currentVoice
+  if (nextVoice !== currentVoice) {
+    write(KEYS.localTtsVoice, nextVoice)
+  }
+  useSettings.setState({ localTtsModel, localTtsVoice: nextVoice })
+}
+
+export const setLocalTtsVoice = (localTtsVoice: string) => {
+  write(KEYS.localTtsVoice, localTtsVoice)
+  useSettings.setState({ localTtsVoice })
+}
+
+export const setLocalTtsSpeed = (speed: number) => {
+  const localTtsSpeed = clampTtsSpeed(speed)
+  write(KEYS.localTtsSpeed, String(localTtsSpeed))
+  useSettings.setState({ localTtsSpeed })
+}
+
+export const setSpeechMirror = (speechMirror: SpeechMirrorId) => {
+  write(KEYS.speechMirror, speechMirror)
+  useSettings.setState({ speechMirror })
+}
+
+export const setSpeechCustomMirror = (speechCustomMirror: string) => {
+  write(KEYS.speechCustomMirror, speechCustomMirror)
+  useSettings.setState({ speechCustomMirror })
+}
+
 let keyRevision = 0
+let connectionRevision = 0
+const savingKeys = new Map<string, Promise<void>>()
 const currentConnection = (): ModelConnection => {
   const { provider, providerBaseUrl, providerModel } = useSettings.getState()
   return { provider, providerBaseUrl, providerModel }
 }
 
 export async function restoreModelSettings() {
+  const version = ++connectionRevision
   const revision = ++keyRevision
   try {
     const { connection, apiKey } = await restoreModelPreferences()
-    if (revision === keyRevision) {
+    if (revision === keyRevision && version === connectionRevision) {
       useSettings.setState({
         ...connection,
         apiKey,
@@ -228,6 +397,10 @@ export async function refreshModelKey() {
   const config = currentConnection()
   const revision = ++keyRevision
   try {
+    const saving = savingKeys.get(apiKeyScope(config))
+    if (saving) {
+      await saving
+    }
     const apiKey = await readModelKey(config)
     if (revision === keyRevision) {
       useSettings.setState({ apiKey, modelKeyLoading: false })
@@ -241,12 +414,24 @@ export async function refreshModelKey() {
 
 export async function setApiKey(apiKey: string | null) {
   const config = currentConnection()
-  ++keyRevision
-  await saveModelConnection(config)
-  await saveModelKey(config, apiKey)
-  if (apiKeyScope(currentConnection()) === apiKeyScope(config)) {
-    ++keyRevision
-    useSettings.setState({ apiKey, modelSettingsError: false, modelKeyLoading: false })
+  const scope = apiKeyScope(config)
+  const revision = ++keyRevision
+  const saving = saveModelConnection(config).then(() => saveModelKey(config, apiKey))
+  savingKeys.set(scope, saving)
+  try {
+    await saving
+    if (revision === keyRevision && apiKeyScope(currentConnection()) === scope) {
+      useSettings.setState({ apiKey, modelSettingsError: false, modelKeyLoading: false })
+    }
+  } catch (error) {
+    if (revision === keyRevision) {
+      useSettings.setState({ modelSettingsError: true, modelKeyLoading: false })
+    }
+    throw error
+  } finally {
+    if (savingKeys.get(scope) === saving) {
+      savingKeys.delete(scope)
+    }
   }
 }
 
@@ -284,10 +469,15 @@ export const setSiderCollapsed = (siderCollapsed: boolean) => {
 }
 
 export const setProviderConfig = (next: ModelConnection) => {
+  const version = ++connectionRevision
   const config = normalizeModelConnection(next)
   const changed = apiKeyScope(currentConnection()) !== apiKeyScope(config)
   useSettings.setState({ ...config, ...(changed ? { apiKey: null, modelKeyLoading: true } : {}) })
-  void saveModelConnection(config).catch(() => useSettings.setState({ modelSettingsError: true }))
+  void saveModelConnection(config).catch(() => {
+    if (version === connectionRevision) {
+      useSettings.setState({ modelSettingsError: true })
+    }
+  })
   if (changed) {
     void refreshModelKey()
   }

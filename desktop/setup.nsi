@@ -76,6 +76,9 @@ Section
   SetErrorLevel 1
   Abort
 app:
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM ChatDemo.exe /T'
+  Pop $0
+  Sleep 500
   SetOutPath "$INSTDIR"
   File "${STAGE}\app\ChatDemo.exe"
   File "${STAGE}\app\ChatDemo.exe.config"
@@ -89,7 +92,7 @@ app:
   File /x "Microsoft.Web.WebView2.*" /x "WebView2Loader.dll" "${STAGE}\app\*.dll"
   File "${ROOT}\desktop\plugins\MCP-LICENSE.txt"
   SetOutPath "$INSTDIR\dist"
-  File /r "${ROOT}\dist\*.*"
+  File /r /x "ota-bundle.zip" "${ROOT}\dist\*.*"
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "InstallLocation"
@@ -115,6 +118,9 @@ done:
 SectionEnd
 
 Section "Uninstall"
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM ChatDemo.exe /T'
+  Pop $0
+  Sleep 500
   Delete "$SMPROGRAMS\${APP_NAME}.lnk"
   Delete "$DESKTOP\${APP_NAME}.lnk"
   Delete "$INSTDIR\ChatDemo.exe"

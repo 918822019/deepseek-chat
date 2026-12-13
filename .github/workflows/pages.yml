@@ -46,7 +46,9 @@ jobs:
       - name: Test reasoning controls and request formats
         run: |
           node tests/nvidia/transport.mjs
+          node tests/update/remote-update.mjs
           node --experimental-transform-types tests/chat/reasoning.mjs
+          node --experimental-transform-types tests/chat/speech.mjs
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
@@ -58,7 +60,9 @@ jobs:
         env:
           CHAT_NVIDIA_BASE_URL: ${{ vars.CHAT_NVIDIA_BASE_URL }}
           CHAT_HISTORY_BASE_URL: ${{ vars.CHAT_HISTORY_BASE_URL }}
-        run: pnpm build
+        run: |
+          pnpm build
+          node scripts/build-update.mjs
 
       - name: Upload site
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

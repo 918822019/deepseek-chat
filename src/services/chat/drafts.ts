@@ -25,10 +25,68 @@ type Draft = { text: string; attachments: DraftAttachment[] }
 
 export const EMPTY_DRAFT: Draft = { text: '', attachments: [] }
 
-/** 草稿只保存在本次页面的内存中，独立于会话详情缓存；null 是新对话的草稿。 */
+const DRAFT_INDEX = 'chat-demo:drafts'
+const draftKey = (id: string | null) =>
+  id === null ? DRAFT_INDEX + ':new' : DRAFT_INDEX + ':session:' + id
+
+function savedDraftIds(): (string | null)[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(DRAFT_INDEX) ?? '[]')
+    return Array.isArray(ids)
+      ? ids.filter((id) => id === null || typeof id === 'string').slice(0, 20)
+      : []
+  } catch {
+    return []
+  }
+}
+
+function restoreDrafts() {
+  const drafts = new Map<string | null, Draft>()
+  try {
+    for (const id of savedDraftIds()) {
+      const text = localStorage.getItem(draftKey(id))
+      if (text) {
+        drafts.set(id, { text, attachments: [] })
+      }
+    }
+  } catch {
+    // Storage can be unavailable in private windows.
+  }
+  return drafts
+}
+
 export const useDrafts = create<{ drafts: Map<string | null, Draft> }>(() => ({
-  drafts: new Map(),
+  drafts: restoreDrafts(),
 }))
+
+const pendingDrafts = new Map<string | null, ReturnType<typeof setTimeout>>()
+
+function persistDraft(id: string | null) {
+  clearTimeout(pendingDrafts.get(id))
+  pendingDrafts.delete(id)
+  try {
+    const text = getDraft(id).text
+    const ids = savedDraftIds().filter((saved) => saved !== id)
+    if (text) {
+      localStorage.setItem(draftKey(id), text)
+      ids.unshift(id)
+    } else {
+      localStorage.removeItem(draftKey(id))
+    }
+    for (const expired of ids.splice(20)) {
+      localStorage.removeItem(draftKey(expired))
+    }
+    localStorage.setItem(DRAFT_INDEX, JSON.stringify(ids))
+  } catch {
+    // Keep the in-memory draft when storage is blocked or full.
+  }
+}
+
+export const flushDrafts = () => {
+  for (const id of pendingDrafts.keys()) {
+    persistDraft(id)
+  }
+}
 
 export const getDraft = (sessionId: string | null): Draft =>
   useDrafts.getState().drafts.get(sessionId) ?? EMPTY_DRAFT
@@ -45,8 +103,18 @@ const updateDraft = (sessionId: string | null, update: (draft: Draft) => Draft) 
     return { drafts }
   })
 
-export const setDraftText = (sessionId: string | null, text: string) =>
+export const setDraftText = (sessionId: string | null, text: string) => {
   updateDraft(sessionId, (draft) => ({ ...draft, text }))
+  clearTimeout(pendingDrafts.get(sessionId))
+  if (text) {
+    pendingDrafts.set(
+      sessionId,
+      setTimeout(() => persistDraft(sessionId), 300)
+    )
+  } else {
+    persistDraft(sessionId)
+  }
+}
 
 const upload = (attachment: DraftAttachment, apiKey: string) => {
   // 上传任务负责记录错误，输入框的附件卡片展示失败及重试入口。
@@ -141,10 +209,8 @@ export const prepareDraftMessage = (
   return { text, files }
 }
 
-const releaseAttachment = (attachment: DraftAttachment, cancel: boolean) => {
-  if (cancel) {
-    cancelUpload(attachment.id)
-  }
+const releaseAttachment = (attachment: DraftAttachment) => {
+  cancelUpload(attachment.id)
   if (attachment.previewUrl) {
     URL.revokeObjectURL(attachment.previewUrl)
   }
@@ -155,28 +221,31 @@ export const removeDraftAttachment = (sessionId: string | null, attachmentId: st
   if (!attachment) {
     return
   }
-  releaseAttachment(attachment, true)
+  releaseAttachment(attachment)
   updateDraft(sessionId, (draft) => ({
     ...draft,
     attachments: draft.attachments.filter((item) => item.id !== attachmentId),
   }))
 }
 
-/** 发送成功后原件与 serverId 已交给会话，释放预览但保留上传完成态。 */
+/** 发送后原件与 serverId 已交给会话，释放预览和草稿上传任务。 */
 export const clearSentDraft = (sessionId: string | null) => {
-  getDraft(sessionId).attachments.forEach((attachment) => releaseAttachment(attachment, false))
-  updateDraft(sessionId, () => EMPTY_DRAFT)
+  clearDraft(sessionId)
 }
 
 /** 删除会话或替换历史成功后，释放尚未发送的草稿及上传任务。 */
 export const clearDraft = (sessionId: string | null) => {
-  getDraft(sessionId).attachments.forEach((attachment) => releaseAttachment(attachment, true))
+  getDraft(sessionId).attachments.forEach(releaseAttachment)
+  setDraftText(sessionId, '')
   updateDraft(sessionId, () => EMPTY_DRAFT)
 }
 
 export const clearAllDrafts = () => {
   for (const draft of useDrafts.getState().drafts.values()) {
-    draft.attachments.forEach((attachment) => releaseAttachment(attachment, true))
+    draft.attachments.forEach(releaseAttachment)
   }
   useDrafts.setState({ drafts: new Map() })
+  for (const id of new Set([...savedDraftIds(), ...pendingDrafts.keys()])) {
+    persistDraft(id)
+  }
 }

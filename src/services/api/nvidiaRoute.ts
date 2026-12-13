@@ -80,7 +80,9 @@ type Detection = {
 let last: Detection | undefined
 
 export function detectNvidiaRoute(signal?: AbortSignal): Promise<NvidiaRoute | null> {
-  signal?.throwIfAborted()
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason)
+  }
   if (!last || Date.now() >= last.expires) {
     const entry: Detection = { promise: findRoute().catch(() => null), expires: Infinity }
     last = entry

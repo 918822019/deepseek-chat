@@ -16,3 +16,11 @@ class_name = "PrivateHistoryObject"
 [[migrations]]
 tag = "history-sqlite-v1"
 new_sqlite_classes = ["PrivateHistoryObject"]
+
+[[durable_objects.bindings]]
+name = "REPORT_DIRECTORY"
+class_name = "ReportDirectory"
+
+[[migrations]]
+tag = "report-directory-v1"
+new_sqlite_classes = ["ReportDirectory"]

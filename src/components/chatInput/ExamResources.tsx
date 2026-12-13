@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { clearOverlayStage, setDrillStageTab, useStageStore } from '../../app/stage.js'
+import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import type { StudyCommand } from '../../services/chat/study.js'
 import { civilGuides, guideSource } from '../../services/civilService/guides.js'
@@ -7,7 +9,11 @@ import { getDesktopBridge, isMacDesktop } from '../../services/desktopBridge.js'
 import { savePlugin, selectPlugin, usePlugins } from '../../services/plugins.js'
 import { goToPlugins } from '../../services/tasks/store.js'
 import { Button } from '../base/Button.js'
-import { Modal } from '../base/Modal.js'
+import { IconButton } from '../base/IconButton.js'
+import { IconDataOutline16, IconMenuOutline20 } from '../base/icons.js'
+import { openMobileSider } from '../sider/mobileSiderState.js'
+import { TaskIcon } from '../tasks/TaskIcon.js'
+import { DailyReportDialog } from './DailyReportDialog.js'
 import { ExamPapers } from './ExamPapers.js'
 import { ExamPractice } from './ExamPractice.js'
 import styles from './ExamResources.module.css'
@@ -20,82 +26,124 @@ const guideLabels = {
   review: 'studyReview',
 } as const
 
-export function ExamResources({
+export function ExamStageView({
   canSend,
   onSend,
-  onClose,
+  onBack,
 }: {
   canSend: boolean
   onSend: (command: StudyCommand) => boolean
-  onClose: () => void
+  onBack: () => void
 }) {
   const t = useTranslate()
-  const [page, setPage] = useState<keyof typeof sections>('practice')
+  const isMobile = useIsMobile()
+  const page = useStageStore((s) => s.drillTab)
+  const [reportOpen, setReportOpen] = useState(false)
+  const scroll = useRef<HTMLDivElement>(null)
+
   const send = (command: StudyCommand) => {
     if (!onSend(command)) {
       return false
     }
-    onClose()
+    onBack()
     return true
   }
+
   return (
-    <Modal
-      title={t('examResources')}
-      closable
-      onClose={onClose}
-      className={styles.dialog}
-      mainClassName={styles.body}
-    >
-      <nav className={styles.tabs} aria-label={t('examResources')}>
-        {(Object.keys(sections) as (keyof typeof sections)[]).map((key) => (
-          <button type="button" key={key} aria-pressed={page === key} onClick={() => setPage(key)}>
-            {t(sections[key])}
+    <section className={styles.stage} aria-label={t('examResources')}>
+      <header className={styles.stageHeader}>
+        <div className={styles.stageLeft}>
+          {isMobile ? (
+            <IconButton
+              icon={<IconMenuOutline20 />}
+              size="m"
+              aria-label={t('expandSiderbarButton')}
+              onClick={openMobileSider}
+            />
+          ) : null}
+          <button type="button" className={styles.backBtn} onClick={onBack}>
+            <TaskIcon name="back" size={14} />
+            <span>{t('backLabel')}</span>
           </button>
-        ))}
-      </nav>
-      <section hidden={page !== 'practice'}>
-        <ExamPractice canSend={canSend} onSend={send} />
-      </section>
-      {page === 'papers' && <ExamPapers />}
-      {page === 'tools' && (
-        <>
-          {(Object.keys(civilGuides) as (keyof typeof civilGuides)[]).map((key) => (
-            <details key={key} className={styles.guide}>
-              <summary>{t(guideLabels[key])}</summary>
-              <p>{civilGuides[key]}</p>
-              {(key === 'shenlun' || key === 'mianshi') && (
-                <Button
-                  size="s"
-                  variant="outlined"
-                  disabled={!canSend}
-                  onClick={() =>
-                    send({
-                      track: 'civil-service',
-                      action: key === 'shenlun' ? 'exercise' : 'dialogue',
-                      text: t(key === 'shenlun' ? 'studySummaryPrompt' : 'studyInterviewPrompt'),
-                    })
-                  }
-                >
-                  {t(key === 'shenlun' ? 'examTryEssay' : 'examTryInterview')}
-                </Button>
-              )}
-            </details>
+        </div>
+        <nav className={styles.stageTabs} aria-label={t('examResources')}>
+          {(Object.keys(sections) as (keyof typeof sections)[]).map((key) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={page === key}
+              onClick={() => {
+                if (key !== page) {
+                  setDrillStageTab(key)
+                  scroll.current?.scrollTo(0, 0)
+                }
+              }}
+            >
+              {t(sections[key])}
+            </button>
           ))}
-          <details className={styles.guide}>
-            <summary>{t('examMcpTitle')}</summary>
-            <ExamPlugins onClose={onClose} canSend={canSend} onSend={send} />
-          </details>
-          <details className={styles.guide}>
-            <summary>{t('examMethodReferences')}</summary>
-            <p className={styles.source}>
-              <a href={guideSource} target="_blank" rel="noreferrer">
-                {t('examGuideSource')}
-              </a>
-            </p>
-          </details>
-        </>
-      )}
-    </Modal>
+        </nav>
+        <div className={styles.stageRight}>
+          <Button size="s" variant="outlined" onClick={() => setReportOpen(true)}>
+            <span aria-hidden="true"><IconDataOutline16 /></span>
+            {t('examDailyReportBtn')}
+          </Button>
+        </div>
+      </header>
+
+      <div ref={scroll} className={styles.stageScroll}>
+        <div className={styles.stageInner}>
+          <section hidden={page !== 'practice'}>
+            <ExamPractice canSend={canSend} onSend={send} />
+          </section>
+          {page === 'papers' && (
+            <div className={styles.bankBox}>
+              <ExamPapers />
+            </div>
+          )}
+          {page === 'tools' && (
+            <div className={styles.bankBox}>
+              {(Object.keys(civilGuides) as (keyof typeof civilGuides)[]).map((key) => (
+                <details key={key} className={styles.guide}>
+                  <summary>{t(guideLabels[key])}</summary>
+                  <p>{civilGuides[key]}</p>
+                  {(key === 'shenlun' || key === 'mianshi') && (
+                    <Button
+                      size="s"
+                      variant="outlined"
+                      disabled={!canSend}
+                      onClick={() =>
+                        send({
+                          track: 'civil-service',
+                          action: key === 'shenlun' ? 'exercise' : 'dialogue',
+                          text: t(key === 'shenlun' ? 'studySummaryPrompt' : 'studyInterviewPrompt'),
+                        })
+                      }
+                    >
+                      {t(key === 'shenlun' ? 'examTryEssay' : 'examTryInterview')}
+                    </Button>
+                  )}
+                </details>
+              ))}
+              <details className={styles.guide}>
+                <summary>{t('examMcpTitle')}</summary>
+                <ExamPlugins onClose={onBack} canSend={canSend} onSend={send} />
+              </details>
+              <details className={styles.guide}>
+                <summary>{t('examMethodReferences')}</summary>
+                <p className={styles.source}>
+                  <a href={guideSource} target="_blank" rel="noreferrer">
+                    {t('examGuideSource')}
+                  </a>
+                </p>
+              </details>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {reportOpen && <DailyReportDialog onClose={() => setReportOpen(false)} />}
+    </section>
   )
 }
 
@@ -119,6 +167,7 @@ function ExamPlugins({
   const result = usePlugins((s) => installed && s.live[installed.id]?.result)
   function open(id: string) {
     selectPlugin(id)
+    clearOverlayStage()
     onClose()
     goToPlugins()
   }

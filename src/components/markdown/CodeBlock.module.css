@@ -3,12 +3,21 @@
   width: 100%;
   justify-content: space-between;
   align-items: center;
-  padding: 6px;
+  padding: 7px 10px;
+  gap: 5px;
+  min-width: 0;
 }
 
 .name {
-  margin-left: 8px;
-  color: var(--dsw-alias-label-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 8px;
+  color: var(--text-sec);
+  white-space: nowrap;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
   font-family: var(--ds-font-family-code);
   font-size: 12px;
   line-height: 18px;
@@ -19,13 +28,13 @@
   align-items: center;
   gap: 3px;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: none;
   border-radius: 8px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 20px;
   cursor: pointer;
   user-select: none;
@@ -44,4 +53,36 @@
     width: 14px;
     height: 14px;
   }
+}
+
+.container, .actions {
+  flex-wrap: wrap;
+}
+
+.actions {
+  display: flex;
+  margin-inline-start: auto;
+  gap: 3px;
+}
+
+.actions .button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+:global(.md-code-block) > pre.wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.button[data-copied='true'] {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.button:disabled { opacity: 0.45; cursor: default; }
+
+@media (max-width: 500px) {
+  .button { padding-inline: 5px; min-height: 32px; }
+  .actions { gap: 1px; }
 }

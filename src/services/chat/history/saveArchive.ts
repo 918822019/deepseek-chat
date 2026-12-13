@@ -24,7 +24,7 @@ export async function saveHistoryArchive(name: string, blob: Blob) {
 export async function saveDownload(
   name: string,
   blob: Blob,
-  mime: 'application/zip' | 'application/json' | 'text/csv'
+  mime: 'application/zip' | 'application/json' | 'text/csv' | 'text/markdown' | 'text/plain'
 ) {
   if (Capacitor.getPlatform() === 'android') {
     const cacheName = `chat-demo-history-${crypto.randomUUID()}.zip`
@@ -46,8 +46,11 @@ export async function saveDownload(
   const link = document.createElement('a')
   link.href = url
   link.download = name
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  try {
+    document.body.append(link)
+    link.click()
+  } finally {
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
 }

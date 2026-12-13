@@ -9,12 +9,13 @@ final class HostProcess {
     private let writer = DispatchQueue(label: "workspace.helper.input")
     private var replies = [String: (Message?) -> Void]()
     private var stopping = false
+    private var didStop: (() -> Void)?
     var ready: ((URL) -> Void)?
     var failed: ((String) -> Void)?
 
-    func start(executable: URL, assets: URL, profile: URL) throws {
+    func start(executable: URL, assets: URL, profile: URL, proxy: String) throws {
         process.executableURL = executable
-        process.arguments = [assets.path, profile.path]
+        process.arguments = [assets.path, profile.path, proxy]
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.standardError
@@ -34,6 +35,7 @@ final class HostProcess {
                     buffer.removeSubrange(...end)
                 }
             }
+            self?.process.waitUntilExit()
             DispatchQueue.main.async { [weak self] in self?.closed() }
         }
     }
@@ -62,12 +64,18 @@ final class HostProcess {
         let pending = replies
         replies.removeAll()
         for reply in pending.values { reply(nil) }
-        if !stopping {
+        if let didStop {
+            self.didStop = nil
+            didStop()
+        } else if !stopping {
             failed?(NSLocalizedString("The local workspace service stopped. Close other copies of the app and reopen it.", comment: ""))
         }
     }
 
-    func stop() {
+    func stop(then completion: (() -> Void)? = nil) {
+        guard process.isRunning else { completion?(); return }
+        if let completion { didStop = completion }
+        guard !stopping else { return }
         stopping = true
         writer.async { [input] in try? input.fileHandleForWriting.close() }
     }

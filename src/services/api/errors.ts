@@ -6,6 +6,7 @@ import { ApiError } from './client.js'
  */
 export type ApiErrorCondition =
   | 'unauthorized'
+  | 'signInRequired'
   | 'insufficientBalance'
   | 'tooLarge'
   | 'rateLimited'
@@ -36,6 +37,9 @@ export const classifyStatus = (status: number | undefined): ApiErrorCondition =>
 export const classifyApiError = (error: unknown): ApiErrorCondition => {
   if (!(error instanceof ApiError)) {
     return 'other'
+  }
+  if (error.localMessage?.key === 'nvidiaRelaySignInRequired') {
+    return 'signInRequired'
   }
   if (error.status === undefined) {
     return error.kind === 'network' ? 'network' : 'other'

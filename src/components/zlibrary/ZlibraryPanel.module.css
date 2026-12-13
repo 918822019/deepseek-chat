@@ -1,0 +1,321 @@
+.stage {
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px 24px 36px;
+  overflow-y: auto;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.titleGroup h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  border: 1px solid currentColor;
+  opacity: 0.85;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 180px;
+  min-width: 140px;
+  font-size: 12px;
+}
+
+.field input,
+.field select {
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, rgba(128, 128, 128, 0.3));
+  background: var(--bg-primary, transparent);
+  color: inherit;
+  font-size: 13px;
+}
+
+.searchBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.searchInput {
+  min-width: 0;
+  flex: 1 1 260px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, rgba(128, 128, 128, 0.3));
+  background: var(--bg-primary, transparent);
+  color: inherit;
+  font-size: 14px;
+}
+
+.filterSelect {
+  max-width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, rgba(128, 128, 128, 0.3));
+  background: var(--bg-primary, transparent);
+  color: inherit;
+  font-size: 13px;
+}
+
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--err);
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.bookGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+  transition: opacity 140ms ease;
+}
+
+.bookGridLoading {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.resultsToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px;
+}
+
+.resultsSummary {
+  font-size: 13px;
+  color: var(--text-sec);
+  font-variant-numeric: tabular-nums;
+}
+
+.quickPager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.emptyState {
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--text-sec);
+  background: var(--bg-surface);
+}
+
+.paginationBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--bg-surface);
+}
+
+.paginationControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pageNumbers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.pageNumberBtn {
+  min-width: 32px;
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pageEllipsis {
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--text-mut);
+  user-select: none;
+}
+
+.pageCurrentPill {
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-sec);
+  font-variant-numeric: tabular-nums;
+}
+
+.paginationJump {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pageJumpInput {
+  width: 68px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-control, 8px);
+  border: 1px solid var(--border-strong, rgba(128, 128, 128, 0.3));
+  background: var(--bg-main, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+}
+
+.pageJumpInput:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.bookCard {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--bg-surface);
+}
+
+.bookTop {
+  display: flex;
+  gap: 10px;
+}
+
+.cover {
+  width: 56px;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.bookMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bookTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.bookAuthor {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.bookTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.bookActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bookActions button {
+  flex-grow: 1;
+}
+
+.bookActions button[aria-busy] {
+  flex-basis: 100%;
+}
+
+@media (max-width: 500px) {
+  .stage {
+    padding: 14px 12px 24px;
+  }
+
+  .paginationBar {
+    justify-content: center;
+  }
+}

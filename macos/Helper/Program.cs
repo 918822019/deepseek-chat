@@ -8,9 +8,10 @@ internal static class Program
     // The parent owns both ends of these pipes. HTTP only serves bundled assets and the model relay.
     public static async Task<int> Main(string[] args)
     {
-        if (args.Length != 2) return 2;
+        if (args.Length is < 2 or > 3) return 2;
         try
         {
+            DesktopProxy.Activate(args.Length == 3 ? args[2] : "");
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             Console.InputEncoding = new UTF8Encoding(false);
             Console.OutputEncoding = new UTF8Encoding(false);

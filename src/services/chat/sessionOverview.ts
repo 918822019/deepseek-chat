@@ -48,7 +48,7 @@ export function overviewTranscript(session: Session) {
     return {
       role: message.role,
       status: message.stopReason === 'refusal' ? 'refused' : message.status,
-      text: excerpt(answer, Math.min(limit, 6500)),
+      text: message.stopReason === 'refusal' ? '' : excerpt(answer, Math.min(limit, 6500)),
       ...(research && {
         search: {
           status: research.status ?? 'complete',

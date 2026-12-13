@@ -125,18 +125,30 @@ const enqueueUpload = (
   signal: AbortSignal
 ) =>
   new Promise<string>((resolve, reject) => {
-    queue.push(async () => {
+    const cancel = () => {
+      const index = queue.indexOf(job)
+      if (index >= 0) {
+        queue.splice(index, 1)
+      }
+      reject(signal.reason)
+    }
+    const job = async () => {
+      signal.removeEventListener('abort', cancel)
       if (signal.aborted) {
         reject(signal.reason)
         return
       }
       try {
-        const body = file instanceof File ? file : new File([file], name, { type: file.type })
+        const type = getFileExt(name) === 'pdf' ? 'application/pdf' : file.type
+        const body =
+          file instanceof File && file.type === type ? file : new File([file], name, { type })
         resolve((await uploadFile(apiKey, body, getUploadPurpose(name, isImage), signal)).id)
       } catch (error) {
         reject(error)
       }
-    })
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    queue.push(job)
     next()
   })
 
@@ -176,16 +188,14 @@ export const uploadAttachment = (
     return current.promise
   }
   const controller = new AbortController()
-  setTask(id, { status: 'uploading' })
   const promise = enqueueUpload(apiKey, blob, name, isImage, controller.signal)
     .then((serverId) => {
+      controller.signal.throwIfAborted()
       setTask(id, { status: 'done', serverId })
       return serverId
     })
     .catch((error: unknown) => {
-      if (controller.signal.aborted) {
-        setTask(id, null)
-      } else {
+      if (!controller.signal.aborted) {
         setTask(id, {
           status: 'error',
           error: describeUploadError(error),
@@ -200,14 +210,31 @@ export const uploadAttachment = (
       }
       throw error
     })
-    .finally(() => pending.delete(id))
+    .finally(() => {
+      if (pending.get(id)?.controller === controller) {
+        pending.delete(id)
+      }
+    })
   pending.set(id, { promise, controller })
+  setTask(id, { status: 'uploading' })
   return promise
 }
 
+/** An imported archive may reuse local file IDs from a previous history. */
+export const clearUploads = () => {
+  const previous = [...pending.values()]
+  pending.clear()
+  previous.forEach(({ controller }) => controller.abort())
+  useUploads.setState({ tasks: {} })
+}
+
 export const cancelUpload = (id: string) => {
-  pending.get(id)?.controller.abort()
-  setTask(id, null)
+  const current = pending.get(id)
+  pending.delete(id)
+  current?.controller.abort()
+  if (Object.hasOwn(useUploads.getState().tasks, id)) {
+    setTask(id, null)
+  }
 }
 
 /** 各扩展名对应的 MIME：部分系统（如 Windows）给不出 file.type，按扩展名补齐 */
@@ -220,7 +247,10 @@ const MIME_BY_EXT: Record<string, string> = {
 }
 
 /** 取文件的 MIME：优先用浏览器给出的类型，缺失时按扩展名推断 */
-export const resolveMimeType = (file: File) => file.type || MIME_BY_EXT[getFileExt(file.name)] || ''
+export const resolveMimeType = (file: File) => {
+  const extension = getFileExt(file.name)
+  return extension === 'pdf' ? 'application/pdf' : file.type || (Object.hasOwn(MIME_BY_EXT, extension) ? MIME_BY_EXT[extension] : '')
+}
 
 export const isImage = (mimeType: string) => mimeType.startsWith('image/')
 

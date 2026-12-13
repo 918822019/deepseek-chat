@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useAnchoredPosition, useDismiss } from './anchored.js'
+import { useAnchoredPosition, useDismiss, useOptionKeys } from './anchored.js'
 import styles from './Menu.module.css'
 
 export type MenuOption = {
@@ -25,9 +25,15 @@ export const Menu = ({
   // 左侧对齐并再左移 5px，让菜单文字与触发元素图标对齐
   const { anchorRef, floatingRef, position } = useAnchoredPosition<HTMLSpanElement, HTMLDivElement>(
     open,
-    { align: 'start', alignOffset: -5, offset: 4 }
+    { align: 'start', alignOffset: -5, offset: 4, maxHeight: 360 }
   )
-  useDismiss(open, [anchorRef, floatingRef], close)
+  useDismiss(open, [anchorRef, floatingRef], close, { captureEscape: true })
+
+  const finish = () => {
+    close()
+    anchorRef.current?.querySelector('button')?.focus({ preventScroll: true })
+  }
+  const onKeyDown = useOptionKeys(open, floatingRef, finish)
 
   return (
     <>
@@ -38,23 +44,26 @@ export const Menu = ({
         ? createPortal(
             <div
               ref={floatingRef}
+              onKeyDown={onKeyDown}
               className={styles.menu}
               style={position ?? undefined}
               role="menu"
             >
               {options.map((option) => (
-                <div
+                <button
+                  type="button"
+                  tabIndex={-1}
                   key={option.key}
                   role="menuitem"
                   className={clsx(styles.option, option.danger && styles.danger)}
                   onClick={() => {
-                    setOpen(false)
+                    finish()
                     option.onSelect()
                   }}
                 >
                   <span className={styles.icon}>{option.icon}</span>
                   {option.label}
-                </div>
+                </button>
               ))}
             </div>,
             document.body

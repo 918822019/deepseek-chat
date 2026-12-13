@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { useTranslate } from '../../i18n/index.js'
+import { modelCapabilities } from '../../services/api/modelCapabilities.js'
 import { connectionFor, type ModelConnection } from '../../services/modelPreferences.js'
 import { PROVIDER_PRESETS, type ProviderId } from '../../services/api/providers.js'
 import { setProviderConfig, useSettings } from '../../services/settings.js'
@@ -29,19 +30,29 @@ import styles from './ModelPicker.module.css'
 const providerOrder: ProviderId[] = ['nvidia', 'deepseek', 'modelscope', 'custom']
 const optionKey = (choice: ModelChoice) => choice.provider + ':' + choice.id
 
+const capabilityLabels = {
+  reasoning: 'modelReasoningBadge',
+  images: 'modelImagesBadge',
+  search: 'modelSearchBadge',
+} as const
+type Capability = keyof typeof capabilityLabels
+
 function ModelOptions({
   current,
   activeKey,
   positioned,
+  showNativeSearch,
   close,
 }: {
   current: ModelConnection
   activeKey: string | null | undefined
   positioned: boolean
+  showNativeSearch: boolean
   close: () => void
 }) {
   const t = useTranslate()
   const [provider, setProvider] = useState(current.provider)
+  const [filter, setFilter] = useState<Capability | ''>('')
   const [search, setSearch] = useState('')
   const [highlight, setHighlight] = useState('')
   const [recent] = useState(recentModels)
@@ -61,11 +72,39 @@ function ModelOptions({
   const label = (id: ProviderId) =>
     id === 'custom' ? t('modelCustomProvider') : PROVIDER_PRESETS[id].label
   const savedModel = effectiveModel(config)
-  const recents = search.trim() ? [] : recent.filter((choice) => !sameModel(choice, currentChoice))
+  const capabilities = (choice: ModelChoice): Capability[] => {
+    const destination =
+      choice.provider === current.provider
+        ? current
+        : choice.provider === provider
+          ? config
+          : connectionFor(choice.provider)
+    const { reasoning, images } = modelCapabilities(
+      choice.provider,
+      choice.id,
+      destination.providerBaseUrl
+    )
+    const keys: Capability[] = []
+    if (reasoning.kind !== 'provider') {
+      keys.push('reasoning')
+    }
+    if (images > 0) {
+      keys.push('images')
+    }
+    if (showNativeSearch && choice.provider === 'deepseek') {
+      keys.push('search')
+    }
+    return keys
+  }
+  const accepts = (choice: ModelChoice) => !filter || capabilities(choice).includes(filter)
+  const recents = search.trim()
+    ? []
+    : recent.filter((choice) => !sameModel(choice, currentChoice) && accepts(choice))
   const catalogIds = [...new Set([savedModel, ...catalog.models].filter(Boolean))]
   const matches = searchModels(catalogIds, search)
   const shown = matches
     .map((id) => ({ provider, id }))
+    .filter(accepts)
     .filter((choice) => !recents.some((recentChoice) => sameModel(recentChoice, choice)))
   const pinned = search.trim()
     ? undefined
@@ -80,7 +119,7 @@ function ModelOptions({
     ? 'modelMissingAddress'
     : catalog.hasKey === false && !catalog.publishedOnly
       ? 'modelMissingKey'
-      : catalog.notice ?? catalog.routeNotice
+      : (catalog.notice ?? catalog.routeNotice)
   const manualId = manual?.trim() ?? ''
   const manualOpen = manual !== null
   const validId = manualId.length > 0 && !/\s/.test(manualId)
@@ -94,7 +133,7 @@ function ModelOptions({
     if (list.current) {
       list.current.scrollTop = 0
     }
-  }, [search, provider])
+  }, [search, provider, filter])
   useEffect(() => {
     if (manualOpen) {
       manualField.current?.focus({ preventScroll: true })
@@ -116,7 +155,7 @@ function ModelOptions({
     openSettings('connection')
   }
   const navigate = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
       return
     }
     if (event.key === 'Enter') {
@@ -163,6 +202,11 @@ function ModelOptions({
         <span className={styles.optionText}>
           <strong>{title}</strong>
           <small>{meta}</small>
+        </span>
+        <span className={styles.badges}>
+          {capabilities(choice).map((key) => (
+            <span key={key}>{t(capabilityLabels[key])}</span>
+          ))}
         </span>
         {selected && (
           <span className={styles.current}>
@@ -234,6 +278,23 @@ function ModelOptions({
           </button>
         )}
       </div>
+      <div className={styles.providers} role="group" aria-label={t('modelCapabilitiesFilter')}>
+        {(
+          ['', 'reasoning', 'images', ...(showNativeSearch ? (['search'] as const) : [])] as const
+        ).map((capability) => (
+          <button
+            key={capability}
+            type="button"
+            aria-pressed={filter === capability}
+            onClick={() => {
+              setFilter(capability)
+              setHighlight('')
+            }}
+          >
+            {t(capability ? capabilityLabels[capability] : 'uxAll')}
+          </button>
+        ))}
+      </div>
       {notice && (
         <div className={styles.notice}>
           <span role="status">{t(notice, { url: catalog.route?.baseUrl ?? '' })}</span>
@@ -268,7 +329,7 @@ function ModelOptions({
           )}
           {available.map((choice, index) => option(choice, recentStart + recents.length + index))}
         </div>
-        {choices.length === 0 && !!search.trim() && (
+        {choices.length === 0 && (!!search.trim() || filter !== '') && (
           <p className={styles.empty} role="status">
             {t('modelNoMatches')}
           </p>
@@ -289,7 +350,7 @@ function ModelOptions({
             spellCheck={false}
             onChange={(e) => setManual(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
                 e.preventDefault()
                 if (validId) {
                   choose({ provider, id: manualId })
@@ -330,9 +391,13 @@ function ModelOptions({
 export function ModelPicker({
   className,
   disabled = false,
+  showNativeSearch = false,
+  actionLabel,
 }: {
   className?: string
   disabled?: boolean
+  showNativeSearch?: boolean
+  actionLabel?: string
 }) {
   const t = useTranslate()
   const provider = useSettings((s) => s.provider)
@@ -368,7 +433,7 @@ export function ModelPicker({
         type="button"
         ref={anchorRef}
         className={clsx(styles.trigger, className)}
-        aria-label={t('modelChoose')}
+        aria-label={actionLabel ?? t('modelChoose')}
         aria-describedby={model ? currentModelId : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -378,9 +443,9 @@ export function ModelPicker({
       >
         <TaskIcon name="layers" size={16} />
         <span id={currentModelId} className={styles.triggerName}>
-          {model ? modelName(model) : t('modelChoose')}
+          {actionLabel ?? (model ? modelName(model) : t('modelChoose'))}
         </span>
-        <span className={styles.triggerProvider}>{providerName}</span>
+        {!actionLabel && <span className={styles.triggerProvider}>{providerName}</span>}
         <IconChevronDownOutline14 />
       </button>
       {open &&
@@ -405,6 +470,7 @@ export function ModelPicker({
               current={current}
               activeKey={apiKey}
               positioned={!!position}
+              showNativeSearch={showNativeSearch}
               close={close}
             />
           </div>,

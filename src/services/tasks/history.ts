@@ -78,6 +78,14 @@ interface TasksDB extends DBSchema {
 let connection: Promise<IDBPDatabase<TasksDB>> | undefined
 const database = () =>
   (connection ??= openDB<TasksDB>('desktop-workspace-tasks', 2, {
+    blocking(_current, _requested, event) {
+      const database = event.target as IDBDatabase
+      database.close()
+      connection = undefined
+    },
+    terminated() {
+      connection = undefined
+    },
     upgrade(db, version) {
       if (version < 1) {
         db.createObjectStore('runs', { keyPath: 'id' })
@@ -98,7 +106,10 @@ export const loadPluginSource = async (id: string) => (await database()).get('pl
 /** Snapshot committed runs, their output and referenced source text in one read transaction. */
 export async function taskHistorySnapshot() {
   const tx = (await database()).transaction(['runs', 'markdown', 'pluginSources'])
-  const runs = await tx.objectStore('runs').getAll()
+  const runs = await tx.objectStore('runs').getAll().catch(async (error: unknown) => {
+    await tx.done.catch(() => {})
+    throw error
+  })
   const sourceIds = new Set(
     runs.flatMap((run) => (run.pluginSources ?? []).map((source) => source.id))
   )
@@ -123,16 +134,26 @@ export async function saveRun(run: TaskRun, markdown?: string, snapshots: Plugin
   const db = await database()
   const tx = db.transaction(['runs', 'markdown', 'pluginSources'], 'readwrite')
   const runs = tx.objectStore('runs')
-  const current = await runs.get(run.id)
-  if (current && current.updatedAt > run.updatedAt) {
-    await tx.done
-    return current
+  try {
+    const current = await runs.get(run.id)
+    if (current && current.updatedAt > run.updatedAt) {
+      await tx.done
+      return current
+    }
+    await Promise.all([
+      ...snapshots.map((s) => tx.objectStore('pluginSources').put(s.text, s.id)),
+      runs.put(run),
+      markdown !== undefined && tx.objectStore('markdown').put(markdown, run.id),
+      tx.done,
+    ])
+    return run
+  } catch (error) {
+    try {
+      tx.abort()
+    } catch {
+      // An IndexedDB request may already have aborted the transaction.
+    }
+    await tx.done.catch(() => {})
+    throw error
   }
-  await Promise.all([
-    ...snapshots.map((s) => tx.objectStore('pluginSources').put(s.text, s.id)),
-    runs.put(run),
-    markdown !== undefined && tx.objectStore('markdown').put(markdown, run.id),
-    tx.done,
-  ])
-  return run
 }

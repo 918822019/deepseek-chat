@@ -10,6 +10,7 @@ import {
 import { setPluginSearch, setSearch, useSettings } from '../../services/settings.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { modelCapabilities } from '../../services/api/modelCapabilities.js'
+import { canParseNvidiaPdf, NVIDIA_PDF_OCR_PAGES } from '../../services/api/nvidiaEndpoint.js'
 import { getDesktopBridge } from '../../services/desktopBridge.js'
 import { usePlugins } from '../../services/plugins.js'
 import { researchCatalog } from '../../services/researchTools.js'
@@ -28,6 +29,7 @@ import {
   useDrafts,
 } from '../../services/chat/drafts.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
+import { isLocalAsrActive } from '../../services/speech/engineMode.js'
 import { IconButton } from '../base/IconButton.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { ModelPicker } from '../settings/ModelPicker.js'
@@ -65,6 +67,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     (state) => sessionId !== null && Object.hasOwn(state.streaming, sessionId)
   )
   const nativeTools = useSettings((state) => state.provider === 'deepseek')
+  const localAsr = useSettings((state) => state.asrEngine === 'local')
   const draftReady = useUploads(
     (state) => prepareDraftMessage(draft, state.tasks, nativeTools) !== null
   )
@@ -98,8 +101,14 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     updateLabels()
     const observer = new ResizeObserver(updateLabels)
     observer.observe(toggles)
-    return () => observer.disconnect()
-  }, [model, t])
+    // A model's reasoning label can grow without changing the row width.
+    const labels = new MutationObserver(updateLabels)
+    labels.observe(toggles, { childList: true, characterData: true, subtree: true })
+    return () => {
+      observer.disconnect()
+      labels.disconnect()
+    }
+  }, [model, t, nativeTools, studyTrack, search])
 
   const acceptFiles = (files: File[]) => {
     if (files.length === 0 || useChatStore.getState().importingHistory) {
@@ -166,8 +175,9 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     [cancelVoice]
   )
 
-  // 移动端录音时用频谱替代输入框内容
+  // 移动端录音时用频谱替代输入框内容；桌面端在文本域上方显示脉冲录音状态条
   const recording = voice.status === 'recording'
+  const transcribing = voice.status === 'transcribing'
   const studyDisabled = importingHistory || streaming || voice.status !== 'idle'
   const hasHomeDraft = sessionId === null && Boolean(text.trim() || attachments.length)
   const changeTrack = (next: StudyTrack | undefined) => {
@@ -183,6 +193,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         attachments.map((item) => item.file),
         allowedImages
       )
+  const nvidiaPdfOcr = useSettings(
+    (state) => state.provider === 'nvidia' && canParseNvidiaPdf(state.apiKey, state.providerBaseUrl)
+  )
+  const showPdfOcrNotice = nvidiaPdfOcr && attachments.some(({ file }) => /\.pdf$/i.test(file.name))
   const searchHint = t(
     nativeTools
       ? 'deactivatedSearchTooltip'
@@ -211,6 +225,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
   const send = (command?: StudyCommand): boolean => {
     const currentDraft = getDraft(sessionId)
+    if (sessionId !== null && Object.hasOwn(useChatStore.getState().streaming, sessionId)) {
+      if (currentDraft.text.trim() || currentDraft.attachments.length) {
+        showToast({ key: 'chatDraftWhileGenerating' })
+      }
+      return false
+    }
     const current = useSettings.getState()
     const native = current.provider === 'deepseek'
     const fileIssue = native
@@ -224,6 +244,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       return false
     }
     if (
+      current.modelKeyLoading ||
       useChatStore.getState().importingHistory ||
       voice.status !== 'idle' ||
       !prepareDraftMessage(currentDraft, useUploads.getState().tasks, native)
@@ -270,19 +291,43 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           }}
         />
       )}
+      {!isMobile && (recording || transcribing) ? (
+        <div className={styles.voiceBar} role="status">
+          <span className={styles.voiceBarStatus}>
+            <span className={styles.voiceBarDot} aria-hidden="true" />
+            <span>
+              {recording
+                ? `${t('voiceInputTimer', { seconds: voice.seconds })} · ${t('voiceMaxSecondsHint')}`
+                : t('voiceInputCancel')}
+            </span>
+          </span>
+          <button
+            type="button"
+            className={styles.voiceBarAction}
+            onClick={() => void voice.toggle()}
+          >
+            {t(recording ? 'voiceInputStop' : 'cancel')}
+          </button>
+        </div>
+      ) : null}
       <DraftAttachments items={attachments} onRetry={retryFile} onRemove={removeFile} />
-      {attachmentIssue && (
+      {attachmentIssue ? (
         <p id={attachmentNoticeId} role="status" className={styles.attachmentNotice}>
           {t(attachmentIssue.key, attachmentIssue.params)}
         </p>
-      )}
+      ) : showPdfOcrNotice ? (
+        <p className={styles.attachmentNotice}>
+          {t('chatPdfOcrNotice', { pages: NVIDIA_PDF_OCR_PAGES })}
+        </p>
+      ) : null}
       <div className={styles.textareaWrapper}>
         <textarea
           ref={textareaRef}
+          data-chat-composer
           className={clsx(styles.textarea, recording && isMobile && styles.textareaHidden)}
           placeholder={placeholder}
           aria-label={placeholder}
-          rows={2}
+          rows={sessionId ? 1 : 2}
           // 移动端不自动聚焦，避免一打开就弹出键盘
           autoFocus={!isMobile}
           disabled={importingHistory}
@@ -296,9 +341,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             }
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            if (event.key === 'Enter' && !event.shiftKey &&
+                !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
               event.preventDefault()
-              send()
+              if (!event.repeat) {
+                send()
+              }
             }
           }}
           onPaste={(event) => {
@@ -330,7 +378,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                 changeTrack(studyTrack ? undefined : 'general')
                 if (!studyTrack && event.detail === 0) {
                   requestAnimationFrame(() =>
-                    document.getElementById(studyPanelId)
+                    document
+                      .getElementById(studyPanelId)
                       ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
                       ?.focus({ preventScroll: true })
                   )
@@ -368,18 +417,20 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             </button>
           </Tooltip>
         </div>
-        <ModelPicker className={styles.modelPicker} disabled={importingHistory} />
+        <ModelPicker className={styles.modelPicker} disabled={importingHistory} showNativeSearch />
         <div className={styles.right}>
           <VoiceButton
             status={voice.status}
             disabled={!voice.available || importingHistory}
-            serviceHint={nativeTools ? undefined : t('chatSpeechUsesDeepSeek')}
+            serviceHint={nativeTools || localAsr ? undefined : t('chatSpeechUsesDeepSeek')}
             seconds={voice.seconds}
             onClick={() => {
               if (
                 voice.status !== 'idle' ||
                 (!useChatStore.getState().importingHistory &&
-                  (useSettings.getState().provider !== 'deepseek' || ensureApiKey()))
+                  (isLocalAsrActive() ||
+                    useSettings.getState().provider !== 'deepseek' ||
+                    ensureApiKey()))
               ) {
                 void voice.toggle()
               }
@@ -399,6 +450,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             size="m"
             tone="primary"
             icon={<IconPaperclipOutline16 />}
+            data-attach-file=""
             aria-label={t('uploadFile')}
             tooltip={t(
               nativeTools ? 'uploadFile' : allowedImages ? 'chatAttachTextImages' : 'chatAttachText'
@@ -434,7 +486,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               type="button"
               className={clsx(styles.sendButton, !canSend && styles.disabled)}
               aria-label={t('send')}
-              aria-disabled={!canSend}
+              disabled={!canSend}
               aria-describedby={attachmentIssue ? attachmentNoticeId : undefined}
               onClick={() => send()}
             >

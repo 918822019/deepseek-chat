@@ -40,21 +40,43 @@ export async function bankAttempts(bank: string) {
   return (await bankDatabase()).getAll('attempts', recordsForBank(bank))
 }
 
-export async function saveAttempt(bank: PracticeBank, attempt: ExamAttempt) {
-  const tx = (await bankDatabase()).transaction(['attempts', 'attemptHistory', 'banks', 'imports'], 'readwrite')
-  const exists = bank.revision
-    ? (await tx.objectStore('imports').get(bank.id))?.revision === bank.revision
-    : bank.id === warmupId || Boolean(await tx.objectStore('banks').getKey(bank.id))
-  if (exists) {
-    await tx.objectStore('attemptHistory').put(attempt)
-    const store = tx.objectStore('attempts')
-    const previous = await store.get([bank.id, attempt.id])
-    if (!previous || previous.time <= attempt.time) {
-      await store.put(attempt)
-    }
+export const saveAttempt = (bank: PracticeBank, attempt: ExamAttempt) =>
+  saveAttempts(bank, [attempt])
+
+export async function saveAttempts(bank: PracticeBank, attempts: ExamAttempt[]) {
+  if (attempts.some((attempt) => attempt.bank !== bank.id)) {
+    return false
   }
-  await tx.done
-  return exists
+  const tx = (await bankDatabase()).transaction(
+    ['attempts', 'attemptHistory', 'banks', 'imports'],
+    'readwrite'
+  )
+  try {
+    const exists = bank.revision
+      ? (await tx.objectStore('imports').get(bank.id))?.revision === bank.revision
+      : bank.id === warmupId || Boolean(await tx.objectStore('banks').getKey(bank.id))
+    if (exists) {
+      const history = tx.objectStore('attemptHistory')
+      const latest = tx.objectStore('attempts')
+      for (const attempt of attempts) {
+        await history.put(attempt)
+        const previous = await latest.get([bank.id, attempt.id])
+        if (!previous || previous.time <= attempt.time) {
+          await latest.put(attempt)
+        }
+      }
+    }
+    await tx.done
+    return exists
+  } catch (error) {
+    try {
+      tx.abort()
+    } catch {
+      /* An IndexedDB request may have aborted it already. */
+    }
+    await tx.done.catch(() => {})
+    throw error
+  }
 }
 
 export function reviewGroups(rows: ExamQuestion[], attempts: Map<string, ExamAttempt>) {
@@ -115,17 +137,22 @@ export async function saveCoachReport(
   report: CoachReport
 ) {
   const tx = (await bankDatabase()).transaction(['attempts', 'coaching'], 'readwrite')
-  const records = await Promise.all(
-    items.map(({ attempt }) => tx.objectStore('attempts').get([key.bank, attempt.id]))
-  )
-  const current = records.every(
-    (saved, i) =>
-      saved?.stamp === items[i].attempt.stamp &&
-      JSON.stringify(saved.choice) === JSON.stringify(items[i].attempt.choice)
-  )
-  if (current) {
-    await tx.objectStore('coaching').put({ ...key, report })
+  try {
+    const records = await Promise.all(
+      items.map(({ attempt }) => tx.objectStore('attempts').get([key.bank, attempt.id]))
+    )
+    const current = records.every(
+      (saved, i) =>
+        saved?.stamp === items[i].attempt.stamp &&
+        JSON.stringify(saved.choice) === JSON.stringify(items[i].attempt.choice)
+    )
+    if (current) {
+      await tx.objectStore('coaching').put({ ...key, report })
+    }
+    await tx.done
+    return current
+  } catch (error) {
+    await tx.done.catch(() => {})
+    throw error
   }
-  await tx.done
-  return current
 }

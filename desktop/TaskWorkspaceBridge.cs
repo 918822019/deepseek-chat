@@ -12,22 +12,47 @@ internal sealed class TaskWorkspaceBridge : IDisposable
     private readonly CoreWebView2 view;
     private readonly Func<string, string?> chooseFolder;
     private readonly Action<string, bool> openOutput;
+    private readonly string proxyFile;
+    private readonly Action restart;
     private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
     private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
     private readonly WorkspaceCatalog catalog;
     private readonly PluginHost plugins = new PluginHost();
     private readonly ModelSettingsStore modelSettings = new ModelSettingsStore();
     private readonly CloudflareImages images;
+    private readonly AppUpdater updater;
+    private readonly Action<Action> dispatchUi;
     private readonly Dictionary<string, TaskWorkspace> scanned = new Dictionary<string, TaskWorkspace>();
     private bool selecting;
     private bool disposed;
 
-    internal TaskWorkspaceBridge(CoreWebView2 view, Func<string, string?> chooseFolder, Action<string, bool> openOutput)
+    internal TaskWorkspaceBridge(
+        CoreWebView2 view,
+        Func<string, string?> chooseFolder,
+        Action<string, bool> openOutput,
+        string proxyFile,
+        Action restart,
+        AppUpdater.StartupResolution startup,
+        string bundledAssets,
+        string profileRoot,
+        Action<string> applyAssets,
+        Action<string> scheduleInstaller,
+        Action<Action> dispatchUi)
     {
         this.view = view;
         this.chooseFolder = chooseFolder;
         this.openOutput = openOutput;
+        this.proxyFile = proxyFile;
+        this.restart = restart;
+        this.dispatchUi = dispatchUi;
         images = new CloudflareImages(modelSettings);
+        updater = new AppUpdater(
+            startup,
+            bundledAssets,
+            profileRoot,
+            applyAssets,
+            scheduleInstaller,
+            message => this.dispatchUi(() => Reply(message)));
         catalog = new WorkspaceCatalog(view.Environment.UserDataFolder);
         view.WebMessageReceived += OnMessage;
     }
@@ -46,6 +71,29 @@ internal sealed class TaskWorkspaceBridge : IDisposable
             return;
         }
         if (request is null || !Guid.TryParseExact(request.Id, "D", out var requestId)) return;
+        if (request.Type == DesktopProxy.Channel)
+        {
+            const string channel = DesktopProxy.Channel;
+            try
+            {
+                var address = request.Action switch
+                {
+                    "read" or "restart" => DesktopProxy.Read(proxyFile),
+                    "save" when request.Value != null => DesktopProxy.Save(proxyFile, request.Value),
+                    _ => throw new ArgumentException(),
+                };
+                if (request.Action == "restart")
+                {
+                    if (address != request.Value || address == DesktopProxy.ActiveAddress)
+                        throw new InvalidOperationException();
+                    restart();
+                }
+                Reply(new { id = request.Id, channel, value = new { address, active = DesktopProxy.ActiveAddress } });
+            }
+            catch (ArgumentException) { Reply(new { id = request.Id, channel, error = "invalid" }); }
+            catch { Reply(new { id = request.Id, channel, error = "storage" }); }
+            return;
+        }
         if (request.Type == ModelSettingsStore.Channel)
         {
             try
@@ -65,6 +113,12 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         if (request.Type == CloudflareImages.Channel)
         {
             var response = await images.Handle(requestId, request.Action, request.AccountId, request.ApiToken, request.Content);
+            if (response is not null) Reply(response);
+            return;
+        }
+        if (request.Type == AppUpdater.Channel)
+        {
+            var response = await updater.Handle(requestId, request.Action, request.Payload);
             if (response is not null) Reply(response);
             return;
         }
@@ -176,6 +230,7 @@ internal sealed class TaskWorkspaceBridge : IDisposable
         view.WebMessageReceived -= OnMessage;
         lifetime.Cancel();
         images.Dispose();
+        updater.Dispose();
         plugins.ShutdownAsync().GetAwaiter().GetResult();
         lifetime.Dispose();
     }

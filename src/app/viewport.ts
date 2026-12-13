@@ -51,12 +51,14 @@ export const useMobileViewport = (enabled: boolean) => {
     if (!enabled || !frame) {
       return
     }
+    // Portaled dialogs share the keyboard-adjusted viewport.
+    const root = document.documentElement
     const viewport = window.visualViewport
     const inputSelector = 'textarea, input:not([type="file"])'
     let animationFrame = 0
     const reset = () => {
-      frame.style.removeProperty('--app-viewport-height')
-      frame.style.removeProperty('--app-viewport-top')
+      root.style.removeProperty('--app-viewport-height')
+      root.style.removeProperty('--app-viewport-top')
     }
     const update = () => {
       // 双指缩放由浏览器处理，保持当前布局尺寸。
@@ -68,11 +70,11 @@ export const useMobileViewport = (enabled: boolean) => {
         reset()
         return
       }
-      frame.style.setProperty(
+      root.style.setProperty(
         '--app-viewport-height',
         `${viewport?.height ?? window.innerHeight}px`
       )
-      frame.style.setProperty('--app-viewport-top', `${viewport?.offsetTop ?? 0}px`)
+      root.style.setProperty('--app-viewport-top', `${viewport?.offsetTop ?? 0}px`)
     }
     const scheduleFrame = () => {
       cancelAnimationFrame(animationFrame)

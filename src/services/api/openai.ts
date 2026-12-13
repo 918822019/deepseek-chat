@@ -158,7 +158,9 @@ export async function* streamOpenAI(
 
   let index = -1
   let open: 'text' | 'thinking' | null = null
-  let stop: 'end_turn' | 'max_tokens' = 'end_turn'
+  let stop: 'end_turn' | 'max_tokens' | 'refusal' = 'end_turn'
+  let done = false
+  let inputTokens = 0
   let finishReason: string | null = null
   let outputTokens = 0
   const splitter = new ThinkSplitter()
@@ -201,8 +203,12 @@ export async function* streamOpenAI(
     }
   }
 
-  for await (const { data } of readServerSentEvents(response.body, signal)) {
+  for await (const { event, data } of readServerSentEvents(response.body, signal)) {
+    if (event === 'error') {
+      throw new Error(data || 'Model stream failed')
+    }
     if (data.trim() === '[DONE]') {
+      done = true
       break
     }
     let chunk: Chunk
@@ -211,20 +217,37 @@ export async function* streamOpenAI(
     } catch {
       continue
     }
-    if (chunk.error?.message) {
-      throw new Error(chunk.error.message)
+    if (!chunk || typeof chunk !== 'object') {
+      continue
     }
-    outputTokens = chunk.usage?.completion_tokens ?? outputTokens
+    if (chunk.error) {
+      throw new Error(chunk.error.message || 'Model stream failed')
+    }
+    const { prompt_tokens, completion_tokens } = chunk.usage ?? {}
+    if (
+      typeof completion_tokens === 'number' &&
+      Number.isSafeInteger(completion_tokens) &&
+      completion_tokens >= 0
+    ) {
+      outputTokens = completion_tokens
+    }
+    if (
+      typeof prompt_tokens === 'number' &&
+      Number.isSafeInteger(prompt_tokens) &&
+      prompt_tokens >= 0
+    ) {
+      inputTokens = prompt_tokens
+    }
     const choice = chunk.choices?.[0]
     if (!choice) {
       continue
     }
     const delta = choice.delta
     const reasoning = delta?.reasoning_content ?? delta?.reasoning
-    if (reasoning) {
+    if (typeof reasoning === 'string' && reasoning) {
       yield* emit('thinking', reasoning)
     }
-    if (delta?.content) {
+    if (typeof delta?.content === 'string' && delta.content) {
       for (const part of splitter.push(delta.content)) {
         yield* emit(part.kind, part.text)
       }
@@ -232,20 +255,29 @@ export async function* streamOpenAI(
     finishReason = choice.finish_reason ?? finishReason
     if (choice.finish_reason === 'length') {
       stop = 'max_tokens'
+    } else if (choice.finish_reason === 'content_filter') {
+      stop = 'refusal'
     }
   }
-  if (requireComplete && finishReason !== 'stop' && finishReason !== 'length') {
-    throw new OpenAIStreamInterrupted('Model stream ended without a successful finish reason.')
-  }
+  signal.throwIfAborted()
   for (const part of splitter.push('', true)) {
     yield* emit(part.kind, part.text)
   }
   yield* close()
+  if (
+    stop !== 'refusal' &&
+    (index < 0 ||
+      (finishReason !== 'stop' &&
+        finishReason !== 'length' &&
+        (requireComplete || !done || finishReason !== null)))
+  ) {
+    throw new OpenAIStreamInterrupted('Model stream ended without a successful finish reason.')
+  }
   yield {
     type: 'message_delta',
     delta: { stop_reason: stop, stop_sequence: null },
     usage: {
-      input_tokens: 0,
+      input_tokens: inputTokens,
       cache_creation_input_tokens: 0,
       cache_read_input_tokens: 0,
       output_tokens: outputTokens,

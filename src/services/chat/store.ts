@@ -3,11 +3,18 @@ import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
 import { OpenAIStreamInterrupted, type OpenAIProvider } from '../api/openai.js'
 import { resolveProvider, type ProviderId } from '../api/providers.js'
+import { canParseNvidiaPdf } from '../api/nvidiaEndpoint.js'
 import { modelCapabilities, type ReasoningEffort } from '../api/modelCapabilities.js'
 import { selectedChatModel, type ChatModel, type CreateMessageRequest } from '../api/types.js'
 import type { TranslationMessage } from '../../i18n/index.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
-import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from '../attachments.js'
+import {
+  cancelUpload,
+  clearUploads,
+  describeUploadError,
+  uploadAttachment,
+  useUploads,
+} from '../attachments.js'
 import { getDesktopBridge } from '../desktopBridge.js'
 import { usePlugins } from '../plugins.js'
 import { researchCatalog, type ResearchCandidate } from '../researchTools.js'
@@ -20,10 +27,12 @@ import {
   selectVersion,
 } from './branches.js'
 import * as db from './db.js'
+import { unpinSession } from './pinnedSessions.js'
 import {
   clearAllDrafts,
   clearDraft,
   clearSentDraft,
+  flushDrafts,
   EMPTY_DRAFT,
   getDraft,
   prepareDraftMessage,
@@ -31,7 +40,12 @@ import {
 import { createLatestReminder } from './latestReminder.js'
 import { studyInstructions, typedStudyAction, type StudyCommand, type StudyTrack } from './study.js'
 import { readInlineFiles, validateInlineFiles } from './inlineFiles.js'
-import { noSearchSources, searchForChat, searchInstructions } from './research.js'
+import {
+  noSearchSources,
+  searchForChat,
+  searchInstructions,
+  type ChatResearch,
+} from './research.js'
 import { generateChatOverview, overviewTranscript } from './sessionOverview.js'
 import { overviewSearchSourceCount, refreshSessionTopic } from './sessionTitle.js'
 import {
@@ -149,6 +163,7 @@ const sameOverview = (a: ChatOverview | undefined, b: ChatOverview | undefined) 
 
 const sameSummary = (a: SessionSummary, b: SessionSummary) =>
   a.title === b.title &&
+  a.studyTrack === b.studyTrack &&
   a.topicTitle === b.topicTitle &&
   sameOverview(a.overview, b.overview) &&
   a.createdAt === b.createdAt &&
@@ -158,6 +173,9 @@ const sessionAccess = new Map<string, number>()
 const unsavedSessions = new Set<string>()
 /** 保存失败时保留原件，重试成功后才释放。 */
 const pendingFiles = new Map<string, db.StoredFile[]>()
+export const pendingHistoryFiles = () =>
+  new Map([...pendingFiles.values()].flat().map(({ id, blob }) => [id, blob]))
+
 const deletingSessions = new Set<string>()
 const deletionTasks = new Set<Promise<boolean>>()
 const streamFlushes = new Map<string, () => void>()
@@ -230,7 +248,7 @@ const updateReply = (sessionId: string, reply: AssistantMessage) =>
     ),
   }))
 
-const persist = (sessionId: string) => {
+const persist = (sessionId: string): Promise<void> | undefined => {
   const session = getSession(sessionId)
   if (session) {
     unsavedSessions.add(sessionId)
@@ -239,7 +257,7 @@ const persist = (sessionId: string) => {
     }
     const epoch = historyEpoch
     const files = pendingFiles.get(sessionId)
-    void db
+    return db
       .saveSession(session, files)
       .then(() => {
         if (epoch !== historyEpoch || !getSession(sessionId)) {
@@ -267,6 +285,7 @@ const persist = (sessionId: string) => {
         }
       })
   }
+  return undefined
 }
 
 export const retrySaveSessions = () => {
@@ -275,9 +294,22 @@ export const retrySaveSessions = () => {
   }
 }
 
+const chatIsIdle = () =>
+  !get().importingHistory && !Object.keys(get().streaming).length && !deletingSessions.size
+
+export async function prepareChatRestart() {
+  flushDrafts()
+  if (!chatIsIdle()) {
+    return false
+  }
+  await Promise.all([...unsavedSessions].map(persist))
+  return chatIsIdle() && !unsavedSessions.size
+}
+
 /** 离开前先合并尚未绘制的增量；隐藏期间浏览器可能暂停动画帧。 */
 export const bindChatPersistence = () => {
   const save = () => {
+    flushDrafts()
     if (get().importingHistory) {
       return
     }
@@ -655,19 +687,26 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
     initTask = undefined
     sessionLoads.clear()
     await waitForIdle()
-    await db.clearStaging()
-    let summaries: SessionSummary[]
-    try {
-      await write()
-      summaries = await db.commitStaging()
-    } catch (error) {
-      await db.clearStaging().catch(db.reportStorageError('clear unfinished history replacement'))
-      throw error
+    // The staging stores are shared by all windows of the same origin.
+    const replace = async () => {
+      await db.clearStaging()
+      try {
+        await write()
+        return await db.commitStaging()
+      } catch (error) {
+        await db.clearStaging().catch(db.reportStorageError('clear unfinished history replacement'))
+        throw error
+      }
     }
+    const summaries =
+      typeof navigator !== 'undefined' && navigator.locks
+        ? await navigator.locks.request('chat-demo:replace-history', replace)
+        : await replace()
     sessionAccess.clear()
     unsavedSessions.clear()
     pendingFiles.clear()
     clearAllDrafts()
+    clearUploads()
     set({
       ready: true,
       initError: false,
@@ -751,7 +790,23 @@ export const renameSession = (id: string, title: string) => {
     set((state) => ({
       sessions: state.sessions.map((session) => (session.id === id ? rename(session) : session)),
     }))
-    void db.renameSession(id, title).catch(db.reportStorageError('rename session'))
+    const epoch = historyEpoch
+    void db.renameSession(id, title).catch((error: unknown) => {
+      db.reportStorageError('rename session')(error)
+      // Load the optimistic summary into the normal save/retry path.
+      if (
+        epoch === historyEpoch &&
+        !deletingSessions.has(id) &&
+        !get().importingHistory &&
+        get().sessions.some((summary) => summary.id === id && summary.title === title)
+      ) {
+        if (getSession(id)) {
+          persist(id)
+        } else {
+          void ensureSessionLoaded(id)
+        }
+      }
+    })
   }
 }
 
@@ -788,6 +843,7 @@ const removeSessionData = async (id: string): Promise<boolean> => {
     unsavedSessions.delete(id)
     pendingFiles.delete(id)
     clearDraft(id)
+    unpinSession(id)
     set((state) => ({
       sessions: state.sessions.filter((session) => session.id !== id),
       sessionCache: Object.fromEntries(
@@ -1171,6 +1227,12 @@ const saveServerIds = (sessionId: string, serverIds: Map<string, string>) => {
         : message
     ),
   }))
+  for (const [id, serverId] of serverIds) {
+    const task = useUploads.getState().tasks[id]
+    if (task?.status === 'done' && task.serverId === serverId) {
+      cancelUpload(id)
+    }
+  }
   persist(sessionId)
 }
 
@@ -1184,7 +1246,8 @@ const loadAttachment = async (sessionId: string, id: string) =>
 const ensureServerId = async (
   apiKey: string,
   sessionId: string,
-  file: FileAttachment
+  file: FileAttachment,
+  signal: AbortSignal
 ): Promise<string | null> => {
   if (file.serverId) {
     return file.serverId
@@ -1194,6 +1257,7 @@ const ensureServerId = async (
     return task.serverId
   }
   const blob = await loadAttachment(sessionId, file.id)
+  signal.throwIfAborted()
   if (!blob) {
     return null
   }
@@ -1233,24 +1297,39 @@ const prepareFiles = async (
   // 否则快照里仍是旧 id，补传会直接复用它。
   request = refreshRequest(sessionId, request)
   const serverIds = new Map<string, string>()
-  // 停止生成立即生效；上传本身不取消（输入框与其他消息可能共用同一任务），完成后照常写回 serverId
-  const aborted = new Promise<never>((_, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-  })
+  signal.throwIfAborted()
+  // 取消只结束当前等待。共享上传仍可复用，旧请求不能回写过期的 serverId。
+  const waitForUpload = async <T>(operation: Promise<T>) => {
+    let onAbort: (() => void) | undefined
+    const aborted = new Promise<never>((_, reject) => {
+      onAbort = () => reject(signal.reason)
+      if (signal.aborted) {
+        onAbort()
+      } else {
+        signal.addEventListener('abort', onAbort, { once: true })
+      }
+    })
+    try {
+      return await Promise.race([operation, aborted])
+    } finally {
+      if (onAbort) {
+        signal.removeEventListener('abort', onAbort)
+      }
+    }
+  }
   const uploads = Promise.allSettled(
     request.question.files.map(async (file) => {
-      const serverId = await ensureServerId(apiKey, sessionId, file)
-      if (serverId) {
+      const serverId = await ensureServerId(apiKey, sessionId, file, signal)
+      if (serverId && !file.serverId) {
         serverIds.set(file.id, serverId)
       }
     })
   )
-  void uploads.then(() => {
-    if (epoch === historyEpoch) {
-      saveServerIds(sessionId, serverIds)
-    }
-  })
-  const results = await Promise.race([uploads, aborted])
+  const results = await waitForUpload(uploads)
+  if (epoch === historyEpoch && !signal.aborted) {
+    saveServerIds(sessionId, serverIds)
+  }
+  signal.throwIfAborted()
   const failed = results.find((result) => result.status === 'rejected')
   if (failed) {
     throw failed.reason
@@ -1267,7 +1346,8 @@ const prepareFiles = async (
   for (const file of pending.values()) {
     signal.throwIfAborted()
     try {
-      const serverId = await Promise.race([ensureServerId(apiKey, sessionId, file), aborted])
+      const serverId = await waitForUpload(ensureServerId(apiKey, sessionId, file, signal))
+      signal.throwIfAborted()
       if (serverId) {
         serverIds.set(file.id, serverId)
         saveServerIds(sessionId, new Map([[file.id, serverId]]))
@@ -1277,15 +1357,15 @@ const prepareFiles = async (
     }
   }
 
-  // 用补齐后的会话重新取历史与提问，保证请求里都是 serverId
-  const session = getSession(sessionId)
-  const resolve = <T extends Message>(message: T): T =>
-    (session?.messages.find((m) => m.id === message.id) as T | undefined) ?? message
-  return {
-    history: request.history.map(resolve),
-    question: resolve(request.question),
-    prefix: request.prefix,
+  const prepared = refreshRequest(sessionId, request)
+  const { content, files } = prepared.question
+  if (!content.trim() && files.length && !files.some((file) => file.serverId)) {
+    throw new ApiError('protocol', {
+      key: 'chatInlineFileUnreadable',
+      params: { name: files[0].name },
+    })
   }
+  return prepared
 }
 
 /** 本次请求实际会用到的服务端 file_id */
@@ -1404,15 +1484,20 @@ const streamReply = async (
         const prepared = endpoint
           ? request
           : await prepareFiles(apiKey, sessionId, request, controller.signal)
+        controller.signal.throwIfAborted()
         preparing = false
         const inlineFiles =
           endpoint && prepared.question.files.length
             ? await readInlineFiles(
                 prepared.question.files,
                 (id) => loadAttachment(sessionId, id),
-                controller.signal
+                controller.signal,
+                connection.provider === 'nvidia' && canParseNvidiaPdf(apiKey, endpoint.baseUrl)
+                  ? apiKey
+                  : undefined
               )
             : []
+        controller.signal.throwIfAborted()
         // 附件就绪后获取本轮信息；续写沿用原回答快照，重新生成的快照独立保存。
         const latestReminder = prepared.prefix
           ? prepared.prefix.latestReminder
@@ -1426,29 +1511,38 @@ const streamReply = async (
           !prepared.prefix &&
           prepared.question.content
         ) {
-          await searchForChat(
-            {
-              apiKey,
-              provider: endpoint,
-              chatModel: nativeModel,
-              signal: controller.signal,
-              thinking: initial.thinking,
-              reasoningEffort: initial.reasoningEffort,
-            },
-            connection.catalog,
-            prepared.question.content,
-            (pluginResearch) => {
-              const previous = reply.pluginResearch
-              reply = { ...reply, pluginResearch }
-              flush()
-              if (
-                previous?.sources !== pluginResearch.sources ||
-                previous?.status !== pluginResearch.status
-              ) {
-                persist(sessionId)
+          let latestResearch: ChatResearch | undefined
+          try {
+            await searchForChat(
+              {
+                apiKey,
+                provider: endpoint,
+                chatModel: nativeModel,
+                signal: controller.signal,
+                thinking: initial.thinking,
+                reasoningEffort: initial.reasoningEffort,
+              },
+              connection.catalog,
+              prepared.question.content,
+              (pluginResearch) => {
+                latestResearch = pluginResearch
+                const previous = reply.pluginResearch
+                reply = { ...reply, pluginResearch }
+                flush()
+                if (
+                  previous?.sources !== pluginResearch.sources ||
+                  previous?.status !== pluginResearch.status
+                ) {
+                  persist(sessionId)
+                }
               }
+            )
+          } catch (error) {
+            if (!latestResearch?.sources.length) {
+              reply = { ...reply, pluginResearch: undefined }
             }
-          )
+            throw error
+          }
         }
         controller.signal.throwIfAborted()
         const research = reply.pluginResearch
@@ -1468,7 +1562,8 @@ const streamReply = async (
           prepared.history,
           question,
           prepared.prefix,
-          initial.thinking === true &&
+          !endpoint &&
+            initial.thinking === true &&
             (!prepared.prefix || prepared.prefix.model === connection.model),
           latestReminder,
           !endpoint
@@ -1524,6 +1619,7 @@ const streamReply = async (
         )
         const blockIndexes = new Map<number, number>()
         for await (const event of events) {
+          controller.signal.throwIfAborted()
           receivedContent ||= event.type === 'content_block_start'
           if (
             event.type === 'message_delta' &&
@@ -1548,6 +1644,7 @@ const streamReply = async (
             frame ||= requestAnimationFrame(flush)
           }
         }
+        controller.signal.throwIfAborted()
         if (research && reply.stopReason !== 'refusal' && !getReplyText(reply).trim()) {
           throw new ApiError('protocol', { key: 'chatSearchEmptyAnswer' })
         }
@@ -1562,7 +1659,10 @@ const streamReply = async (
           reply = settleReply(reply, 'error', Date.now(), {
             kind: 'upload',
             message: '',
-            localMessage: describeUploadError(error),
+            localMessage:
+              error instanceof ApiError && error.localMessage
+                ? error.localMessage
+                : describeUploadError(error),
             retryable: isRetryableApiError(error),
           })
           break

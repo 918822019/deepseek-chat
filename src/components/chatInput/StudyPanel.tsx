@@ -1,4 +1,6 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import clsx from 'clsx'
+import { useMemo, useState } from 'react'
+import { openDrillStage } from '../../app/stage.js'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { getVisibleMessages } from '../../services/chat/branches.js'
 import { useChatStore } from '../../services/chat/store.js'
@@ -16,10 +18,6 @@ import { IconBookOutline16 } from '../base/icons.js'
 import { openNotebook } from '../notebook/notebookState.js'
 import { DailyReportDialog } from './DailyReportDialog.js'
 import styles from './StudyPanel.module.css'
-
-const ExamResources = lazy(() =>
-  import('./ExamResources.js').then((module) => ({ default: module.ExamResources }))
-)
 
 type Shortcut = [TranslationKey, TranslationKey, StudyShortcut?]
 
@@ -68,7 +66,6 @@ export const StudyPanel = ({
 }) => {
   const t = useTranslate()
   const [choosingExercise, setChoosingExercise] = useState(false)
-  const [examOpen, setExamOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
   const session = useChatStore((state) =>
     sessionId !== null && !Object.hasOwn(state.streaming, sessionId)
@@ -84,6 +81,7 @@ export const StudyPanel = ({
   )
   const showStarters = phase === 'start' || choosingExercise
   const prompts = showStarters ? starters : followUps[phase]
+  const inSession = sessionId !== null
   const useDraft = showStarters && (track === 'general' || canUseDraft)
   const status = streaming
     ? 'studyGenerating'
@@ -92,6 +90,80 @@ export const StudyPanel = ({
       : showStarters
         ? 'studyStartStatus'
         : phaseLabels[phase]
+
+  const promptChips =
+    !streaming && (useDraft || prompts.length > 0 || starters.length > 0) ? (
+      <div
+        className={styles.prompts}
+        role="group"
+        aria-label={t(showStarters ? 'studyExercises' : 'studyFollowUps')}
+      >
+        {prompts.map(([label, prompt, action = 'exercise']) => (
+          <button
+            key={label}
+            type="button"
+            disabled={disabled || shortcutDisabled}
+            title={t(hasHomeDraft ? 'studySendDraftFirst' : prompt)}
+            onClick={() => {
+              if (onSend({ track, action, text: t(prompt) })) {
+                setChoosingExercise(false)
+              }
+            }}
+          >
+            {t(label)}
+          </button>
+        ))}
+        {useDraft && (
+          <button
+            type="button"
+            className={styles.practiceFromDraft}
+            disabled={!canUseDraft}
+            onClick={() => {
+              if (onSend({ track, action: 'exercise' })) {
+                setChoosingExercise(false)
+              }
+            }}
+          >
+            {t('studyPracticeFromDraft')}
+          </button>
+        )}
+        {phase !== 'start' && starters.length > 0 && (
+          <button
+            type="button"
+            className={styles.change}
+            disabled={disabled}
+            onClick={() => setChoosingExercise(!choosingExercise)}
+          >
+            {t(showStarters ? 'studyBackToQuestion' : 'studyChooseExercise')}
+          </button>
+        )}
+      </div>
+    ) : null
+
+  if (inSession) {
+    return (
+      <section id={id} className={clsx(styles.panel, styles.compact)} aria-label={t('studyMode')}>
+        <div className={styles.compactRow}>
+          {promptChips ?? (
+            <span className={styles.compactStatus} role="status">
+              {t(status)}
+            </span>
+          )}
+          <div className={styles.compactTools}>
+            {track === 'civil-service' && (
+              <button type="button" onClick={() => openDrillStage(sessionId)}>
+                {t('examOpenPractice')}
+              </button>
+            )}
+            <button type="button" onClick={() => openNotebook({ page: 'library', track })}>
+              <IconBookOutline16 />
+              {t('notesLibrary')}
+            </button>
+          </div>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section id={id} className={styles.panel} aria-label={t('studyMode')}>
@@ -116,7 +188,7 @@ export const StudyPanel = ({
         </div>
         <div className={styles.tools}>
           {track === 'civil-service' && (
-            <button type="button" aria-haspopup="dialog" onClick={() => setExamOpen(true)}>
+            <button type="button" onClick={() => openDrillStage(sessionId)}>
               {t('examOpenPractice')}
             </button>
           )}
@@ -132,7 +204,6 @@ export const StudyPanel = ({
           )}
           <button
             type="button"
-            aria-haspopup="dialog"
             onClick={() => openNotebook({ page: 'library', track })}
           >
             <IconBookOutline16 />
@@ -149,68 +220,13 @@ export const StudyPanel = ({
           </button>
         </div>
       </div>
-      {examOpen && track === 'civil-service' && (
-        <Suspense fallback={null}>
-          <ExamResources
-            canSend={!disabled && !shortcutDisabled}
-            onSend={onSend}
-            onClose={() => setExamOpen(false)}
-          />
-        </Suspense>
-      )}
       {reportOpen && track === 'civil-service' && (
         <DailyReportDialog onClose={() => setReportOpen(false)} />
       )}
       <p className={styles.status} role="status">
         {t(status)}
       </p>
-      {!streaming && (useDraft || prompts.length > 0 || starters.length > 0) && (
-        <div
-          className={styles.prompts}
-          role="group"
-          aria-label={t(showStarters ? 'studyExercises' : 'studyFollowUps')}
-        >
-          {prompts.map(([label, prompt, action = 'exercise']) => (
-            <button
-              key={label}
-              type="button"
-              disabled={disabled || shortcutDisabled}
-              title={t(hasHomeDraft ? 'studySendDraftFirst' : prompt)}
-              onClick={() => {
-                if (onSend({ track, action, text: t(prompt) })) {
-                  setChoosingExercise(false)
-                }
-              }}
-            >
-              {t(label)}
-            </button>
-          ))}
-          {useDraft && (
-            <button
-              type="button"
-              className={styles.practiceFromDraft}
-              disabled={!canUseDraft}
-              onClick={() => {
-                if (onSend({ track, action: 'exercise' })) {
-                  setChoosingExercise(false)
-                }
-              }}
-            >
-              {t('studyPracticeFromDraft')}
-            </button>
-          )}
-          {phase !== 'start' && starters.length > 0 && (
-            <button
-              type="button"
-              className={styles.change}
-              disabled={disabled}
-              onClick={() => setChoosingExercise(!choosingExercise)}
-            >
-              {t(showStarters ? 'studyBackToQuestion' : 'studyChooseExercise')}
-            </button>
-          )}
-        </div>
-      )}
+      {promptChips}
     </section>
   )
 }

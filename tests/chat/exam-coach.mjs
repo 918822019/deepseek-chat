@@ -37,6 +37,52 @@ const multi = {
   answer: 0,
   answers: [0, 2],
 }
+const {
+  finishTimedPractice,
+  gradeTimedPractice,
+  loadTimedPractice,
+  startTimedPractice,
+  storeTimedPractice,
+  timedDeadline,
+} = await import('../../src/services/civilService/timedPractice.ts')
+const extra = Array.from({ length: 9 }, (_, i) => ({ ...rate, id: String(i + 3) }))
+const tried = new Map([[rate.id, newAttempt(bank.id, rate, [1])]])
+const started = startTimedPractice([rate, multi, ...extra], tried, 100)
+assert.equal(started.questions.length, 10)
+assert.ok(!started.questions.includes(rate))
+assert.equal(timedDeadline(started), 600100)
+
+const quiz = {
+  questions: [rate, multi, extra[0]],
+  choices: [[1], [0], []],
+  startedAt: 100,
+  index: 1,
+}
+const over = finishTimedPractice(quiz, 200000)
+assert.equal(over.submittedAt, timedDeadline(quiz))
+assert.equal(finishTimedPractice(over, 300000), over)
+const grade = gradeTimedPractice(bank.id, over, over.submittedAt)
+assert.deepEqual(grade.results, ['correct', 'wrong', 'blank'])
+assert.deepEqual([grade.correct, grade.wrong, grade.blank], [1, 1, 1])
+assert.deepEqual(grade.attempts.map((a) => [a.id, a.time]), [
+  [rate.id, over.submittedAt], [multi.id, over.submittedAt],
+])
+
+const storage = new Map()
+globalThis.sessionStorage = {
+  getItem: (key) => storage.get(key) ?? null,
+  setItem: (key, value) => storage.set(key, value),
+  removeItem: (key) => storage.delete(key),
+}
+storeTimedPractice(bank.id, quiz)
+assert.deepEqual(loadTimedPractice(bank.id, quiz.questions), quiz)
+assert.equal(
+  loadTimedPractice(bank.id, [rate, { ...multi, stem: 'Replaced question' }, extra[0]]),
+  undefined
+)
+storeTimedPractice(bank.id, undefined)
+assert.equal(loadTimedPractice(bank.id, quiz.questions), undefined)
+
 const items = [rate, multi].map((question, i) => ({
   number: i + 1,
   question,

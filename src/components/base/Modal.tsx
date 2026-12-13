@@ -1,17 +1,16 @@
 import clsx from 'clsx'
-import { useEffect, useId, useRef, type KeyboardEventHandler, type ReactNode } from 'react'
+import { useId, useRef, type KeyboardEventHandler, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '../../i18n/index.js'
 import { IconCloseOutline16 } from './icons.js'
 import { IconButton } from './IconButton.js'
+import { useDialogFocus } from './useDialogFocus.js'
 import styles from './Modal.module.css'
-
-/** 当前打开的弹窗，后打开的在末尾；叠放时 Esc 只关闭最上层 */
-const openModals: object[] = []
 
 /** 遮罩 + 居中卡片，Esc / 点遮罩关闭 */
 export const Modal = ({
   title,
+  ariaLabel,
   children,
   footer,
   closable = false,
@@ -20,7 +19,8 @@ export const Modal = ({
   onClose,
   onKeyDown,
 }: {
-  title: ReactNode
+  title?: ReactNode
+  ariaLabel?: string
   children?: ReactNode
   footer?: ReactNode
   /** 标题栏右侧显示关闭按钮 */
@@ -33,49 +33,40 @@ export const Modal = ({
 }) => {
   const t = useTranslate()
   const titleId = useId()
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
-  useEffect(() => {
-    const token = {}
-    openModals.push(token)
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.isComposing && openModals.at(-1) === token) {
-        onCloseRef.current()
-      }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      openModals.splice(openModals.indexOf(token), 1)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [])
+  const dialog = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialog, true, onClose)
 
   return createPortal(
     <div
       className={styles.overlay}
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+      onClick={(event) => event.target === event.currentTarget && onClose()}
     >
       <div
         className={clsx(styles.content, className)}
+        ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-labelledby={title ? titleId : undefined}
+        aria-label={!title ? ariaLabel : undefined}
         onKeyDown={onKeyDown}
       >
-        <div className={styles.header}>
-          <div id={titleId} className={styles.title}>
-            {title}
+        {title || closable ? (
+          <div className={clsx(styles.header, 'dsw-modal-header')}>
+            <div id={titleId} className={styles.title}>
+              {title}
+            </div>
+            {closable ? (
+              <IconButton
+                className={styles.close}
+                tone="primary"
+                icon={<IconCloseOutline16 />}
+                aria-label={t('close')}
+                onClick={onClose}
+              />
+            ) : null}
           </div>
-          {closable ? (
-            <IconButton
-              className={styles.close}
-              tone="primary"
-              icon={<IconCloseOutline16 />}
-              aria-label={t('close')}
-              onClick={onClose}
-            />
-          ) : null}
-        </div>
+        ) : null}
         {children ? <div className={clsx(styles.main, mainClassName)}>{children}</div> : null}
         {footer ? <div className={styles.footer}>{footer}</div> : null}
       </div>

@@ -19,14 +19,18 @@ import {
 import { saveHistoryArchive } from '../../services/chat/history/saveArchive.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { useChatStore } from '../../services/chat/store.js'
+import { supportsDesktopProxy } from '../../services/desktopProxy.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
   isChineseBrowser,
+  setFontFamily,
+  setCollapseThinking,
   setLocale,
   setLocation,
   setThemePreference,
   setTtsVoice,
   useSettings,
+  type FontFamily,
   type ThemePreference,
 } from '../../services/settings.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
@@ -37,6 +41,9 @@ import { showToast } from '../base/toastState.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { ProviderField } from './ProviderField.js'
 import { CloudHistory } from './CloudHistory.js'
+import { DesktopProxyField } from './DesktopProxyField.js'
+import { SpeechModels } from './SpeechModels.js'
+import { AppUpdateSettingsSection } from './UpdateDialog.js'
 import {
   closeSettings,
   openSettings,
@@ -49,9 +56,9 @@ import styles from './Settings.module.css'
  * 通用设置、模型连接和对话数据在同一弹窗内切换。
  * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
  */
-export const SettingsDialog = () => {
+export const SettingsDialog = ({ onSignOut }: { onSignOut?: () => Promise<void> } = {}) => {
   const open = useSettingsDialog((state) => state.open)
-  return open ? <SettingsContent /> : null
+  return open ? <SettingsContent onSignOut={onSignOut} /> : null
 }
 
 const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode }[] = [
@@ -61,10 +68,11 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
     icon: <IconSettingsOutline16 />,
   },
   { value: 'connection', label: 'modelConnection', icon: <IconLinkOutline16 /> },
+  { value: 'models', label: 'speechModels', icon: <IconDownloadOutline16 /> },
   { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
 ]
 
-const SettingsContent = () => {
+const SettingsContent = ({ onSignOut }: { onSignOut?: () => Promise<void> }) => {
   const t = useTranslate()
   const isMobile = useIsMobile()
   const section = useSettingsDialog((state) => state.section)
@@ -138,9 +146,14 @@ const SettingsContent = () => {
           {section === 'general' ? (
             <>
               <ThemeSetting />
+              <FontSetting />
+              <ThinkingSetting />
               <LocaleSetting />
               <TtsVoiceSetting />
               <LocationSetting />
+              {supportsDesktopProxy() && <DesktopProxyField />}
+              <AppUpdateSettingsSection />
+              {onSignOut ? <SignOutSetting onSignOut={onSignOut} /> : null}
             </>
           ) : section === 'connection' ? (
             <>
@@ -148,6 +161,8 @@ const SettingsContent = () => {
               <ApiKeyField editor={apiKeyEditor} />
               {isMobile ? <ApiKeyConfirm editor={apiKeyEditor} /> : null}
             </>
+          ) : section === 'models' ? (
+            <SpeechModels />
           ) : (
             <>
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
@@ -175,6 +190,36 @@ const SettingsContent = () => {
       {historyImport.file ? <ImportConfirm historyImport={historyImport} /> : null}
       {historyDelete.opened ? <DeleteAllConfirm historyDelete={historyDelete} /> : null}
     </>
+  )
+}
+
+function SignOutSetting({ onSignOut }: { onSignOut: () => Promise<void> }) {
+  const t = useTranslate()
+  const [busy, setBusy] = useState(false)
+  return (
+    <SettingCell
+      label={t('accountSignIn')}
+      status={null}
+      action={
+        <Button
+          size="m"
+          variant="outlined"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            try {
+              await onSignOut()
+              closeSettings()
+            } catch {
+              showToast({ key: 'accountAuthUnavailable', type: 'error' })
+              setBusy(false)
+            }
+          }}
+        >
+          {t('accountSignOut')}
+        </Button>
+      }
+    />
   )
 }
 
@@ -310,6 +355,48 @@ const LocationSetting = () => {
             />
           )}
         </div>
+      }
+    />
+  )
+}
+
+/** 字体项：系统默认 / Noto Sans（衬线切换可按需扩展）。 */
+const FontSetting = () => {
+  const t = useTranslate()
+  const fontFamily = useSettings((state) => state.fontFamily)
+  return (
+    <SettingCell
+      label={t('fontPreference')}
+      status={null}
+      action={
+        <Select<FontFamily>
+          ariaLabel={t('fontPreference')}
+          value={fontFamily}
+          options={[
+            { value: 'default', label: t('fontDefault') },
+            { value: 'notosans', label: t('fontNotoSans') },
+          ]}
+          onChange={setFontFamily}
+        />
+      }
+    />
+  )
+}
+
+const ThinkingSetting = () => {
+  const t = useTranslate()
+  const enabled = useSettings((state) => state.collapseThinking)
+  return (
+    <SettingCell
+      label={t('collapseThinkingSetting')}
+      status={null}
+      action={
+        <input
+          type="checkbox"
+          aria-label={t('collapseThinkingSetting')}
+          checked={enabled}
+          onChange={(event) => setCollapseThinking(event.target.checked)}
+        />
       }
     />
   )

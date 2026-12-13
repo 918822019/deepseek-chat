@@ -50,7 +50,7 @@ export function PluginCenter({ onAttached }: { onAttached?: () => void }) {
   const [editor, setEditor] = useState<'new' | 'edit' | 'import' | null>(null)
   const current = configs.find((p) => p.id === selected) ?? configs[0]
   return (
-    <>
+    <div className={onAttached ? undefined : styles.stageWrap}>
       <div className={onAttached ? styles.pickerToolbar : styles.heading}>
         {onAttached ? (
           <label className={styles.field}>
@@ -72,7 +72,10 @@ export function PluginCenter({ onAttached }: { onAttached?: () => void }) {
             </select>
           </label>
         ) : (
-          <h1>{t('plugins')}</h1>
+          <div className={styles.headingTitle}>
+            <h1>{t('plugins')}</h1>
+            <p className={styles.subtitle}>{t('pluginsSubtitle')}</p>
+          </div>
         )}
         <div className={styles.inline}>
           <Button size="m" variant="outlined" onClick={() => setEditor('import')}>
@@ -145,7 +148,7 @@ export function PluginCenter({ onAttached }: { onAttached?: () => void }) {
           />
         )}
       </div>
-    </>
+    </div>
   )
 }
 

@@ -162,7 +162,15 @@ function rpc<T>(id: string, action: string, payload: object, signal?: AbortSigna
     return Promise.reject({ code: 'offline' })
   }
   return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      cleanup()
+      if (action === 'call' || action === 'connect') {
+        void rpc(crypto.randomUUID(), 'cancel', { request: id }).catch(() => {})
+      }
+      reject({ code: 'cancelled' })
+    }, action === 'cancel' || action === 'disconnect' ? 10_000 : 120_000)
     const cleanup = () => {
+      clearTimeout(timer)
       bridge.removeEventListener('message', receive)
       signal?.removeEventListener('abort', abort)
     }
@@ -331,7 +339,10 @@ export async function queryResearchPlugin(
     }
   } finally {
     if (temporary) {
-      await rpc(crypto.randomUUID(), 'disconnect', { pluginId }).catch(() => {})
+      const closing = rpc(crypto.randomUUID(), 'disconnect', { pluginId }).catch(() => {})
+      if (!signal.aborted) {
+        await closing
+      }
     }
   }
 }
@@ -368,7 +379,7 @@ export async function callPlugin(
 }
 
 export async function disconnectPlugin(id: string) {
-  if (runtime(id).status === 'offline') {
+  if (runtime(id).status === 'offline' || runtime(id).status === 'closing') {
     return
   }
   update(id, { ...runtime(id), request: undefined, status: 'closing' })
@@ -396,6 +407,6 @@ export function removePlugin(id: string) {
   persist(usePlugins.getState().configs.filter((p) => p.id !== id))
   usePlugins.setState((s) => {
     const { [id]: removed, ...live } = s.live
-    return removed ? { live } : s
+    return { live: removed ? live : s.live, selected: s.selected === id ? null : s.selected }
   })
 }

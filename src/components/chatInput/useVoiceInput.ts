@@ -3,6 +3,13 @@ import type { TranslationMessage } from '../../i18n/index.js'
 import { transcribe } from '../../services/api/speech.js'
 import { startRecording, type Recording } from '../../services/speech/recorder.js'
 import { readSpeechKey } from '../../services/speech/access.js'
+import { isLocalAsrActive } from '../../services/speech/engineMode.js'
+import {
+  LocalSpeechError,
+  localTranscribe,
+  wavToFloat32,
+} from '../../services/speech/localEngine.js'
+import { useSettings } from '../../services/settings.js'
 import { showToast } from '../base/toastState.js'
 
 export type VoiceInputStatus = 'idle' | 'recording' | 'transcribing'
@@ -12,6 +19,9 @@ export type VoiceInputStatus = 'idle' | 'recording' | 'transcribing'
  * 普通 HTTP 页面上直接禁用入口，避免点击后必然失败。
  */
 const AVAILABLE = typeof window === 'undefined' || window.isSecureContext
+
+/** 本地识别不需要 API Key，用占位值走同一套录音流程 */
+const LOCAL_MARK = '\0local'
 
 const describeRecordingError = (error: unknown): TranslationMessage => {
   if (error instanceof DOMException) {
@@ -79,7 +89,18 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       controller = new AbortController()
       controllerRef.current = controller
       setStatus('transcribing')
-      const text = await transcribe(apiKey, audio, controller.signal)
+      let text: string
+      if (apiKey === LOCAL_MARK) {
+        const { localAsrModel, localAsrLanguage } = useSettings.getState()
+        text = await localTranscribe(
+          localAsrModel,
+          await wavToFloat32(audio),
+          localAsrLanguage === 'auto' ? undefined : localAsrLanguage,
+          controller.signal
+        )
+      } else {
+        text = await transcribe(apiKey, audio, controller.signal)
+      }
       if (controller.signal.aborted || operationRef.current !== operation) {
         return
       }
@@ -88,9 +109,16 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       } else {
         showToast({ key: 'voiceInputEmpty' })
       }
-    } catch {
+    } catch (error) {
       if (operationRef.current === operation && !controller?.signal.aborted) {
-        showToast({ key: 'voiceInputFailed' })
+        if (error instanceof LocalSpeechError) {
+          showToast({
+            key:
+              error.code === 'unavailable' ? 'speechRuntimeUnavailable' : 'speechLocalFailed',
+          })
+        } else {
+          showToast({ key: 'voiceInputFailed' })
+        }
       }
     } finally {
       if (operationRef.current === operation) {
@@ -115,7 +143,7 @@ export const useVoiceInput = (onText: (text: string) => void) => {
     const operation = ++operationRef.current
     setStatus('recording')
     try {
-      const apiKey = await readSpeechKey()
+      const apiKey = isLocalAsrActive() ? LOCAL_MARK : await readSpeechKey()
       if (operationRef.current !== operation) {
         return
       }

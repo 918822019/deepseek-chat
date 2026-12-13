@@ -9,6 +9,7 @@ import {
   sourceLabel,
 } from '../../services/pluginResults.js'
 import type { PluginResult } from '../../services/plugins.js'
+import { clearOverlayStage } from '../../app/stage.js'
 import { attachPluginResults, goToChat, goToTasks } from '../../services/tasks/store.js'
 import { Button } from '../base/Button.js'
 import { PluginOutput } from './PluginOutput.js'
@@ -114,6 +115,7 @@ export function PluginResultPanel({
             newChat()
             const prior = getDraft(null).text
             setDraftText(null, [prior, ...sources].filter(Boolean).join('\n\n'))
+            clearOverlayStage()
             goToChat()
           }}
         >

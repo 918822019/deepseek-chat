@@ -11,11 +11,25 @@ import {
 import { Button } from '../base/Button.js'
 import styles from './Settings.module.css'
 
+let rememberedToken: string | null = null
+const backupTimeKey = (kind: HistoryKind) => 'chat-demo:last-cloud-backup:' + kind
+
+function readBackupTime(kind: HistoryKind) {
+  try {
+    const value = Number(localStorage.getItem(backupTimeKey(kind)))
+    return Number.isFinite(value) && value > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
 export function CloudHistory({ disabled }: { disabled: boolean }) {
   const t = useTranslate()
-  const [token, setToken] = useState('')
+  const [token, setToken] = useState(() => rememberedToken ?? '')
+  const [rememberToken, setRememberToken] = useState(() => rememberedToken !== null)
   const [kind, setKind] = useState<HistoryKind>('chats')
   const [busy, setBusy] = useState(false)
+  const [lastBackup, setLastBackup] = useState(() => readBackupTime('chats'))
   const [revision, setRevision] = useState<string | null>(null)
   const [status, setStatus] = useState<TranslationKey | null>(null)
   const active = useRef<AbortController | null>(null)
@@ -55,6 +69,13 @@ export function CloudHistory({ disabled }: { disabled: boolean }) {
         if (!controller.signal.aborted) {
           setRevision(null)
           setStatus('cloudHistorySaved')
+          const now = Date.now()
+          setLastBackup(now)
+          try {
+            localStorage.setItem(backupTimeKey(kind), String(now))
+          } catch {
+            // The successful upload is still shown for this dialog.
+          }
         }
       }
     } catch (error) {
@@ -84,9 +105,26 @@ export function CloudHistory({ disabled }: { disabled: boolean }) {
           disabled={locked}
           onChange={(event) => {
             reset()
-            setToken(event.target.value.trim())
+            const value = event.target.value.trim()
+            setToken(value)
+            if (rememberToken) {
+              rememberedToken = value
+            }
           }}
         />
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={rememberToken}
+          disabled={locked}
+          onChange={(event) => {
+            const checked = event.target.checked
+            setRememberToken(checked)
+            rememberedToken = checked ? token : null
+          }}
+        />{' '}
+        {t('cloudHistoryRememberKey')}
       </label>
       <label className={styles.connectionField}>
         {t('cloudHistoryKind')}
@@ -96,7 +134,9 @@ export function CloudHistory({ disabled }: { disabled: boolean }) {
           disabled={locked}
           onChange={(event) => {
             reset()
-            setKind(event.target.value === 'tasks' ? 'tasks' : 'chats')
+            const next = event.target.value === 'tasks' ? 'tasks' : 'chats'
+            setKind(next)
+            setLastBackup(readBackupTime(next))
           }}
         >
           <option value="chats">{t('cloudHistoryChats')}</option>
@@ -105,6 +145,11 @@ export function CloudHistory({ disabled }: { disabled: boolean }) {
       </label>
       <div className={styles.description}>
         {t(kind === 'chats' ? 'cloudHistoryChatDetails' : 'cloudHistoryTaskDetails')}
+      </div>
+      <div className={styles.description}>
+        {lastBackup
+          ? t('cloudHistoryLastBackup', { time: new Date(lastBackup).toLocaleString() })
+          : t('cloudHistoryNoBackup')}
       </div>
       <div className={styles.providerRoute}>
         <Button

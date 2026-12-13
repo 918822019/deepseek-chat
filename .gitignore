@@ -13,4 +13,9 @@ release/
 .env
 .env.*
 !.env.example
+.dev.vars
+.dev.vars.*
+.wrangler/
 tmp/
+__pycache__/
+*.pyc

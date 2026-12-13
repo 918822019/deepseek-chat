@@ -71,7 +71,12 @@ export function TaskComposer() {
   }
   return (
     <div className={styles.entry}>
-      <h1>{t(draft.basedOn ? 'taskRevise' : 'taskWelcome')}</h1>
+      <div className={styles.entryHead}>
+        <h1>{t(draft.basedOn ? 'taskRevise' : 'taskWelcome')}</h1>
+        <span className={styles.charCounter}>
+          {t('taskCharLimit', { count: draft.objective.length })}
+        </span>
+      </div>
       <form
         className={styles.shell}
         onSubmit={(event) => {
@@ -108,7 +113,7 @@ export function TaskComposer() {
             onKeyDown={(event) => {
               if (
                 event.key === 'Enter' &&
-                (event.ctrlKey || event.metaKey) &&
+                !event.shiftKey &&
                 !event.nativeEvent.isComposing
               ) {
                 event.preventDefault()
@@ -269,8 +274,11 @@ export function TaskComposer() {
                 input.current?.focus()
               }}
             >
-              <TaskIcon name={icon} size={18} />
-              {t(label)}
+              <span className={styles.templateTitleRow}>
+                <TaskIcon name={icon} size={16} />
+                <span>{t(label)}</span>
+              </span>
+              <span className={styles.templateDesc}>{t(prompt)}</span>
             </button>
           ))}
         </section>

@@ -1,5 +1,8 @@
 .message {
   position: relative;
+  margin: 0 0 32px;
+  min-width: 0;
+  padding: 0 2px;
 
   &:hover .actions,
   &:focus-within .actions {
@@ -7,22 +10,40 @@
   }
 
   :global(.ds-assistant-message-main-content) {
-    padding-bottom: 6px;
+    padding-bottom: 4px;
   }
+}
+
+.modelHeader {
+  display: flex;
+  align-items: center;
+  &::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    flex: none;
+    border-radius: 4px;
+    background: var(--accent);
+    transform: rotate(45deg);
+  }
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--text-mut);
 }
 
 .waiting {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: 30px;
 }
 
 .waitingDot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background-color: var(--dsw-alias-label-dimmed);
+  background-color: var(--text-mut);
   animation: fading 0.9s linear infinite;
 
   &:nth-child(2) {
@@ -50,10 +71,13 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  margin-top: 8px;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--dsw-alias-state-error-primary);
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--err-soft);
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--err);
 
   > svg {
     flex-shrink: 0;
@@ -72,7 +96,7 @@
   border: none;
   background: none;
   font: inherit;
-  color: var(--dsw-alias-brand-text);
+  color: var(--accent);
   text-decoration: none;
   cursor: pointer;
 
@@ -82,22 +106,20 @@
 }
 
 .bottom {
-  position: relative;
-  left: -6px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  padding-top: 12px;
-  padding-bottom: 10px;
+  gap: 8px;
+  margin-top: 8px;
+  margin-inline-start: -4px;
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  opacity: 0;
-  transition: opacity var(--ds-transition-duration) var(--ds-ease-in-out);
+  gap: 6px;
+  opacity: 0.64;
+  transition: opacity 120ms ease;
 }
 
 .alwaysShow {
@@ -107,12 +129,10 @@
 .replyModel {
   min-width: 0;
   max-width: 100%;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  color: var(--text-sec);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 22px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -120,12 +140,13 @@
 
 .pluginActivity,
 .pluginSources {
-  padding: 8px 10px;
-  margin-bottom: 8px;
-  border-radius: 8px;
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-sec);
+  font-size: 12.5px;
   overflow-wrap: anywhere;
 }
 
@@ -135,8 +156,8 @@
 
 .pluginActivity ul,
 .pluginSources ol {
-  margin: 5px 0 0;
-  padding-inline-start: 20px;
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
 }
 
 .pluginSources ol {
@@ -145,7 +166,7 @@
 }
 
 .pluginSources a {
-  color: var(--dsw-alias-brand-text);
+  color: var(--accent);
 }
 
 .pluginSources li span {
@@ -171,8 +192,8 @@
   margin: 4px 0;
   padding: 6px 8px;
   border-radius: 6px;
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary);
+  background: var(--bg-surface);
+  color: var(--text);
   font: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -182,6 +203,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  margin-top: 8px;
 }
 
 .continueButton {
@@ -192,16 +214,16 @@
   display: flex;
   align-items: center;
   width: fit-content;
-  margin-top: 16px;
+  margin-top: 14px;
   padding: 4px 10px 4px 4px;
-  border-radius: 100px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  background-color: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary);
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background-color: var(--bg-elevated);
+  color: var(--text);
   font: var(--dsw-font-markdown-small);
   cursor: pointer;
   user-select: none;
-  transition: background-color 0.3s;
+  transition: background-color 140ms ease;
 
   > span:first-child {
     margin-left: 0;
@@ -213,7 +235,25 @@
 
   &:hover,
   &.summaryActive {
-    background-color: var(--dsw-alias-interactive-bg-hover);
-    --search-row-site-logo-color: var(--dsw-alias-interactive-bg-hover);
+    background-color: var(--bg-hover);
+    --search-row-site-logo-color: var(--bg-hover);
   }
+}
+
+.recoveryActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.noticeAction:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .actions { opacity: 1; }
+  .actions button { min-height: 34px; min-width: 34px; }
 }

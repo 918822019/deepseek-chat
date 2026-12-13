@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { clearOverlayStage, useStageStore } from '../../app/stage.js'
+import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { loadSession } from '../../services/chat/db.js'
 import { selectSession, useChatStore } from '../../services/chat/store.js'
+import type { StudyTrack } from '../../services/chat/study.js'
 import { goToChat } from '../../services/tasks/store.js'
 import {
   addNotes,
@@ -15,13 +18,22 @@ import {
   type StudyNote,
 } from '../../services/notebook/notes.js'
 import { Button } from '../base/Button.js'
+import { IconButton } from '../base/IconButton.js'
+import { IconMenuOutline20 } from '../base/icons.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
+import { openMobileSider } from '../sider/mobileSiderState.js'
+import { TaskIcon } from '../tasks/TaskIcon.js'
 import { NoteFields } from './NoteFields.js'
 import { NotebookLibrary, allNotes, type Filters } from './NotebookLibrary.js'
 import { NoteOrganizer } from './NoteOrganizer.js'
 import { NoteReview } from './NoteReview.js'
-import { closeNotebook, useNotebookDialog, type NotebookEntry } from './notebookState.js'
+import {
+  closeNotebook,
+  refreshNoteCount,
+  useNotebookDialog,
+  type NotebookEntry,
+} from './notebookState.js'
 import styles from './Notebook.module.css'
 
 type Screen = NotebookEntry | { page: 'review'; queue: StudyNote[] }
@@ -103,17 +115,28 @@ function NoteEditor({
 
 export function NotebookDialog() {
   const entry = useNotebookDialog((state) => state.entry)
-  return entry ? <Notebook initial={entry} /> : null
+  return entry ? <Notebook initial={entry} stageMode={false} /> : null
 }
 
-function Notebook({ initial }: { initial: NotebookEntry }) {
+export function NotebookStageView() {
+  const track = useStageStore((s) => s.notesTrack)
+  return <Notebook key={track ?? 'all'} initial={{ page: 'library', track }} stageMode />
+}
+
+function Notebook({
+  initial,
+  stageMode,
+}: {
+  initial: NotebookEntry
+  stageMode: boolean
+}) {
   const t = useTranslate()
+  const isMobile = useIsMobile()
   const [screen, setScreen] = useState<Screen>(initial)
   const [filters, setFilters] = useState<Filters>({
     ...allNotes,
     track: initial.page === 'edit' ? initial.draft.track : initial.track || '',
   })
-  const [expanded, setExpanded] = useState<string | null>(null)
   const [notes, setNotes] = useState<StudyNote[] | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [error, setError] = useState<TranslationKey | null>(null)
@@ -123,6 +146,7 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
   const writing = useRef(false)
   const sequence = useRef<symbol | null>(null)
   const body = useRef<HTMLDivElement>(null)
+
   const reload = useCallback(async () => {
     const token = Symbol()
     sequence.current = token
@@ -138,6 +162,7 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
       }
     }
   }, [])
+
   useEffect(() => {
     void reload()
     window.addEventListener('focus', reload)
@@ -146,15 +171,25 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
       window.removeEventListener('focus', reload)
     }
   }, [reload])
+
   useEffect(() => {
     body.current?.focus({ preventScroll: true })
   }, [screen.page])
 
-  const library = () => {
+  const library = (trackFilter?: StudyTrack | '') => {
     dirty.current = false
     setError(null)
+    if (!stageMode) {
+      closeNotebook(false)
+      clearOverlayStage()
+      return
+    }
+    if (trackFilter !== undefined) {
+      setFilters((prev) => ({ ...prev, track: trackFilter }))
+    }
     setScreen({ page: 'library' })
   }
+
   const leave = (destination: 'close' | 'library', confirmed = false) => {
     if (writing.current) {
       return
@@ -165,11 +200,16 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
     }
     setDiscard(null)
     if (destination === 'close') {
-      closeNotebook()
+      if (stageMode) {
+        clearOverlayStage()
+      } else {
+        closeNotebook()
+      }
     } else {
       library()
     }
   }
+
   const change = async (operation: () => Promise<unknown>) => {
     if (writing.current) {
       return false
@@ -180,6 +220,7 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
     try {
       await operation()
       await reload()
+      void refreshNoteCount()
       return true
     } catch (e) {
       setError(e instanceof NoteChanged ? 'notesChanged' : 'notesWriteFailed')
@@ -189,6 +230,7 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
       setSaving(false)
     }
   }
+
   const save = async (draft: NoteDraft, revision?: number) => {
     if (
       await change(async () => {
@@ -199,12 +241,15 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
         }
       })
     ) {
-      setFilters({ ...allNotes, track: draft.track })
-      setExpanded(draft.id)
-      library()
+      if (stageMode) {
+        library(draft.track)
+      } else {
+        closeNotebook(false)
+      }
       showToast({ key: 'notesSaved' })
     }
   }
+
   const saveSelected = async (drafts: NoteDraft[]) => {
     let count = 0
     if (
@@ -212,15 +257,19 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
         count = await addNotes(drafts)
       })
     ) {
-      setFilters(allNotes)
-      setExpanded(drafts[0]?.id ?? null)
-      library()
+      if (stageMode) {
+        setFilters(allNotes)
+        setScreen({ page: 'library' })
+      } else {
+        closeNotebook(false)
+      }
       showToast({
         key: count === 1 ? 'notesSaved' : count === 0 ? 'notesAlreadySaved' : 'notesSavedCount',
         params: { count },
       })
     }
   }
+
   const source = async (note: StudyNote) => {
     const ref = note.source
     if (!ref) {
@@ -232,7 +281,6 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
     }
     try {
       const session = state.sessionCache[ref.sessionId] ?? (await loadSession(ref.sessionId))
-      // 聊天 ZIP 会重新编号消息，旧笔记仍可按原回复时间定位。
       const replies =
         session?.messages.filter((m) => m.role === 'assistant' && m.createdAt === ref.replyTime) ??
         []
@@ -243,6 +291,7 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
         setError('notesSourceGone')
         return
       }
+      clearOverlayStage()
       goToChat()
       if (selectSession(ref.sessionId, target.id) === 'waitingForReply') {
         showToast({ key: 'chatHistorySearchWaitingForReply' })
@@ -252,6 +301,7 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
       setError('notesSourceFailed')
     }
   }
+
   const title =
     screen.page === 'library'
       ? 'notesLibrary'
@@ -260,6 +310,117 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
         : screen.page === 'review'
           ? 'notesReview'
           : 'notesOrganize'
+
+  const discardModal = discard ? (
+    <Modal
+      title={t('notesDiscard')}
+      onClose={() => setDiscard(null)}
+      footer={
+        <>
+          <Button size="m" variant="outlined" autoFocus onClick={() => setDiscard(null)}>
+            {t('notesKeepEditing')}
+          </Button>
+          <Button size="m" variant="dangerOutlined" onClick={() => leave(discard, true)}>
+            {t('notesDiscardEdits')}
+          </Button>
+        </>
+      }
+    />
+  ) : null
+
+  if (stageMode) {
+    return (
+      <>
+        <section className={styles.stage} aria-label={t('notesLibrary')}>
+          {error && (
+            <p role="alert" className={styles.error} style={{ padding: '8px 24px' }}>
+              {t(error)}
+            </p>
+          )}
+          {loadError && (
+            <div role="alert" className={styles.error} style={{ padding: '8px 24px' }}>
+              {t('notesReadFailed')}{' '}
+              <button type="button" className={styles.textButton} onClick={() => void reload()}>
+                {t('retry')}
+              </button>
+            </div>
+          )}
+          {notes === null ? (
+            !loadError && (
+              <p role="status" style={{ padding: '24px' }}>
+                {t('notesLoading')}
+              </p>
+            )
+          ) : screen.page === 'library' ? (
+            <NotebookLibrary
+              notes={notes}
+              filters={filters}
+              setFilters={setFilters}
+              busy={saving}
+              mobileHeaderAction={
+                isMobile ? (
+                  <IconButton
+                    size="m"
+                    icon={<IconMenuOutline20 />}
+                    aria-label={t('expandSiderbarButton')}
+                    onClick={openMobileSider}
+                  />
+                ) : null
+              }
+              onEdit={(draft) => {
+                setError(null)
+                setScreen({ page: 'edit', draft })
+              }}
+              onReview={(queue) => {
+                setError(null)
+                setScreen({ page: 'review', queue })
+              }}
+              onMark={(id, mastered) => void change(() => markNote(id, mastered))}
+              onDelete={(note) => void change(() => deleteNote(note))}
+              onSource={(note) => void source(note)}
+              onBack={clearOverlayStage}
+            />
+          ) : (
+            <div className={styles.stageBody}>
+              <div className={styles.stageSubWrap}>
+                <button
+                  type="button"
+                  disabled={saving}
+                  className={styles.back}
+                  onClick={() => leave('library')}
+                >
+                  <TaskIcon name="back" size={14} />
+                  <span>{t('notesBack')}</span>
+                </button>
+                {screen.page === 'edit' ? (
+                  <NoteEditor
+                    key={screen.draft.id}
+                    initial={notes.find((n) => n.id === screen.draft.id) ?? screen.draft}
+                    exercise={screen.exercise}
+                    saving={saving}
+                    onDirty={() => {
+                      dirty.current = true
+                    }}
+                    onSave={(draft, rev) => void save(draft, rev)}
+                    onCancel={() => leave('library')}
+                  />
+                ) : screen.page === 'review' ? (
+                  <NoteReview
+                    queue={screen.queue}
+                    saving={saving}
+                    onMark={(id, mastered) => change(() => markNote(id, mastered))}
+                    onDone={() => library()}
+                  />
+                ) : null}
+              </div>
+            </div>
+          )}
+        </section>
+        {discardModal}
+      </>
+    )
+  }
+
   return (
     <>
       <Modal
@@ -285,16 +446,6 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
         }}
       >
         <div ref={body} tabIndex={-1} className={styles.surface}>
-          {screen.page !== 'library' && (
-            <button
-              type="button"
-              disabled={saving}
-              className={styles.back}
-              onClick={() => leave('library')}
-            >
-              {t('notesBack')}
-            </button>
-          )}
           {error && (
             <p role="alert" className={styles.error}>
               {t(error)}
@@ -310,26 +461,6 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
           )}
           {notes === null ? (
             !loadError && <p role="status">{t('notesLoading')}</p>
-          ) : screen.page === 'library' ? (
-            <NotebookLibrary
-              notes={notes}
-              filters={filters}
-              setFilters={setFilters}
-              expanded={expanded}
-              setExpanded={setExpanded}
-              busy={saving}
-              onEdit={(draft) => {
-                setError(null)
-                setScreen({ page: 'edit', draft })
-              }}
-              onReview={(queue) => {
-                setError(null)
-                setScreen({ page: 'review', queue })
-              }}
-              onMark={(id, mastered) => void change(() => markNote(id, mastered))}
-              onDelete={(note) => void change(() => deleteNote(note))}
-              onSource={(note) => void source(note)}
-            />
           ) : screen.page === 'edit' ? (
             <NoteEditor
               key={screen.draft.id}
@@ -340,16 +471,9 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
                 dirty.current = true
               }}
               onSave={(draft, rev) => void save(draft, rev)}
-              onCancel={() => leave('library')}
+              onCancel={() => leave('close')}
             />
-          ) : screen.page === 'review' ? (
-            <NoteReview
-              queue={screen.queue}
-              saving={saving}
-              onMark={(id, mastered) => change(() => markNote(id, mastered))}
-              onDone={library}
-            />
-          ) : (
+          ) : screen.page === 'organize' ? (
             <NoteOrganizer
               session={screen.session}
               track={screen.track}
@@ -360,25 +484,10 @@ function Notebook({ initial }: { initial: NotebookEntry }) {
                 dirty.current = true
               }}
             />
-          )}
+          ) : null}
         </div>
       </Modal>
-      {discard && (
-        <Modal
-          title={t('notesDiscard')}
-          onClose={() => setDiscard(null)}
-          footer={
-            <>
-              <Button size="m" variant="outlined" autoFocus onClick={() => setDiscard(null)}>
-                {t('notesKeepEditing')}
-              </Button>
-              <Button size="m" variant="dangerOutlined" onClick={() => leave(discard, true)}>
-                {t('notesDiscardEdits')}
-              </Button>
-            </>
-          }
-        />
-      )}
+      {discardModal}
     </>
   )
 }

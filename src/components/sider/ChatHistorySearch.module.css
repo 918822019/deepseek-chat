@@ -1,22 +1,21 @@
-.dialog {
+.dialog.dialog {
   align-self: flex-start;
-  width: 560px;
-  margin-top: clamp(12px, 14vh, 120px);
+  width: 600px;
+  margin-top: min(9vh, 76px);
+  max-height: 88%;
+  padding: 0;
+  overflow: hidden;
 }
 
 .field {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 10px;
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-secondary);
-
-  &:focus-within {
-    border-color: var(--dsw-alias-brand-primary);
-  }
+  height: 60px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-mut);
 
   svg {
     flex-shrink: 0;
@@ -25,20 +24,32 @@
   input {
     flex: 1;
     min-width: 0;
-    min-height: 42px;
+    height: 100%;
     padding: 0;
     border: 0;
     outline: none;
     background: transparent;
-    color: var(--dsw-alias-label-primary);
+    color: var(--text);
     font: inherit;
     font-size: 16px;
+
+    &::placeholder {
+      color: var(--text-mut);
+    }
   }
 }
 
+.limitHint {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-mut);
+  white-space: nowrap;
+}
+
 .results {
-  max-height: min(50vh, 420px);
-  margin-top: 12px;
+  max-height: min(420px, 48dvh);
+  padding: 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: var(--scroll-color) transparent;
@@ -48,37 +59,64 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  gap: 2px;
 }
 
 .result {
   display: grid;
-  gap: 2px;
+  gap: 3px;
   width: 100%;
-  padding: 8px 12px;
+  padding: 9px 11px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
-  color: var(--dsw-alias-label-primary);
+  color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
-    background: var(--dsw-alias-interactive-bg-hover);
+    background: var(--bg-hover);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--dsw-alias-brand-primary);
+    outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
 }
 
+.resultTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
 .title {
   overflow: hidden;
+  font-size: 13.5px;
   font-weight: 500;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.branchTag {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--bg-elevated);
+  color: var(--text-mut);
+}
+
+.branchTagOther {
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 
 .excerpt {
@@ -86,24 +124,81 @@
   overflow: hidden;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  color: var(--text-sec);
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
 .match {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-brand-text);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 600;
+  border-radius: 3px;
+  padding: 0 2px;
 }
 
 .status {
   margin: 0;
-  padding: 8px 12px;
+  padding: 16px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-mut);
 }
 
 .failure {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 14px 6px;
+}
+
+.filters button {
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  padding: 4px 11px;
+  background: transparent;
+  color: var(--text-sec);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.filters button[aria-pressed='true'],
+.result[aria-selected='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.field button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  background: var(--bg-hover);
+  color: var(--text-sec);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.field:focus-within { border-color: var(--accent-border); }
+.filters button:hover { border-color: var(--accent-border); }
+.filters + .status { text-align: start; padding: 8px 18px 0; }
+.dialog > div { overflow-y: auto; min-height: 0; }
+
+@media (max-width: 600px), (max-height: 520px) {
+  .dialog.dialog { margin-top: 0; max-height: 100%; }
+  .limitHint { display: none; }
+  .field { height: 50px; }
+  .filters { flex-wrap: nowrap; overflow: auto; }
+  .filters button { white-space: nowrap; }
 }

@@ -44,7 +44,7 @@ export function TaskWorkbench() {
   }
   return (
     <section className={styles.workbench} data-compose={page === 'compose' ? '' : undefined}>
-      {(page !== 'compose' || mobile) && (
+      {((page !== 'compose' && page !== 'plugins') || mobile) && (
         <header className={styles.topbar}>
           <div className={styles.barLabel}>
             {mobile ? (

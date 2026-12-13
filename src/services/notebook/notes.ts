@@ -42,6 +42,14 @@ interface NotebookDB extends DBSchema {
 let opening: Promise<IDBPDatabase<NotebookDB>> | undefined
 const database = () =>
   (opening ??= openDB<NotebookDB>('chat-demo-study-notebook', 1, {
+    blocking(_current, _requested, event) {
+      const database = event.target as IDBDatabase
+      database.close()
+      opening = undefined
+    },
+    terminated() {
+      opening = undefined
+    },
     upgrade(db) {
       db.createObjectStore('notes', { keyPath: 'id' })
     },

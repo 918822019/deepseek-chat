@@ -32,7 +32,9 @@ export const BranchSwitcher = ({
     <div
       ref={anchorRef}
       className={styles.switcher}
-      aria-label={t('messageVersions')}
+      role="group"
+      tabIndex={-1}
+      aria-label={t('messageVersions') + ' ' + (index + 1) + ' / ' + ids.length}
       data-message-version={ids[index]}
     >
       <IconButton

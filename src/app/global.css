@@ -1,40 +1,70 @@
 :root {
-  --message-list-max-width: 840px;
-  --message-list-padding-horizontal: 44px;
+  --reading-width: 752px;
+  --column-width: min(var(--reading-width), calc(100% - 40px));
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 767px) {
   :root {
-    --message-list-max-width: 712px;
-    --message-list-padding-horizontal: 36px;
+    --column-width: calc(100% - 28px);
   }
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   overflow: hidden;
   margin: 0;
-  word-break: break-word;
-  font-family: var(--dsw-font-family);
-  font-size: var(--ds-font-size-m);
-  color: var(--dsw-alias-label-primary);
-  background-color: var(--dsw-alias-bg-base);
-  -webkit-text-size-adjust: none;
+  overflow-wrap: anywhere;
+  font-family: var(--font-sans, var(--dsw-font-family));
+  font-size: 14.5px;
+  line-height: 1.68;
+  accent-color: var(--accent);
+  color: var(--text);
+  background-color: var(--bg-main);
+  -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
   font-feature-settings: 'kern';
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --scroll-color: rgba(0, 0, 0, 0.08);
-  --scroll-color-hover: rgba(0, 0, 0, 0.15);
+  --scroll-color: var(--border-strong);
+  --scroll-color-hover: var(--text-mut);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  letter-spacing: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-color);
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  border-radius: 99px;
 }
 
 body.dark {
   color-scheme: dark;
-}
-
-body[data-ds-dark-theme] {
-  --scroll-color: rgba(255, 255, 255, 0.15);
-  --scroll-color-hover: rgba(255, 255, 255, 0.24);
 }
 
 body.change-theme *,
@@ -50,5 +80,38 @@ body.change-theme *::after {
     height: 100%;
     overflow: hidden;
     overscroll-behavior-y: none;
+  }
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-color-hover);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-color) transparent;
+  }
+}
+
+::selection {
+  background: var(--accent-border);
+}
+
+:where(button, a, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+:where(input, textarea, select):not([type='checkbox'], [type='radio']):focus {
+  border-color: var(--accent-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

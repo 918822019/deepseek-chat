@@ -36,6 +36,8 @@ async function requestMarkdown({
   apiKey,
   provider,
   chatModel,
+  thinking,
+  reasoningEffort,
   objective,
   priorTitle,
   taskContext,
@@ -77,7 +79,7 @@ async function requestMarkdown({
     language +
     ' by default.'
   const markdown = await taskModelText(
-    { apiKey, provider, chatModel, signal },
+    { apiKey, provider, chatModel, signal, thinking, reasoningEffort },
     {
       system,
       input: {
@@ -136,7 +138,7 @@ export async function taskModelText(
     } else {
       continue
     }
-    if (markdown.length >= (request.limit ?? maxDocumentLength)) {
+    if (markdown.length > (request.limit ?? maxDocumentLength)) {
       throw new ApiError('protocol', { key: 'taskOutputTooLong' })
     }
     request.onText?.(markdown)

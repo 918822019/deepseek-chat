@@ -35,6 +35,7 @@ type Props = {
 }
 const failureKeys = {
   unauthorized: 'apiKeyInvalidRetry',
+  signInRequired: 'nvidiaRelaySignInRequired',
   insufficientBalance: 'insufficientBalance',
   rateLimited: 'rateLimited',
   tooLarge: 'examCoachTooLong',

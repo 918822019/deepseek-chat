@@ -5,6 +5,10 @@ import { classifyApiError } from '../api/errors.js'
 import { synthesize, TTS_SAMPLE_RATE } from '../api/speech.js'
 import { useSettings } from '../settings.js'
 import { readSpeechKey } from './access.js'
+import { isLocalTtsActive } from './engineMode.js'
+import { LocalSpeechError, localSynthesize } from './localEngine.js'
+import { splitSpeechSentences } from './markdownFilter.js'
+import type { LocalTtsModelId } from './modelCatalog.js'
 
 /**
  * 朗读：同一时间只读一条回复。
@@ -30,7 +34,7 @@ const finish = (controller: AbortController) => {
   if (current?.controller !== controller) {
     return
   }
-  void current.context.close()
+  void current.context.close().catch(() => {})
   current = null
   useReadAloud.setState({ messageId: null, status: 'idle' })
 }
@@ -55,6 +59,9 @@ const toFloat32 = (bytes: Uint8Array) => {
 }
 
 export const describeReadAloudError = (error: unknown): TranslationMessage | string => {
+  if (error instanceof LocalSpeechError) {
+    return { key: error.code === 'unavailable' ? 'speechRuntimeUnavailable' : 'speechLocalFailed' }
+  }
   if (error instanceof ApiError && error.kind === 'protocol') {
     return error.message
   }
@@ -78,40 +85,130 @@ export const describeReadAloudError = (error: unknown): TranslationMessage | str
  * 开始朗读一条回复的正文；同一条正在朗读时调用等于停止。
  * 必须在点击事件中同步调用：AudioContext 需要用户手势才能出声。
  */
+async function* readAudio(stream: ReadableStream<Uint8Array>, signal: AbortSignal) {
+  const reader = stream.getReader()
+  const cancel = () => void reader.cancel().catch(() => {})
+  signal.addEventListener('abort', cancel, { once: true })
+  let finished = false
+  try {
+    signal.throwIfAborted()
+    for (;;) {
+      const { done, value } = await reader.read()
+      signal.throwIfAborted()
+      if (done) {
+        finished = true
+        return
+      }
+      yield value
+    }
+  } finally {
+    signal.removeEventListener('abort', cancel)
+    if (!finished) {
+      cancel()
+    }
+    reader.releaseLock()
+  }
+}
+
+/** iOS Safari / WKWebView 需在点击手势内同步起播一帧静音，避免后续异步合成被静音锁拦住 */
+const unlockAudioPlayback = (context: AudioContext) => {
+  try {
+    const silent = context.createBuffer(1, 1, context.sampleRate)
+    const source = context.createBufferSource()
+    source.buffer = silent
+    source.connect(context.destination)
+    source.start(0)
+  } catch {
+    // 忽略部分环境下同步解锁失败，后续 resume 仍会兜底
+  }
+}
+
+export const SPEECH_PREVIEW_MESSAGE_ID = '__speech_preview__'
+
 export const toggleReadAloud = (
   messageId: string,
   text: string,
-  onError: (error: unknown) => void
+  onError: (error: unknown) => void,
+  overrideLocalModelId?: LocalTtsModelId
 ) => {
   const reading = useReadAloud.getState().messageId
   stopReadAloud()
   if (reading === messageId) {
     return
   }
-  const { ttsVoice } = useSettings.getState()
+  const { ttsVoice, localTtsModel, localTtsVoice, localTtsSpeed } = useSettings.getState()
+  const local = overrideLocalModelId ? true : isLocalTtsActive()
+  const targetLocalModel = overrideLocalModelId ?? localTtsModel
   const controller = new AbortController()
-  const context = new AudioContext({ sampleRate: TTS_SAMPLE_RATE })
+  let context: AudioContext
+  try {
+    context = new AudioContext(local ? undefined : { sampleRate: TTS_SAMPLE_RATE })
+    unlockAudioPlayback(context)
+  } catch (error) {
+    onError(error)
+    return
+  }
   current = { controller, context }
   useReadAloud.setState({ messageId, status: 'loading' })
 
   void (async () => {
     let nextTime = 0
-    let lastSource: AudioBufferSourceNode | null = null
+    let playing = 0
+    let complete = false
     let rest = new Uint8Array(0)
     try {
+      if (context.state === 'suspended') {
+        await context.resume()
+        controller.signal.throwIfAborted()
+      }
+      if (local) {
+        const sentences = splitSpeechSentences(text)
+        if (sentences.length === 0) {
+          throw new ApiError('protocol', { key: 'ttsUnavailable' })
+        }
+        await localSynthesize(
+          { modelId: targetLocalModel, sentences, voice: localTtsVoice, speed: localTtsSpeed },
+          ({ samples, sampleRate }) => {
+            if (context.state === 'suspended') {
+              void context.resume().catch(() => {})
+            }
+            const buffer = context.createBuffer(1, samples.length, sampleRate)
+            buffer.copyToChannel(new Float32Array(samples), 0)
+            const source = context.createBufferSource()
+            source.buffer = buffer
+            source.connect(context.destination)
+            nextTime = Math.max(nextTime, context.currentTime + (playing ? 0 : START_DELAY))
+            playing++
+            source.onended = () => {
+              playing--
+              source.disconnect()
+              if (complete && !playing) {
+                finish(controller)
+              }
+            }
+            source.start(nextTime)
+            nextTime += buffer.duration
+            if (useReadAloud.getState().status === 'loading') {
+              useReadAloud.setState({ status: 'playing' })
+            }
+          },
+          controller.signal
+        )
+        controller.signal.throwIfAborted()
+        complete = true
+        if (!playing) {
+          finish(controller)
+        }
+        return
+      }
       const apiKey = await readSpeechKey()
       controller.signal.throwIfAborted()
       if (!apiKey) {
         throw new ApiError('protocol', { key: 'chatSpeechNeedsKey' })
       }
       const stream = await synthesize(apiKey, text, ttsVoice, controller.signal)
-      const reader = stream.getReader()
-      controller.signal.addEventListener('abort', () => void reader.cancel().catch(() => {}))
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) {
-          break
-        }
+      for await (const value of readAudio(stream, controller.signal)) {
+        controller.signal.throwIfAborted()
         const bytes = new Uint8Array(rest.length + value.length)
         bytes.set(rest)
         bytes.set(value, rest.length)
@@ -126,17 +223,27 @@ export const toggleReadAloud = (
         source.buffer = buffer
         source.connect(context.destination)
         // 网络慢于播放时从当前时间续上，不补播过去的时间
-        nextTime = Math.max(nextTime, context.currentTime + (lastSource ? 0 : START_DELAY))
+        nextTime = Math.max(nextTime, context.currentTime + (playing ? 0 : START_DELAY))
+        playing++
+        source.onended = () => {
+          playing--
+          source.disconnect()
+          if (complete && !playing) {
+            finish(controller)
+          }
+        }
         source.start(nextTime)
         nextTime += buffer.duration
-        lastSource = source
         if (useReadAloud.getState().status === 'loading') {
           useReadAloud.setState({ status: 'playing' })
         }
       }
-      if (lastSource) {
-        lastSource.onended = () => finish(controller)
-      } else {
+      controller.signal.throwIfAborted()
+      if (!nextTime || rest.length) {
+        throw new ApiError('protocol', { key: 'ttsFailed' })
+      }
+      complete = true
+      if (!playing) {
         finish(controller)
       }
     } catch (error) {

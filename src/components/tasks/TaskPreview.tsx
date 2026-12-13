@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import type { TaskRun } from '../../services/tasks/history.js'
+import { openPublishDialog } from '../../services/remotePublish.js'
 import { retrySave, taskMarkdown, useTaskStore } from '../../services/tasks/store.js'
 import { openDocument } from '../../services/tasks/workspace.js'
 import { copyText } from '../../utils/clipboard.js'
@@ -96,13 +97,30 @@ function PreviewDocument({ run }: { run: TaskRun }) {
             {run.document?.name || run.title}
           </span>
           {markdown && (
-            <IconButton
-              icon={<IconCopyOutline16 />}
-              tooltip={t('taskCopyMarkdown')}
-              onClick={async () => {
-                showToast({ key: (await copyText(markdown)) ? 'copied' : 'copyFailed' })
-              }}
-            />
+            <>
+              <IconButton
+                icon={<IconCopyOutline16 />}
+                tooltip={t('taskCopyMarkdown')}
+                onClick={async () => {
+                  showToast({ key: (await copyText(markdown)) ? 'copied' : 'copyFailed' })
+                }}
+              />
+              <button
+                type="button"
+                className={styles.action}
+                onClick={() =>
+                  openPublishDialog({
+                    kind: 'task',
+                    title: (run.document?.name || run.title).replace(/\.md$/i, ''),
+                    content: markdown,
+                    sourceRef: 'task:' + run.id,
+                  })
+                }
+              >
+                <TaskIcon name="globe" size={14} />
+                {t('publishAction')}
+              </button>
+            </>
           )}
           {run.document && (
             <>

@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MutableRefObject,
   type RefObject,
 } from 'react'
@@ -57,7 +58,7 @@ const alignLeft = (anchor: DOMRect, width: number, align: Align, alignOffset: nu
     return clampLeft(anchor.left + anchor.width / 2 - width / 2 + alignOffset, width)
   }
   if (align === 'end') {
-    return Math.max(VIEWPORT_PADDING, anchor.right - width + alignOffset)
+    return clampLeft(anchor.right - width + alignOffset, width)
   }
   return clampLeft(anchor.left + alignOffset, width)
 }
@@ -129,8 +130,11 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
       return
     }
     const rect = anchor.getBoundingClientRect()
-    const spaceAbove = rect.top - offset - VIEWPORT_PADDING
-    const spaceBelow = window.innerHeight - rect.bottom - offset - VIEWPORT_PADDING
+    const viewport = window.visualViewport
+    const top = viewport?.offsetTop ?? 0
+    const bottom = top + (viewport?.height ?? window.innerHeight)
+    const spaceAbove = rect.top - top - offset - VIEWPORT_PADDING
+    const spaceBelow = bottom - rect.bottom - offset - VIEWPORT_PADDING
 
     if (maxHeight === undefined) {
       const { width, height } = floating.getBoundingClientRect()
@@ -149,7 +153,7 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
     applyPosition({
       top:
         resolved === 'top'
-          ? Math.max(VIEWPORT_PADDING, rect.top - offset - height)
+          ? Math.max(top + VIEWPORT_PADDING, rect.top - offset - height)
           : rect.bottom + offset,
       left: clampLeft(
         alignLeft(rect, floating.offsetWidth, align, alignOffset),
@@ -186,10 +190,14 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
     }
     window.addEventListener('scroll', update, { capture: true, passive: true })
     window.addEventListener('resize', update, { passive: true })
+    window.visualViewport?.addEventListener('resize', update)
+    window.visualViewport?.addEventListener('scroll', update)
     return () => {
       observer.disconnect()
       window.removeEventListener('scroll', update, { capture: true })
       window.removeEventListener('resize', update)
+      window.visualViewport?.removeEventListener('resize', update)
+      window.visualViewport?.removeEventListener('scroll', update)
     }
   }, [floatingRef, getAnchor, open, update])
 
@@ -226,13 +234,26 @@ export const useDismiss = (
       }
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229
+      ) {
         return
       }
+      event.preventDefault()
       if (captureEscape) {
         event.stopPropagation()
       }
-      onDismissRef.current()
+      if (!event.repeat) {
+        const anchor = refsRef.current[0]?.current
+        onDismissRef.current()
+        if (anchor) {
+          const trigger = anchor.matches('button') ? anchor : anchor.querySelector('button')
+          trigger?.focus({ preventScroll: true })
+        }
+      }
     }
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown, captureEscape)
@@ -258,4 +279,45 @@ export const useDelayedOpen = () => {
   }, [])
   const cancel = useCallback(() => window.clearTimeout(timer.current), [])
   return { open, setOpen, schedule, cancel }
+}
+
+/** Native buttons handle Enter and Space. Arrows move within the portaled list. */
+export function useOptionKeys(
+  open: boolean,
+  menu: RefObject<HTMLElement>,
+  close: () => void
+) {
+  useLayoutEffect(() => {
+    if (open) {
+      const list = menu.current
+      const first = list?.querySelector<HTMLElement>('[aria-selected="true"]') ??
+        list?.querySelector('button')
+      first?.focus({ preventScroll: true })
+      first?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [open, menu])
+
+  return (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+      return
+    }
+    if (event.key === 'Tab') {
+      close()
+      return
+    }
+    const items = Array.from(event.currentTarget.querySelectorAll('button'))
+    const index = items.findIndex((item) => item === event.target)
+    const last = items.length - 1
+    const destinations: Record<string, number> = {
+      Home: 0,
+      End: last,
+      ArrowUp: index <= 0 ? last : index - 1,
+      ArrowDown: index >= last ? 0 : index + 1,
+    }
+    const next = destinations[event.key]
+    if (typeof next === 'number') {
+      event.preventDefault()
+      items[next]?.focus()
+    }
+  }
 }

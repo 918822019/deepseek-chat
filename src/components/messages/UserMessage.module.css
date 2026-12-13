@@ -2,10 +2,10 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  padding-bottom: 16px;
+  padding-bottom: 20px;
 
   &.isFirst {
-    padding-top: 34px;
+    padding-top: 4px;
   }
 
   &:hover .actions {
@@ -28,38 +28,38 @@
 }
 
 .bubble {
-  max-width: calc(100% - 88px);
+  max-width: 83%;
   box-sizing: border-box;
-  padding: 10px 16px;
-  border-radius: 22px;
-  font-size: 16px;
-  line-height: 24px;
-  color: var(--dsw-alias-label-primary);
-  background-color: var(--dsw-specific-bubble);
+  padding: 11px 17px;
+  border-radius: 19px 19px 5px 19px;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--text);
+  background-color: var(--accent-soft);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 @media not all and (min-width: 440px) {
   .bubble {
-    max-width: calc(100% - 68px);
+    max-width: calc(100% - 24px);
   }
 }
 
 .bottom {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 28px;
+  gap: 8px;
+  min-height: 26px;
   margin-top: 6px;
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  opacity: 0;
-  transition: opacity var(--ds-transition-duration) var(--ds-ease-in-out);
+  gap: 6px;
+  opacity: 0.72;
+  transition: opacity 120ms ease;
 
   &:focus-within {
     opacity: 1;
@@ -73,9 +73,10 @@
 .editor {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid var(--dsw-alias-brand-primary);
-  border-radius: 22px;
-  background-color: var(--dsw-alias-bg-base);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--focus-ring);
+  background-color: var(--bg-surface);
   overflow: hidden;
 }
 
@@ -85,14 +86,14 @@
   box-sizing: border-box;
   min-height: 44px;
   max-height: 202px;
-  padding: 10px 16px;
+  padding: 11px 17px;
   border: none;
   outline: none;
   resize: none;
   font: inherit;
-  font-size: 16px;
-  line-height: 24px;
-  color: var(--dsw-alias-label-primary);
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--text);
   background: transparent;
 }
 
@@ -100,5 +101,5 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin: 6px 10px 10px;
+  margin: 6px 12px 10px;
 }

@@ -65,9 +65,9 @@ const toolFragment = (tool: ServerToolUseBlock, result: ReplyBlock | undefined):
                 {
                   url: item.url,
                   title: item.title,
-                  snippet: item.snippet,
+                  snippet: item.snippet ?? '',
                   published_at: isoOrNull(item.page_age),
-                  site_name: item.site_name,
+                  site_name: item.site_name ?? null,
                   site_icon: item.site_icon ?? null,
                 },
               ]
@@ -171,8 +171,8 @@ const assistantFragments = (message: AssistantMessage): Fragment[] => {
   // 已有的模板直接沿用，避免反复导入导出时重复追加提示。
   const hasTemplate = blocks.some((block) => block.type === 'text' && block.isTemplate)
   if (
-    (message.status === 'error' && message.error) ||
-    (!hasTemplate && message.stopReason === 'refusal')
+    !hasTemplate &&
+    ((message.status === 'error' && message.error) || message.stopReason === 'refusal')
   ) {
     const notice = describeReply(message)
     if (notice) {
@@ -212,18 +212,26 @@ const numberMessages = (messages: Message[]) => {
   const byId = new Map(messages.map((message) => [message.id, message]))
   const ids = new Map<string, number>()
   const ordered: Message[] = []
-  const visit = (message: Message, depth: number) => {
-    if (ids.has(message.id)) {
-      return
-    }
-    if (message.parentId) {
-      const parent = byId.get(message.parentId)
-      // 父节点缺失或成环时数据已损坏。
-      visit(parent && depth < messages.length ? parent : fail('backupInvalidBranches'), depth + 1)
-    }
-    ids.set(message.id, ordered.push(message))
+  if (byId.size !== messages.length) {
+    fail('backupInvalidBranches')
   }
-  messages.forEach((message) => visit(message, 0))
+  for (const message of messages) {
+    const chain: Message[] = []
+    let current = message
+    while (!ids.has(current.id)) {
+      if (chain.length >= messages.length) {
+        fail('backupInvalidBranches')
+      }
+      chain.push(current)
+      if (current.parentId === null) {
+        break
+      }
+      current = byId.get(current.parentId ?? '') ?? fail('backupInvalidBranches')
+    }
+    for (const item of chain.reverse()) {
+      ids.set(item.id, ordered.push(item))
+    }
+  }
   return { ordered, ids }
 }
 
@@ -289,7 +297,7 @@ export const toSessionFile = (original: Session, exportImage: ExportImage): Sess
 export const toIndexEntry = (file: SessionFile): SessionIndexEntry => ({
   id: file.id,
   title: file.title,
-  pinned: false,
+  pinned: file.pinned,
   message_count: file.messages.length,
   inserted_at: file.inserted_at,
   updated_at: file.updated_at,

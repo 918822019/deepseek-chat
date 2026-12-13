@@ -1,5 +1,6 @@
 declare const styles: {
   readonly "area": string;
+  readonly "steps": string;
   readonly "title": string;
   readonly "titleIcon": string;
   readonly "stoppedIcon": string;
@@ -10,7 +11,6 @@ declare const styles: {
   readonly "lastItem": string;
   readonly "dot": string;
   readonly "dotInner": string;
-  readonly "pulse": string;
   readonly "inactive": string;
   readonly "rowIcon": string;
   readonly "row": string;
@@ -19,7 +19,6 @@ declare const styles: {
   readonly "prefix": string;
   readonly "summary": string;
   readonly "query": string;
-  readonly "fadeIn": string;
   readonly "tool": string;
   readonly "toolIcon": string;
   readonly "toolBody": string;
@@ -33,6 +32,8 @@ declare const styles: {
   readonly "chipFailed": string;
   readonly "chipIcon": string;
   readonly "chipText": string;
+  readonly "shimmer": string;
+  readonly "pulse": string;
+  readonly "fadeIn": string;
 };
 export = styles;
-

@@ -1,30 +1,32 @@
 .trigger,
 .menu {
-  --picker-surface: var(--dsw-alias-bg-base);
-  --picker-text: var(--dsw-alias-label-primary);
-  --picker-muted: var(--dsw-alias-label-secondary);
-  --picker-border: var(--dsw-alias-border-l2);
-  --picker-hover: var(--dsw-alias-interactive-bg-hover);
-  --picker-selected: var(--dsw-alias-button-ghost-active-fill);
-  --picker-active: var(--dsw-alias-brand-text);
+  --picker-surface: var(--bg-surface);
+  --picker-text: var(--text);
+  --picker-muted: var(--text-sec);
+  --picker-border: var(--border);
+  --picker-hover: var(--bg-hover);
+  --picker-selected: var(--accent-soft);
+  --picker-active: var(--accent);
 }
 .trigger {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   min-width: 0;
-  min-height: 34px;
+  height: 32px;
   border: 1px solid var(--picker-border);
-  border-radius: 9px;
-  padding: 4px 8px;
-  background: var(--picker-surface);
+  border-radius: 8px;
+  padding: 0 9px;
+  background: var(--bg-elevated);
   color: var(--picker-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
 .trigger:hover:not(:disabled),
 .trigger[aria-expanded='true'] {
+  border-color: var(--border-strong);
   background: var(--picker-hover);
 }
 .trigger:disabled {
@@ -35,7 +37,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: 500;
 }
 .trigger svg,
 .menu svg {
@@ -43,21 +45,23 @@
 }
 .trigger > svg:first-child,
 .trigger > svg:last-child {
-  color: var(--picker-muted);
+  color: var(--text-mut);
 }
 .triggerProvider {
   flex: none;
-  border-radius: 4px;
-  padding: 2px 5px;
-  background: var(--picker-hover);
-  color: var(--picker-muted);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  background: transparent;
+  color: var(--text-mut);
+  font-family: var(--font-mono);
   white-space: nowrap;
-  font-size: 10px;
+  font-size: 10.5px;
 }
 .menu {
   position: fixed;
   z-index: 1300;
-  width: min(454px, calc(100vw - 20px));
+  width: min(440px, calc(100vw - 20px));
   box-sizing: border-box;
   min-height: 150px;
   display: flex;
@@ -66,13 +70,11 @@
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--picker-border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--picker-surface);
-  box-shadow:
-    0 13px 34px rgba(20, 25, 32, 0.16),
-    0 2px 6px rgba(20, 25, 32, 0.06);
+  box-shadow: var(--shadow-pop);
   color: var(--picker-text);
-  font-family: var(--dsw-font-family);
+  font-family: var(--font-sans);
   font-size: 13px;
 }
 .menu button,
@@ -94,13 +96,14 @@
   gap: 3px;
   padding: 3px;
   margin-bottom: 9px;
-  border-radius: 9px;
-  background: var(--picker-hover);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
 }
 .providers button {
   min-width: 0;
-  min-height: 31px;
-  padding: 4px;
+  min-height: 29px;
+  padding: 3px 4px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
@@ -117,7 +120,7 @@
   border-color: var(--picker-border);
   background: var(--picker-surface);
   color: var(--picker-text);
-  font-weight: 600;
+  font-weight: 550;
 }
 .searchRow,
 .search,
@@ -133,7 +136,7 @@
   margin: 0 1px 8px;
   padding: 4px 6px;
   color: var(--picker-muted);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 .currentSummary strong {
   min-width: 0;
@@ -152,14 +155,15 @@
   box-sizing: border-box;
   flex: 1;
   min-width: 0;
-  padding: 7px 9px;
-  border-radius: 7px;
+  padding: 6px 9px;
+  border-radius: 8px;
   border: 1px solid var(--picker-border);
+  background: var(--bg-elevated);
   color: var(--picker-muted);
 }
 .search:focus-within,
 .manual input:focus-visible {
-  border-color: var(--picker-active);
+  border-color: var(--accent-border);
 }
 .search input {
   width: 100%;
@@ -176,15 +180,15 @@
   justify-content: center;
   align-items: center;
   gap: 6px;
-  min-height: 31px;
-  padding: 4px 7px;
+  min-height: 30px;
+  padding: 4px 8px;
   border: 0;
   border-radius: 7px;
   background: transparent;
   color: var(--picker-muted);
 }
 .refresh {
-  width: 34px;
+  width: 32px;
 }
 .refresh:hover,
 .notice button:hover,
@@ -215,7 +219,7 @@
 .listLabel {
   padding: 5px 8px 3px;
   font-size: 11px;
-  color: var(--picker-muted);
+  color: var(--text-mut);
 }
 .list .option {
   display: flex;
@@ -224,10 +228,10 @@
   justify-content: space-between;
   box-sizing: border-box;
   width: 100%;
-  min-height: 43px;
+  min-height: 41px;
   padding: 5px 8px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   text-align: start;
 }
@@ -239,7 +243,7 @@
   background: var(--picker-selected);
 }
 .option[data-highlighted] {
-  border-color: var(--picker-active);
+  border-color: var(--accent-border);
 }
 .optionText {
   min-width: 0;
@@ -253,10 +257,11 @@
   white-space: nowrap;
 }
 .optionText strong {
-  font-weight: 600;
+  font-weight: 550;
 }
 .optionText small {
-  color: var(--picker-muted);
+  color: var(--text-mut);
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 .current {
@@ -265,7 +270,7 @@
   align-items: center;
   gap: 4px;
   color: var(--picker-active);
-  font-size: 11px;
+  font-size: 11.5px;
   white-space: nowrap;
 }
 .empty {
@@ -277,7 +282,7 @@
   flex: none;
   justify-content: space-between;
   flex-wrap: wrap;
-  padding-top: 5px;
+  padding-top: 6px;
   border-top: 1px solid var(--picker-border);
 }
 .footer button:last-child {
@@ -297,12 +302,12 @@
   width: 100%;
   border: 1px solid var(--picker-border);
   border-radius: 7px;
-  background: var(--picker-surface);
+  background: var(--bg-elevated);
   padding: 6px 8px;
 }
 .manual button {
   padding: 6px 8px;
-  border: 1px solid var(--picker-border);
+  border: 1px solid var(--accent-border);
   border-radius: 7px;
   background: var(--picker-selected);
   color: var(--picker-active);
@@ -315,7 +320,7 @@
   grid-column: 1 / -1;
   margin: 0;
   font-size: 12px;
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--err);
 }
 .hiddenLabel {
   position: absolute;
@@ -326,11 +331,32 @@
   white-space: nowrap;
 }
 
-@container (max-width: 390px) {
+@container (max-width: 680px) {
   .trigger {
     gap: 5px;
   }
   .triggerProvider {
     display: none;
   }
+}
+
+.badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.badges > span {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 4px;
+  padding: 2px 4px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+@container (max-width: 340px) {
+  .trigger { padding-inline: 5px; }
+  .trigger > svg:first-child { display: none; }
 }

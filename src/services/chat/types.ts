@@ -140,7 +140,7 @@ export type Session = {
 /** 会话列表元数据；消息只在打开会话时加载。 */
 export type SessionSummary = Pick<
   Session,
-  'id' | 'title' | 'topicTitle' | 'overview' | 'createdAt' | 'updatedAt'
+  'id' | 'title' | 'topicTitle' | 'overview' | 'studyTrack' | 'createdAt' | 'updatedAt'
 >
 
 /** 显式提取字段，避免将完整会话的消息带进列表。 */
@@ -149,6 +149,7 @@ export const toSessionSummary = (session: SessionSummary): SessionSummary => ({
   title: session.title,
   topicTitle: session.topicTitle,
   overview: session.overview,
+  studyTrack: session.studyTrack,
   createdAt: session.createdAt,
   updatedAt: session.updatedAt,
 })

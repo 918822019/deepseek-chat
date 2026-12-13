@@ -1,34 +1,33 @@
 .toast {
   position: fixed;
-  top: calc(40px + env(safe-area-inset-top));
-  right: 0;
-  left: 0;
+  bottom: 20px;
+  right: 20px;
+  left: auto;
   z-index: 2000;
   box-sizing: border-box;
-  width: fit-content;
-  max-width: min(calc(100vw - 28px), 480px);
-  margin: 0 auto;
-  padding: 12px 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(calc(100vw - 32px), 420px);
+  margin: 0;
+  padding: 10px 16px;
   border-radius: 12px;
-  border: 1px solid var(--dsw-alias-border-inverted);
-  font-size: 14px;
-  line-height: 22px;
-  text-align: center;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--accent);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
   word-break: break-word;
   white-space: pre-wrap;
-  color: var(--dsw-static-neutral-100);
-  background-color: var(--dsw-alias-toast-bg);
-  box-shadow:
-    0 0 4px 2px rgba(0, 0, 0, 0.04),
-    0 4px 16px 0 rgba(0, 0, 0, 0.1);
-  animation: enter 0.2s var(--ds-ease-in-out);
+  color: var(--text);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
+  animation: enter 0.16s ease-out;
   pointer-events: none;
 }
 
-/* 带图标时图标在左、文字左对齐，整体仍居中 */
 .error {
-  display: flex;
-  text-align: left;
+  border-inline-start-color: var(--err);
 }
 
 .icon {
@@ -36,15 +35,16 @@
   flex-shrink: 0;
   width: 16px;
   height: 16px;
-  margin-right: 7px;
-  /* 与首行文字居中：(22 - 16) / 2 */
-  margin-top: 3px;
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--err);
 }
 
-/* 整条提示不拦截点击，只有链接可点 */
+.content {
+  min-width: 0;
+}
+
 .link {
-  color: var(--dsw-static-blue-400);
+  margin-left: 6px;
+  color: var(--accent);
   text-decoration: none;
   pointer-events: auto;
 
@@ -53,9 +53,20 @@
   }
 }
 
+@media not all and (min-width: 768px) {
+  .toast {
+    top: calc(var(--app-viewport-top, 0px) + 12px + env(safe-area-inset-top));
+    bottom: auto;
+    right: 16px;
+    left: 16px;
+    margin: 0 auto;
+    width: fit-content;
+  }
+}
+
 @keyframes enter {
   from {
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(6px);
   }
 }

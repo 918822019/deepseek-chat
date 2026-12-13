@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 
 internal static class AssetServer
@@ -25,12 +26,20 @@ internal static class AssetServer
             if (ctx.Request.Host.Host != "127.0.0.1") { ctx.Response.StatusCode = 403; return; }
             ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
             ctx.Response.Headers["Content-Security-Policy"] =
-                "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; " +
+                "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; " +
                 "img-src 'self' data: blob: https: http:; connect-src 'self' https: http:; media-src 'self' blob:; " +
                 "base-uri 'none'; frame-ancestors 'none'";
             await next(ctx);
         });
-        app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(assets) });
+        var contentTypes = new FileExtensionContentTypeProvider();
+        contentTypes.Mappings[".bcmap"] = "application/octet-stream";
+        contentTypes.Mappings[".pfb"] = "application/octet-stream";
+        contentTypes.Mappings[".ttf"] = "font/ttf";
+        contentTypes.Mappings[".mjs"] = "text/javascript; charset=utf-8";
+        contentTypes.Mappings[".wasm"] = "application/wasm";
+        app.UseStaticFiles(new StaticFileOptions {
+            FileProvider = new PhysicalFileProvider(assets), ContentTypeProvider = contentTypes
+        });
         app.MapGet(DataFishBank.Route, async (HttpContext ctx) => {
             ctx.Response.Headers.CacheControl = "no-store";
             if (ctx.Request.Headers["X-Workspace-Relay"] != "1") { ctx.Response.StatusCode = 403; return; }
@@ -61,6 +70,7 @@ internal static class AssetServer
         });
         app.MapGet("/proxy/nvidia/v1/models", (RequestDelegate)Relay);
         app.MapPost("/proxy/nvidia/v1/chat/completions", (RequestDelegate)Relay);
+        app.MapPost("/proxy/nvidia/v1/document/parse", (RequestDelegate)Relay);
         await app.StartAsync();
         if (port == 0)
         {
@@ -80,14 +90,27 @@ internal static class AssetServer
     {
         if (ctx.Request.Headers["X-Workspace-Relay"] != "1") { ctx.Response.StatusCode = 403; return; }
         var models = HttpMethods.IsGet(ctx.Request.Method);
-        using var request = new HttpRequestMessage(models ? HttpMethod.Get : HttpMethod.Post,
-            models ? "/v1/models" : "/v1/chat/completions");
+        var parse = ctx.Request.Path == "/proxy/nvidia/v1/document/parse";
+        var target = parse
+            ? "https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-parse/parse"
+            : models ? "/v1/models" : "/v1/chat/completions";
+        using var request = new HttpRequestMessage(models ? HttpMethod.Get : HttpMethod.Post, target);
         if (ctx.Request.Headers.TryGetValue("Authorization", out var auth))
             request.Headers.TryAddWithoutValidation("Authorization", auth.ToString());
         if (!models)
         {
             request.Content = new StreamContent(ctx.Request.Body);
-            request.Content.Headers.ContentType = new("application/json");
+            if (parse)
+            {
+                if (!System.Net.Http.Headers.MediaTypeHeaderValue.TryParse(ctx.Request.ContentType, out var type)
+                    || !string.Equals(type.MediaType, "multipart/form-data", StringComparison.OrdinalIgnoreCase))
+                {
+                    ctx.Response.StatusCode = 415;
+                    return;
+                }
+                request.Content.Headers.ContentType = type;
+            }
+            else request.Content.Headers.ContentType = new("application/json");
             request.Headers.Accept.ParseAdd("text/event-stream");
         }
         try

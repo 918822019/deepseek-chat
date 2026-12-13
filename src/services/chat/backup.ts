@@ -1,6 +1,7 @@
 import { formatDate } from '../../utils/format.js'
 import * as db from './db.js'
-import { replaceHistory, useChatStore } from './store.js'
+import { savePins, usePinnedSessions } from './pinnedSessions.js'
+import { pendingHistoryFiles, replaceHistory, useChatStore } from './store.js'
 import type { Session } from './types.js'
 
 export { BackupError } from './history/errors.js'
@@ -33,9 +34,11 @@ export const exportHistory = (): Promise<{ name: string; blob: Blob }> =>
         yield { ...session, ...summary }
       }
     }
-    const { exportArchive } = await import('./history/exportArchive.js')
+    const pins = new Set(usePinnedSessions.getState().ids)
+    const pending = pendingHistoryFiles()
+    const { exportSnapshot } = await import('./history/exportArchive.js')
     const now = new Date()
-    const blob = await exportArchive(readSessions())
+    const blob = await exportSnapshot(readSessions(), pins, pending)
     return { name: backupFileName(now), blob }
   })
 
@@ -45,13 +48,19 @@ export const exportHistory = (): Promise<{ name: string; blob: Blob }> =>
  */
 export const importHistory = (file: File): Promise<number> =>
   enqueueBackup(async () => {
-    const { checkArchiveFormat, importArchive } = await import('./history/importArchive.js')
+    const { checkArchiveFormat, stageHistory } = await import('./history/importArchive.js')
     await checkArchiveFormat(file)
-    return replaceHistory(() => importArchive(file))
+    let pins: string[] = []
+    const count = await replaceHistory(async () => {
+      pins = await stageHistory(file)
+    })
+    savePins(pins)
+    return count
   })
 
 /** 确认删除后调用：以空历史原子替换全部本地会话与附件，保留 API Key 和其他设置。 */
 export const clearHistory = (): Promise<void> =>
   enqueueBackup(async () => {
     await replaceHistory(async () => {})
+    savePins([])
   })

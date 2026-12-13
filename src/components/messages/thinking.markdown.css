@@ -68,7 +68,7 @@
   .ds-markdown-paragraph + ol {
     margin-top: 4px;
   }
-  .ds-markdown-paragraph:has(+ ol),
+  .ds-markdown-paragraph:has(+ ul),
   .ds-markdown-paragraph:has(+ ol) {
     margin-bottom: 4px;
   }

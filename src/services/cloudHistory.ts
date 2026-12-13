@@ -18,6 +18,7 @@ function check(response: Response) {
   if (response.ok) {
     return
   }
+  void response.body?.cancel().catch(() => {})
   switch (response.status) {
     case 401:
       throw new CloudHistoryError('cloudHistoryInvalidKey')
@@ -97,14 +98,18 @@ export async function saveCloudHistory(
   revision: string | null,
   signal: AbortSignal
 ) {
+  signal.throwIfAborted()
   const archive = await makeArchive(kind)
+  signal.throwIfAborted()
   const headers = new Headers({ 'Content-Type': 'application/zip' })
   if (revision === null) {
     headers.set('If-None-Match', '*')
   } else {
     headers.set('If-Match', revision)
   }
-  check(await request(kind, token, signal, { method: 'PUT', headers, body: archive }))
+  const response = await request(kind, token, signal, { method: 'PUT', headers, body: archive })
+  check(response)
+  void response.body?.cancel().catch(() => {})
 }
 
 export async function downloadCloudHistory(kind: HistoryKind, token: string, signal: AbortSignal) {
@@ -114,6 +119,11 @@ export async function downloadCloudHistory(kind: HistoryKind, token: string, sig
   if (signal.aborted) {
     return
   }
+  const { isZipFile } = await import('./chat/history/zipReader.js')
+  if (!(await isZipFile(new File([archive], 'history.zip')))) {
+    throw new CloudHistoryError('cloudHistoryFailed')
+  }
+  signal.throwIfAborted()
   const prefix = kind === 'chats' ? 'deepseek_data' : 'deepseek_tasks'
   await saveHistoryArchive(`${prefix}-${formatDate(new Date())}.zip`, archive)
 }

@@ -3,15 +3,28 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@rspack/cli'
-import { rspack, type Configuration } from '@rspack/core'
+import { rspack, type Compilation, type Compiler, type Configuration } from '@rspack/core'
 import { serveExamPapers } from './proxy/exam-papers.mjs'
+import { serveExamQuestions } from './proxy/exam-questions.mjs'
+import { serveLocalPublish } from './proxy/history/publish-local.mjs'
+import { serveZlibrary } from './proxy/zlibrary.mjs'
+import {
+  createUpdateManifest,
+  resolveUpdateEndpoints,
+  UPDATE_MANIFEST_FILE,
+} from './scripts/update-manifest.mjs'
 
 const dev = process.env.NODE_ENV !== 'production'
 const targets = ['chrome >= 105', 'edge >= 105', 'safari >= 16', 'firefox >= 110']
 const root = path.dirname(fileURLToPath(import.meta.url))
-const { version } = JSON.parse(
-  readFileSync(new URL('./package.json', import.meta.url), 'utf8')
-) as { version: string }
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
+  version: string
+  minNativeVersion?: string
+  releaseNotes?: Record<string, string>
+}
+const { version } = pkg
+const minNativeVersion = pkg.minNativeVersion ?? version
+const updateEndpoints = resolveUpdateEndpoints(process.env)
 
 const cssLoader = {
   loader: 'builtin:lightningcss-loader',
@@ -83,7 +96,10 @@ export const createConfig = ({
     new rspack.HtmlRspackPlugin({
       template: './src/index.html',
       scriptLoading: 'defer',
-      meta: { 'application-version': version },
+      meta: {
+        'application-version': version,
+        'min-native-version': minNativeVersion,
+      },
     }),
     new rspack.DefinePlugin({
       __API_ORIGIN__: JSON.stringify(apiOrigin),
@@ -91,11 +107,63 @@ export const createConfig = ({
       __HISTORY_BASE_URL__: JSON.stringify(
         process.env.CHAT_HISTORY_BASE_URL?.trim().replace(/\/+$/, '') || ''
       ),
+      __UPDATE_PRIMARY_ORIGIN__: JSON.stringify(updateEndpoints.cloudflareOrigin),
+      __UPDATE_SECONDARY_BASE__: JSON.stringify(updateEndpoints.pagesBase),
+      __UPDATE_GITHUB_REPO__: JSON.stringify(updateEndpoints.githubRepo),
     }),
+    {
+      name: 'emit-update-manifest',
+      apply(compiler: Compiler) {
+        compiler.hooks.thisCompilation.tap('emit-update-manifest', (compilation: Compilation) => {
+          compilation.hooks.processAssets.tap(
+            {
+              name: 'emit-update-manifest',
+              stage: rspack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL,
+            },
+            () => {
+              const { manifest } = createUpdateManifest({
+                pkg,
+                releaseRoot: path.resolve(root, 'release'),
+                ota: null,
+              })
+              compilation.emitAsset(
+                UPDATE_MANIFEST_FILE,
+                new rspack.sources.RawSource(JSON.stringify(manifest, null, 2) + '\n')
+              )
+            }
+          )
+        })
+      },
+    },
     new rspack.CopyRspackPlugin({
       patterns: [
         { from: path.resolve(root, 'LICENSE'), to: 'LICENSE', toType: 'file' },
         { from: path.resolve(root, 'resources/civil-service'), to: 'civil-service' },
+        {
+          from: path.resolve(root, 'node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'),
+          to: 'pdfjs/pdf.worker.js',
+          toType: 'file',
+        },
+        ...[
+          'jbig2_nowasm_fallback.js',
+          'openjpeg_nowasm_fallback.js',
+          'LICENSE_JBIG2',
+          'LICENSE_OPENJPEG',
+          'LICENSE_PDFJS_JBIG2',
+          'LICENSE_PDFJS_OPENJPEG',
+        ].map((name) => ({
+          from: path.resolve(root, 'node_modules/pdfjs-dist/wasm', name),
+          to: 'pdfjs/wasm/' + name,
+        })),
+        ...['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'].map((name) => ({
+          from: path.resolve(root, 'node_modules/onnxruntime-web/dist', name),
+          to: 'ort/' + name,
+          toType: 'file' as const,
+        })),
+        ...['cmaps', 'standard_fonts', 'LICENSE'].map((name) => ({
+          from: path.resolve(root, 'node_modules/pdfjs-dist', name),
+          to: 'pdfjs/' + name,
+        })),
       ],
     }),
   ],
@@ -108,8 +176,29 @@ export const createConfig = ({
         name: 'exam-paper-directory',
         middleware(req: IncomingMessage, res: ServerResponse, next: () => void) {
           const url = new URL(req.url ?? '/', 'http://localhost')
-          if (url.pathname === '/api/civil-service/papers') {
+          if (url.pathname === '/update.json') {
+            const { manifest } = createUpdateManifest({
+              pkg,
+              releaseRoot: path.resolve(root, 'release'),
+              ota: null,
+            })
+            res.writeHead(200, {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+            })
+            res.end(JSON.stringify(manifest, null, 2))
+          } else if (url.pathname === '/api/civil-service/shiye') {
+            void serveExamQuestions(req, res, url)
+          } else if (url.pathname === '/api/civil-service/papers') {
             serveExamPapers(req, res, url)
+          } else if (url.pathname.startsWith('/api/zlibrary/')) {
+            void serveZlibrary(req, res, url)
+          } else if (
+            url.pathname === '/api/publish' ||
+            url.pathname.startsWith('/api/publish/') ||
+            url.pathname.startsWith('/p/')
+          ) {
+            void serveLocalPublish(req, res, url)
           } else {
             next()
           }
@@ -119,6 +208,14 @@ export const createConfig = ({
     },
     // 选择 NVIDIA NIM 的转发方式时，开发服务器可提供本地转发。
     proxy: [
+      {
+        context: ['/proxy/nvidia/v1/document/parse'],
+        target: 'https://ai.api.nvidia.com',
+        changeOrigin: true,
+        pathRewrite: {
+          '^/proxy/nvidia/v1/document/parse': '/v1/retrieval/nvidia/nemotron-3.5-parse/parse',
+        },
+      },
       {
         context: ['/proxy/nvidia'],
         target: 'https://integrate.api.nvidia.com',

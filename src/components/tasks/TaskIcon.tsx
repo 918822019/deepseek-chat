@@ -1,4 +1,5 @@
 const paths = {
+  pin: 'M9 4h6M10 4v6l-4 4v2h12v-2l-4-4V4M12 16v5',
   folder: 'M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',
   file: 'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6',
   image: 'M4 4h16v16H4z M4 16l5-5 4 4 2-2 5 5 M16 8a1 1 0 1 0 0 .01Z',

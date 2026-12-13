@@ -1,8 +1,12 @@
 .switcher {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 2px;
-  height: 28px;
+  height: 30px;
+  padding: 0 4px;
+  border-radius: var(--radius-control);
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
 }
 
 .previous svg {
@@ -10,9 +14,11 @@
 }
 
 .count {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 15px;
-  line-height: 18px;
+  padding: 0 2px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

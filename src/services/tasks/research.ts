@@ -1,4 +1,5 @@
 import type { TranslationKey, TranslationMessage } from '../../i18n/index.js'
+import { ApiError } from '../api/client.js'
 import { previewPluginResult, selectedPluginResults, sourceLabel } from '../pluginResults.js'
 import { queryResearchPlugin, type PluginResult } from '../plugins.js'
 import { parseResearchPlan, type ResearchCandidate } from '../researchTools.js'
@@ -62,8 +63,11 @@ export async function researchTask(
       await progress({ key: 'researchRepairPlan' })
       plan = parseResearchPlan(await requestPlan(true), catalog)
     }
-  } catch {
+  } catch (error) {
     signal.throwIfAborted()
+    if (error instanceof ApiError) {
+      throw error
+    }
     await progress({ key: 'researchPlanFailed' })
     return 1
   }

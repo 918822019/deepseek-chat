@@ -83,6 +83,7 @@ internal sealed class NvidiaRelay : IDisposable
             {
                 Content = new StringContent(message.Body ?? "", Encoding.UTF8, "application/json"),
             },
+            "parse" => CreateParseRequest(message),
             _ => throw new InvalidOperationException("Unknown NVIDIA route."),
         };
         var authorization = message.Authorization;
@@ -92,6 +93,7 @@ internal sealed class NvidiaRelay : IDisposable
             request.Headers.TryAddWithoutValidation("Authorization", authorization);
         }
         if (message.Route == "chat") request.Headers.Accept.ParseAdd("text/event-stream");
+        if (message.Route == "parse") request.Headers.Accept.ParseAdd("application/json");
 
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation);
         var status = (int)response.StatusCode;
@@ -110,6 +112,23 @@ internal sealed class NvidiaRelay : IDisposable
             }
         }
         Send(new { id, type = "end" });
+    }
+
+    private static HttpRequestMessage CreateParseRequest(RequestMessage message)
+    {
+        if (message.Body is null || message.Body.Length > 8 * 1024 * 1024
+            || !System.Net.Http.Headers.MediaTypeHeaderValue.TryParse(message.ContentType, out var type)
+            || !string.Equals(type.MediaType, "multipart/form-data", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Invalid NVIDIA document request.");
+        }
+        var content = new ByteArrayContent(Convert.FromBase64String(message.Body));
+        content.Headers.ContentType = type;
+        return new HttpRequestMessage(HttpMethod.Post,
+            "https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-parse/parse")
+        {
+            Content = content,
+        };
     }
 
     private void Send(object message)
@@ -132,5 +151,6 @@ internal sealed class NvidiaRelay : IDisposable
         public string? Route { get; set; }
         public string? Authorization { get; set; }
         public string? Body { get; set; }
+        public string? ContentType { get; set; }
     }
 }

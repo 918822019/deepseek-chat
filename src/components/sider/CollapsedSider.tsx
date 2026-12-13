@@ -14,6 +14,9 @@ import { newChat, useChatStore } from '../../services/chat/store.js'
 import { IconButton } from '../base/IconButton.js'
 import { openSettings } from '../settings/settingsDialogState.js'
 import { openNotebook } from '../notebook/notebookState.js'
+import { clearOverlayStage, openBooksStage, openPublishStage, openZlibraryStage, useStageStore } from '../../app/stage.js'
+import { useBookLibraryStore } from '../../services/books/index.js'
+import { BookIcon } from '../books/BookIcon.js'
 import styles from './Sider.module.css'
 
 /** 收起的侧栏保留常用入口，标题区随内容列伸展。 */
@@ -28,6 +31,8 @@ export const CollapsedSider = ({
 }) => {
   const t = useTranslate()
   const page = useTaskStore((s) => s.page)
+  const overlay = useStageStore((s) => s.overlayStage)
+  const count = useBookLibraryStore((s) => s.ready ? s.books.length : null)
   const newConversation = useChatStore((s) => s.activeId === null)
   return (
     <nav className={styles.collapsed} aria-label={t('mainNavigation')}>
@@ -45,7 +50,7 @@ export const CollapsedSider = ({
             size="m"
             tone="primary"
             icon={<TaskIcon name="add" size={18} />}
-            aria-current={page === 'compose' ? 'page' : undefined}
+            aria-current={overlay === 'none' && page === 'compose' ? 'page' : undefined}
             tooltip={t('newTask')}
             onClick={onNewTask}
           />
@@ -54,9 +59,10 @@ export const CollapsedSider = ({
           size="m"
           tone="primary"
           icon={<NewChatIcon />}
-          aria-current={newConversation && (!onNewTask || page === 'chat') ? 'page' : undefined}
+          aria-current={overlay === 'none' && newConversation && (!onNewTask || page === 'chat') ? 'page' : undefined}
           tooltip={t('newChat')}
           onClick={() => {
+            clearOverlayStage()
             if (onNewTask) {
               goToChat()
             }
@@ -73,24 +79,36 @@ export const CollapsedSider = ({
           onClick={onSearch}
         />
         <IconButton size="m" tone="primary" icon={<IconBookOutline16 />} tooltip={t('notesLibrary')}
-          aria-haspopup="dialog" onClick={() => openNotebook()} />
+          aria-current={overlay === 'notes' ? 'page' : undefined} onClick={() => openNotebook()} />
+        <IconButton
+          size="m"
+          icon={<><BookIcon name="shelf" />{count !== null && <span className={styles.bookBadge}>{count > 99 ? '99+' : count}</span>}</>}
+          tooltip={count === null ? t('bookStudy') : `${t('bookStudy')} · ${count}`}
+          aria-current={overlay === 'books' ? 'page' : undefined}
+          onClick={() => {
+            if (onNewTask) {
+              goToChat()
+            }
+            openBooksStage()
+          }}
+        />
         {onNewTask && (
           <>
             <IconButton
               size="m"
               tone="primary"
               icon={<TaskIcon name="history" size={17} />}
-              aria-current={page === 'history' ? 'page' : undefined}
+              aria-current={overlay === 'none' && page === 'history' ? 'page' : undefined}
               tooltip={t('taskHistory')}
-              onClick={goToHistory}
+              onClick={() => { clearOverlayStage(); goToHistory() }}
             />
             <IconButton
               size="m"
               tone="primary"
               icon={<TaskIcon name="plugin" size={17} />}
-              aria-current={page === 'plugins' ? 'page' : undefined}
+              aria-current={overlay === 'none' && page === 'plugins' ? 'page' : undefined}
               tooltip={t('plugins')}
-              onClick={goToPlugins}
+              onClick={() => { clearOverlayStage(); goToPlugins() }}
             />
           </>
         )}
@@ -100,9 +118,31 @@ export const CollapsedSider = ({
             tone="primary"
             icon={<TaskIcon name="image" size={16} />}
             tooltip={t('generateImage')}
+            aria-current={overlay === 'image' ? 'page' : undefined}
             onClick={onGenerateImage}
           />
         ) : null}
+        <IconButton
+          size="m"
+          tone="primary"
+          icon={<IconBookOutline16 />}
+          tooltip={t('zlibNavLabel')}
+          aria-current={overlay === 'zlibrary' ? 'page' : undefined}
+          onClick={openZlibraryStage}
+        />
+        <IconButton
+          size="m"
+          tone="primary"
+          icon={<TaskIcon name="globe" size={16} />}
+          tooltip={t('publishNavLabel')}
+          aria-current={overlay === 'publish' ? 'page' : undefined}
+          onClick={() => {
+            if (onNewTask) {
+              goToChat()
+            }
+            openPublishStage()
+          }}
+        />
       </div>
       <IconButton
         size="m"

@@ -43,7 +43,13 @@ export function TaskHistory({ threads }: { threads: TaskThread[] }) {
   return (
     <section>
       <div className={styles.sectionHeading}>
-        <h1 className={styles.heading}>{t('taskHistory')}</h1>
+        <div>
+          <h1 className={styles.heading}>{t('taskHistory')}</h1>
+          <p className={styles.headingSub}>{t('taskHistorySubtitle')}</p>
+        </div>
+        <Button size="s" onClick={goToTasks}>
+          + {t('newTask')}
+        </Button>
       </div>
       {threads.length ? (
         <div className={styles.filters}>

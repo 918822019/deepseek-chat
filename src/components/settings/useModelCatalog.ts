@@ -168,6 +168,10 @@ export function useModelCatalog(
       .catch((error: unknown) => {
         if (!signal.aborted) {
           const failure = classifyApiError(error)
+          if (failure === 'signInRequired') {
+            showFailure('nvidiaRelaySignInRequired')
+            return
+          }
           showFailure(
             failure === 'unauthorized'
               ? hasRequestKey

@@ -3,45 +3,35 @@
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  height: 40px;
+  height: 35px;
   padding: 0 4px 0 0;
-  border-radius: 9px;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--dsw-alias-label-primary);
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 13.5px;
+  line-height: 18px;
+  color: var(--text-sec);
   cursor: pointer;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
 
   &.active {
-    background-color: var(--dsw-specific-sidebar-nav-item-active-accent);
-    color: var(--dsw-alias-brand-primary-invert);
-  }
-
-  &.wrapTopic {
-    height: 52px;
-    padding-block: 8px;
-
-    .title {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      overflow-wrap: anywhere;
-      white-space: normal;
-    }
-  }
-
-  &.withPreview {
-    height: auto;
-    min-height: 62px;
-    padding-block: 8px;
+    background-color: var(--accent-soft);
+    box-shadow: inset 3px 0 var(--accent);
+    color: var(--accent);
+    font-weight: 500;
   }
 
   @media (hover: hover) {
     &:not(.active):hover {
-      background-color: var(--dsw-specific-sidebar-nav-item-hover);
+      background-color: var(--bg-hover);
+      color: var(--text);
     }
 
     &:hover,
     &:focus-within,
+    &:has([aria-expanded='true']),
     &.active {
       .action {
         display: flex;
@@ -53,11 +43,11 @@
 .label {
   display: flex;
   flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  align-self: stretch;
+  align-items: center;
+  gap: 7px;
   min-width: 0;
-  padding: 0 10px;
+  height: 100%;
+  padding: 0 8px 0 10px;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -65,6 +55,12 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+.label > svg {
+  color: var(--accent);
+  flex: none;
+  transform: rotate(30deg);
 }
 
 .title {
@@ -75,52 +71,24 @@
   line-height: 18px;
 }
 
-.preview {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  margin: 3px 0 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.sources {
-  display: block;
-  margin-top: 3px;
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.sources + .preview {
-  -webkit-line-clamp: 2;
-}
-
-.active :is(.sources, .preview) {
-  color: inherit;
-  opacity: 0.86;
-}
-
 .action {
   display: none;
   flex-shrink: 0;
-  margin-left: 4px;
+  margin-left: 2px;
 }
 
 .renameInput {
   box-sizing: border-box;
   width: 100%;
-  height: 40px;
+  height: 35px;
+  box-shadow: var(--focus-ring);
   padding: 0 10px;
-  border-radius: 12px;
-  border: 1px solid var(--dsw-alias-brand-primary);
-  background-color: var(--dsw-specific-input-major);
-  color: var(--dsw-alias-label-primary);
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background-color: var(--bg-surface);
+  color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: 13.5px;
   outline: none;
 }
 
@@ -132,28 +100,12 @@
 
 @media not all and (min-width: 768px) {
   .item {
-    height: 44px;
-    padding: 0 4px 0 0;
-    border-radius: 9px;
-    font-size: 16px;
-
-    &.wrapTopic {
-      height: 60px;
-    }
-
-    &.withPreview {
-      height: auto;
-    }
-  }
-
-  .title {
-    line-height: 22px;
+    height: 38px;
+    font-size: 14px;
   }
 
   .renameInput {
-    height: 44px;
-    padding: 0 12px;
-    border-radius: 16px;
-    font-size: 16px;
+    height: 38px;
+    font-size: 14px;
   }
 }

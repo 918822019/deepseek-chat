@@ -56,6 +56,9 @@ export const searchChatHistory = async (
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (!escaped || signal.aborted) {
+    return { results: [] as ChatHistorySearchResult[], limited: false }
+  }
   const pattern = new RegExp(escaped, 'iu')
   const results: ChatHistorySearchResult[] = []
   for (const summary of sessions) {

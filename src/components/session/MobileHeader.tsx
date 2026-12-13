@@ -7,7 +7,15 @@ import { openMobileSider } from '../sider/mobileSiderState.js'
 import styles from './MobileHeader.module.css'
 
 /** 移动端顶栏：左侧菜单打开侧边栏；会话页再显示标题与开启新对话 */
-export const MobileHeader = ({ title, action }: { title?: string; action?: ReactNode }) => {
+export const MobileHeader = ({
+  title,
+  subtitle,
+  action,
+}: {
+  title?: string
+  subtitle?: string
+  action?: ReactNode
+}) => {
   const t = useTranslate()
   return (
     <header className={styles.header}>
@@ -18,8 +26,15 @@ export const MobileHeader = ({ title, action }: { title?: string; action?: React
         aria-label={t('expandSiderbarButton')}
         onClick={openMobileSider}
       />
-      <div className={styles.title} title={title}>
-        {title ?? t('appName')}
+      <div className={styles.heading}>
+        <div className={styles.title} title={title}>
+          {title ?? t('appName')}
+        </div>
+        {subtitle && (
+          <div className={styles.subtitle} title={subtitle}>
+            {subtitle}
+          </div>
+        )}
       </div>
       {title !== undefined && (
         <>

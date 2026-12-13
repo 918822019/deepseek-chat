@@ -163,8 +163,8 @@ def verify(dmg):
         samples(inputs)
         binary = base / 'WorkspaceCheck'
         run('xcrun', 'swiftc', '-swift-version', '5', '-target', 'arm64-apple-macos14.0',
-            ROOT / 'macos/HostProcess.swift', ROOT / 'macos/ModelSettingsStore.swift', ROOT / 'macos/WorkspaceApp.swift',
-            ROOT / 'macos/tests/main.swift', '-o', binary)
+            ROOT / 'macos/AppUpdater.swift', ROOT / 'macos/HostProcess.swift', ROOT / 'macos/ModelSettingsStore.swift',
+            ROOT / 'macos/WorkspaceApp.swift', ROOT / 'macos/tests/main.swift', '-o', binary)
         run('hdiutil', 'verify', '-quiet', dmg)
         run('hdiutil', 'attach', '-quiet', '-nobrowse', '-readonly', '-mountpoint', mount, dmg)
         try:

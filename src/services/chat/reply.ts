@@ -198,7 +198,7 @@ const isUsableReply = (message: Message): message is AssistantMessage =>
   (message.status === 'done' || message.status === 'stopped') &&
   message.stopReason !== 'refusal' &&
   !message.blocks.some((block) => block.type === 'text' && block.isTemplate) &&
-  getReplyText(message) !== ''
+  getReplyText(message).trim() !== ''
 
 /** 有文件时用内容块数组：先文件后文本，文件按 Files API 的 file_id 引用 */
 const toUserParam = ({ content, files }: UserMessage, includeFiles: boolean): MessageParam => {
@@ -226,16 +226,20 @@ const toAssistantParam = (
 ): Extract<MessageParam, { role: 'assistant' }> => {
   const content: AssistantBlockParam[] = []
   // 成功阅读的网页靠签名恢复正文；缺少有效签名时，调用与结果都不回传。
-  const unsignedReadLinks = new Set(
-    blocks.flatMap((block) =>
+  const calls = new Set<string>()
+  const paired = new Set<string>()
+  for (const block of blocks) {
+    if (block.type === 'server_tool_use' && block.kind === 'read_link') {
+      calls.add(block.id)
+    } else if (
       block.type === 'web_fetch_tool_result' &&
       block.kind === 'read_link' &&
-      block.content.type === 'web_fetch_result' &&
-      !block.signature?.trim()
-        ? [block.tool_use_id]
-        : []
-    )
-  )
+      calls.has(block.tool_use_id) &&
+      (block.content.type === 'web_fetch_tool_result_error' || block.signature?.trim())
+    ) {
+      paired.add(block.tool_use_id)
+    }
+  }
   /** 正在拼接的文本块；遇到任何非文本块（含不回传的思考块）就结束 */
   let text: TextBlockParam | null = null
   for (const block of blocks) {
@@ -264,14 +268,14 @@ const toAssistantParam = (
     } else if (
       block.type === 'server_tool_use' &&
       block.kind === 'read_link' &&
-      !unsignedReadLinks.has(block.id)
+      paired.has(block.id)
     ) {
       const { type, id, name, input, kind } = block
       content.push({ type, id, name, input, kind })
     } else if (
       block.type === 'web_fetch_tool_result' &&
       block.kind === 'read_link' &&
-      !unsignedReadLinks.has(block.tool_use_id)
+      paired.has(block.tool_use_id)
     ) {
       content.push(block)
     }

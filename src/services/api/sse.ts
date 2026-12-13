@@ -19,6 +19,7 @@ const LINE_BREAK = /\r\n|\r|\n/g
 
 export class ServerSentEventDecoder {
   private buffer = ''
+  private afterCR = false
   private data = ''
   private hasData = false
   private eventType = ''
@@ -26,15 +27,16 @@ export class ServerSentEventDecoder {
 
   /** 输入一段已解码的文本，返回其中完整的事件 */
   push(text: string): ServerSentEvent[] {
-    this.buffer += text
+    if (!text) {
+      return []
+    }
+    // A CR is already a complete line break. Skip a split CRLF's second byte.
+    this.buffer += this.afterCR && text.startsWith('\n') ? text.slice(1) : text
+    this.afterCR = text.endsWith('\r')
     const events: ServerSentEvent[] = []
     let lineStart = 0
     LINE_BREAK.lastIndex = 0
     for (let match = LINE_BREAK.exec(this.buffer); match; match = LINE_BREAK.exec(this.buffer)) {
-      // 结尾的 CR 可能是 CRLF 的前半，等下一段再判断
-      if (match[0] === '\r' && LINE_BREAK.lastIndex === this.buffer.length) {
-        break
-      }
       const event = this.processLine(this.buffer.slice(lineStart, match.index))
       if (event) {
         events.push(event)
@@ -45,14 +47,14 @@ export class ServerSentEventDecoder {
     return events
   }
 
-  /** 流结束：结尾的 CR 是完整的换行，其余未以空行结尾的事件按规范丢弃 */
+  /** 流结束时丢弃未以空行结尾的事件。 */
   end(): ServerSentEvent[] {
-    const event = this.buffer.endsWith('\r') ? this.processLine(this.buffer.slice(0, -1)) : null
+    this.afterCR = false
     this.buffer = ''
     this.data = ''
     this.hasData = false
     this.eventType = ''
-    return event ? [event] : []
+    return []
   }
 
   private processLine(line: string): ServerSentEvent | null {
@@ -117,14 +119,21 @@ export async function* readServerSentEvents(
   let finished = false
   try {
     for (;;) {
+      signal?.throwIfAborted()
       const { done, value } = await reader.read()
+      signal?.throwIfAborted()
+      const events = decoder.push(textDecoder.decode(value, { stream: !done }))
       if (done) {
         finished = true
-        yield* decoder.push(textDecoder.decode())
-        yield* decoder.end()
+        events.push(...decoder.end())
+      }
+      for (const event of events) {
+        signal?.throwIfAborted()
+        yield event
+      }
+      if (done) {
         return
       }
-      yield* decoder.push(textDecoder.decode(value, { stream: true }))
     }
   } finally {
     signal?.removeEventListener('abort', onAbort)

@@ -40,6 +40,7 @@ const applyTheme = (theme: Theme) => {
   } else {
     body.removeAttribute('data-ds-dark-theme')
   }
+  document.documentElement.setAttribute('data-theme', theme)
   document.documentElement.style.colorScheme = theme
   // 首次背景色同步在样式表加载完成后执行，适配 WebKit 的 defer 脚本执行顺序。
   if (document.readyState === 'complete') {
@@ -51,8 +52,18 @@ const applyTheme = (theme: Theme) => {
 }
 
 let appliedTheme: Theme | null = null
+let appliedFont: string | null = null
+
+const syncFont = () => {
+  const fontFamily = useSettings.getState().fontFamily
+  if (fontFamily !== appliedFont) {
+    appliedFont = fontFamily
+    document.documentElement.setAttribute('data-font', fontFamily)
+  }
+}
 
 const syncTheme = () => {
+  syncFont()
   const theme = resolveTheme(useSettings.getState().themePreference, getOsTheme())
   if (theme !== appliedTheme) {
     appliedTheme = theme

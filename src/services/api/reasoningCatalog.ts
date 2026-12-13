@@ -60,7 +60,9 @@ export function rememberCatalogEfforts(provider: ProviderId, scope: string, resp
       continue
     }
     const valid = levels(
-      record(model.effort) ? model.effort.supported_levels : model.supported_reasoning_efforts
+      record(model.effort) && Array.isArray(model.effort.supported_levels)
+        ? model.effort.supported_levels
+        : model.supported_reasoning_efforts
     )
     if (valid.length) {
       catalog.set(model.id.trim().toLowerCase(), valid)

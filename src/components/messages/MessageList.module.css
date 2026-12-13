@@ -3,41 +3,93 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
-  scrollbar-gutter: stable both-edges;
-  scrollbar-color: var(--scroll-color) transparent;
 }
 
 .scroll {
-  display: contents;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable both-edges;
 }
 
-@media not all and (min-width: 768px) {
-  .container {
-    overflow: hidden;
-    scrollbar-gutter: auto;
-  }
-
-  .scroll {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    scrollbar-color: var(--scroll-color) transparent;
-  }
+@media (max-width: 767px) {
+  .scroll { scrollbar-gutter: auto; }
 }
 
 .column {
-  width: calc(var(--message-list-max-width) - 2 * var(--message-list-padding-horizontal));
-  max-width: calc(100% - 40px);
+  width: var(--column-width);
   margin: 0 auto;
-  padding-bottom: 24px;
+  padding: clamp(16px, 3vh, 32px) 0 12px;
 }
 
 .column > [data-chat-message]:focus {
-  outline: 2px solid var(--dsw-alias-brand-primary);
-  outline-offset: 5px;
-  border-radius: 8px;
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.column > [data-chat-message]:nth-last-child(n + 5) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
+.footer {
+  position: relative;
+  z-index: 10;
+  margin-top: auto;
+  flex-shrink: 0;
+}
+
+.returnButton {
+  position: absolute;
+  right: max(16px, calc((100% - var(--reading-width)) / 2));
+  bottom: calc(100% + 4px);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg-surface);
+  color: var(--text);
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+  transition: transform 140ms ease, border-color 140ms ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+}
+
+:global(.chat-stream-dot) {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: streamPulse 1.8s ease-in-out infinite;
+}
+
+.returnButton :global(.chat-stream-dot) {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+}
+
+@keyframes streamPulse {
+  50% { opacity: 0.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(.chat-stream-dot) { animation: none; }
+}
+
+.column > p[role='status'] {
+  margin: 10vh auto;
+  text-align: center;
+  color: var(--text-sec);
 }

@@ -3,24 +3,28 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-width: 72px;
-  padding: 0 14px;
-  border-radius: 4096px;
+  min-width: 68px;
+  padding: 0 13px;
+  border-radius: var(--radius-control);
   border: 1px solid transparent;
   font: inherit;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 13px;
+  line-height: 20px;
   font-weight: 500;
   cursor: pointer;
-  white-space: nowrap;
+  max-width: 100%;
+  white-space: normal;
   user-select: none;
   outline: none;
   transition:
-    background-color var(--ds-transition-duration) var(--ds-ease-in-out),
-    opacity var(--ds-transition-duration) var(--ds-ease-in-out);
+    background-color 120ms ease,
+    border-color 120ms ease,
+    opacity 120ms ease;
 
   &:focus-visible {
-    box-shadow: 0 0 0 2px var(--dsw-alias-button-primary-fill);
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    box-shadow: var(--focus-ring);
   }
 
   &:disabled {
@@ -30,12 +34,12 @@
 }
 
 .l {
-  height: var(--ds-control-height-l);
+  min-height: 40px;
 }
 
 .m {
-  height: var(--ds-control-height-m);
-  gap: 4px;
+  min-height: 36px;
+  gap: 5px;
 
   svg {
     width: 14px;
@@ -44,8 +48,10 @@
 }
 
 .s {
-  height: var(--ds-control-height-s);
-  min-width: 58px;
+  min-height: 30px;
+  min-width: 54px;
+  padding: 0 11px;
+  font-size: 12.5px;
 }
 
 .block {
@@ -53,45 +59,46 @@
 }
 
 .primary {
-  color: var(--dsw-alias-label-primary-foreground);
-  background-color: var(--dsw-alias-button-primary-fill);
+  color: var(--btn-fg);
+  background-color: var(--btn-bg);
 
   &:hover:not(:disabled) {
-    background-color: var(--dsw-alias-button-primary-hover);
+    opacity: 0.9;
   }
 }
 
 .outlined {
-  color: var(--dsw-alias-label-primary);
+  color: var(--text);
   background-color: transparent;
-  border-color: var(--dsw-alias-border-l2);
-  font-weight: 400;
+  border-color: var(--border);
+  font-weight: 450;
 
   &:hover:not(:disabled) {
-    background-color: var(--dsw-alias-interactive-bg-hover);
+    background-color: var(--bg-hover);
+    border-color: var(--border-strong);
   }
 }
 
 .danger {
-  color: var(--dsw-static-neutral-bluish-00);
-  background-color: var(--dsw-alias-state-error-primary);
+  color: #fff;
+  background-color: #be393e;
 
   &:hover:not(:disabled) {
-    background-color: var(--dsw-alias-state-error-secondary);
+    opacity: 0.9;
   }
 }
 
 .dangerOutlined {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--err);
   background-color: transparent;
-  border-color: var(--dsw-alias-state-error-primary);
-  font-weight: 400;
+  border-color: var(--err);
+  font-weight: 450;
 
   &:hover:not(:disabled) {
-    background-color: var(--dsw-alias-interactive-bg-hover-danger);
+    background-color: var(--err-soft);
   }
 
   &:focus-visible {
-    box-shadow: 0 0 0 2px var(--dsw-alias-state-error-primary);
+    box-shadow: 0 0 0 2px var(--err);
   }
 }

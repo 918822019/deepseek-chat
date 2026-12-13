@@ -115,6 +115,9 @@ export async function generateCloudflareImage(prompt: string, signal: AbortSigna
       throw new Error('Missing JPEG')
     }
     const bytes = Uint8Array.from(atob(result.jpeg), (char) => char.charCodeAt(0))
+    if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+      throw new Error('Invalid JPEG')
+    }
     return new Blob([bytes], { type: 'image/jpeg' })
   } catch {
     throw new CloudflareImageError('imageResponseInvalid')

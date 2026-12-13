@@ -5,6 +5,9 @@ compatibility_flags = ["enable_request_signal"]
 workers_dev = false
 preview_urls = false
 
+[vars]
+APP_ACCOUNT_AUTH = "on"
+
 [[routes]]
 pattern = "deepseek-chat.cipherchat1.dpdns.org"
 custom_domain = true
@@ -12,4 +15,16 @@ custom_domain = true
 [assets]
 binding = "ASSETS"
 directory = "../dist"
-run_worker_first = ["/proxy/nvidia/*"]
+run_worker_first = ["/update.json", "/ota-bundle.zip", "/api/update/*", "/proxy/nvidia/*", "/api/zlibrary/*", "/api/app-auth/*", "/api/publish", "/api/publish/*", "/p/*"]
+
+[[durable_objects.bindings]]
+name = "APP_AUTH_STORE"
+class_name = "AppAuthStore"
+
+[[migrations]]
+tag = "app-auth-v1"
+new_sqlite_classes = ["AppAuthStore"]
+
+[[kv_namespaces]]
+binding = "ZLIB_STORE"
+id = "23ca8700e4c749a182258f0479dc5266"

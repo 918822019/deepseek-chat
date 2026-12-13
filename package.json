@@ -1,6 +1,7 @@
 {
   "name": "chat-demo",
   "version": "0.7.8",
+  "minNativeVersion": "0.7.8",
   "description": "基于 DeepSeek API 的聊天客户端。",
   "license": "MIT",
   "private": true,
@@ -8,6 +9,8 @@
   "scripts": {
     "dev": "rspack serve -c rspack.config.ts",
     "build": "rspack build -c rspack.config.ts --mode production",
+    "update:build": "node scripts/build-update.mjs",
+    "cloudflare:build": "pnpm build && node scripts/build-update.mjs",
     "web:build": "pnpm build && node scripts/build-web.mjs",
     "start": "node proxy/server.mjs",
     "desktop:dev": "pnpm build && node scripts/build-desktop.mjs --run",
@@ -22,11 +25,13 @@
   "dependencies": {
     "@capacitor/android": "8.6.2",
     "@capacitor/core": "8.6.2",
+    "@huggingface/transformers": "4.3.2",
     "@types/katex": "^0.16.5",
     "@types/mdast": "~4.0.3",
     "@types/prismjs": "^1.26.1",
     "@types/react": "~18.3.1",
     "@types/react-dom": "~18.3.0",
+    "@uzen/kokoro-js": "1.2.4",
     "clsx": "2.1.1",
     "fflate": "0.8.3",
     "idb": "8.0.3",
@@ -38,7 +43,10 @@
     "mermaid": "11.10.1",
     "micromark-extension-gfm": "3.0.0",
     "micromark-extension-llm-math": "3.1.0",
+    "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
+    "pdfjs-dist": "6.5.438",
     "prismjs": "1.30.0",
+    "qrcode-generator": "2.0.4",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "zustand": "4.4.7"

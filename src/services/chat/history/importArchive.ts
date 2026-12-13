@@ -79,10 +79,15 @@ export const checkArchiveFormat = async (file: File): Promise<void> => {
  * 写入导入暂存存储；调用方负责先清空暂存，成功后替换正式数据，失败时清理暂存。
  */
 export const importArchive = async (file: File): Promise<void> => {
+  await stageHistory(file)
+}
+
+export const stageHistory = async (file: File): Promise<string[]> => {
   if (!(await isZipFile(file))) {
     fail('backupUnrecognized')
   }
-  const imported = new Set<string>()
+  const imported = new Map<string, number>()
+  const pinned = new Set<string>()
   const images = new Map<string, string>()
   /** 已保存的原件：文件 ID → MIME。同一图片出现在多个会话目录时只保存一次。 */
   const stored = new Map<string, string>()
@@ -115,11 +120,15 @@ export const importArchive = async (file: File): Promise<void> => {
         // 账号信息（已脱敏）不导入；文件可能缺失。
         await skipEntry(entry)
       } else if (sessionId !== null && !index) {
-        const local = toLocalSession(readSessionFile(await readJson(entry)))
+        const record = readSessionFile(await readJson(entry))
+        const local = toLocalSession(record)
         if (local.session.id !== sessionId || imported.has(sessionId)) {
           fail('backupIncomplete')
         }
-        imported.add(sessionId)
+        imported.set(sessionId, record.messages.length)
+        if (record.pinned) {
+          pinned.add(sessionId)
+        }
         currentSessionId = sessionId
         for (const [imagePath, id] of local.images) {
           images.set(imagePath, id)
@@ -146,14 +155,19 @@ export const importArchive = async (file: File): Promise<void> => {
     fail('backupUnrecognized')
   }
   // index 只列出成功写出的会话，与会话文件一一对应。
-  const listed = new Set(index?.map((entry) => entry.id))
+  if (!index) {
+    return fail('backupIncomplete')
+  }
+  const listed = new Set(index.map((entry) => entry.id))
   if (
-    !index ||
     listed.size !== index.length ||
     listed.size !== imported.size ||
-    [...imported].some((id) => !listed.has(id))
+    index.some((entry) => imported.get(entry.id) !== entry.message_count)
   ) {
     fail('backupIncomplete')
   }
   await db.updateStagingFileTypes(stored)
+  return index
+    .filter((entry) => entry.pinned || pinned.has(entry.id))
+    .map((entry) => entry.id)
 }

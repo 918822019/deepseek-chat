@@ -149,6 +149,7 @@ internal sealed class PluginHost
                     env[field.Name] = field.Value.GetString();
                 }
             }
+            DesktopProxy.ApplyPluginEnvironment(env);
             transport = new StdioClientTransport(new StdioClientTransportOptions {
                 Command = command, Arguments = args, InheritEnvironmentVariables = false, EnvironmentVariables = env
             });
