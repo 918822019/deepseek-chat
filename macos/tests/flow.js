@@ -14,7 +14,13 @@ const preview = () => main()?.querySelector('aside[aria-label="Markdown 文档�
 const conversation = () => main()?.querySelector('section[aria-label="任务对话"]')
 const menu = () => document.querySelector('[role="dialog"][aria-label="选择模型"]')
 const navigation = (label) =>
-  [...document.querySelectorAll('button')].find(button => button.textContent.trim() === label)
+  [...document.querySelectorAll('button')].find(
+    button =>
+      button.textContent.trim() === label ||
+      [...button.querySelectorAll('span')].some(
+        span => span.children.length === 0 && span.textContent.trim() === label
+      )
+  )
 const openSource = (name) => {
   const source = conversation().querySelector('button[aria-label="预览资料「' + name + '」"]')
   source.closest('details').open = true

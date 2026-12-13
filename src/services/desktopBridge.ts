@@ -32,6 +32,10 @@ const macBridge: DesktopBridge = {
 
 export const isMacDesktop = () => Boolean(macHandler())
 
+export const isWindowsDesktop = () =>
+  location.origin === 'https://desktop.chat-demo.localhost' &&
+  Boolean((window as Window & { chrome?: { webview?: DesktopBridge } }).chrome?.webview)
+
 export const getDesktopBridge = () =>
   location.origin === 'https://desktop.chat-demo.localhost'
     ? (window as Window & { chrome?: { webview?: DesktopBridge } }).chrome?.webview

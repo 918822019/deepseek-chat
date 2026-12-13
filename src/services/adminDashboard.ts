@@ -1,5 +1,5 @@
 import { getAccountSessionHeaders, setAccountAdmin } from './appAuth.js'
-import { getDesktopBridge } from './desktopBridge.js'
+import { isWindowsDesktop } from './desktopBridge.js'
 import type { PublishKind, PublishVisibility } from './remotePublish.js'
 
 const DEFAULT_CF_ORIGIN = 'https://deepseek-chat.cipherchat1.dpdns.org'
@@ -135,7 +135,7 @@ export class AdminApiError extends Error {
 }
 
 function adminBaseUrl(): string {
-  return getDesktopBridge() ? `${DEFAULT_CF_ORIGIN}/api/admin` : '/api/admin'
+  return isWindowsDesktop() ? `${DEFAULT_CF_ORIGIN}/api/admin` : '/api/admin'
 }
 
 async function requestAdmin<T>(

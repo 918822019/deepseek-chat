@@ -1,5 +1,5 @@
 import { getAccountSessionHeaders } from './appAuth.js'
-import { getDesktopBridge } from './desktopBridge.js'
+import { getDesktopBridge, isMacDesktop } from './desktopBridge.js'
 import { savePlugin, usePlugins } from './plugins.js'
 import type { ZlibraryPaginationRaw } from './zlibraryPagination.js'
 
@@ -194,6 +194,9 @@ export async function checkAppAuthStatus(): Promise<{
   authRequired: boolean
   authenticated: boolean
 }> {
+  if (isMacDesktop()) {
+    return { ok: false, authRequired: false, authenticated: true }
+  }
   try {
     const response = await fetch(resolveZlibraryUrl('/api/zlibrary/auth/status'), {
       credentials: 'same-origin',

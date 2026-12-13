@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { getDesktopBridge } from './desktopBridge.js'
+import { isWindowsDesktop } from './desktopBridge.js'
 
 type AuthResult = {
   ok: boolean
@@ -62,7 +62,7 @@ function setStoredAccountSession(token: string): void {
 }
 
 export function getAccountSessionHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  if (!getDesktopBridge()) {
+  if (!isWindowsDesktop()) {
     return extra
   }
   const token = getStoredAccountSession()
@@ -70,7 +70,7 @@ export function getAccountSessionHeaders(extra: Record<string, string> = {}): Re
 }
 
 function resolveAuthUrl(action: string): string {
-  if (!getDesktopBridge()) {
+  if (!isWindowsDesktop()) {
     return endpoint + action
   }
   return `${DEFAULT_CF_ORIGIN}${endpoint}${action}`
@@ -105,10 +105,10 @@ export async function getAccountAuthStatus(): Promise<'legacy' | 'signed-in' | '
     useAccountAuthStore.setState({ enabled: false, authenticated: false, isAdmin: false })
     return 'legacy'
   }
-  if (getDesktopBridge() && token !== getStoredAccountSession()) {
+  if (isWindowsDesktop() && token !== getStoredAccountSession()) {
     return getAccountAuthStatus()
   }
-  if (!result.authenticated && getDesktopBridge()) {
+  if (!result.authenticated && isWindowsDesktop()) {
     setStoredAccountSession('')
   }
   const authenticated = Boolean(result.authenticated)
@@ -134,7 +134,7 @@ export async function requestAccountAuth(action: AuthAction, body: Record<string
     throw new AccountAuthError(result?.error || `HTTP ${response.status}`, result?.errorCode)
   }
   if (action === 'totp/verify') {
-    if (getDesktopBridge() && result.token) {
+    if (isWindowsDesktop() && result.token) {
       setStoredAccountSession(result.token)
     }
     useAccountAuthStore.setState({
