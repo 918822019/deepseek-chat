@@ -16,6 +16,8 @@ import {
 
 const dev = process.env.NODE_ENV !== 'production'
 const targets = ['chrome >= 105', 'edge >= 105', 'safari >= 16', 'firefox >= 110']
+const DEFAULT_HISTORY_BASE_URL =
+  'https://deepseek-history.cipherchat1.dpdns.org/deepseek-history/v1'
 const root = path.dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version: string
@@ -89,6 +91,11 @@ export const createConfig = ({
         type: 'javascript/auto',
       },
       { test: /\.(woff2?|ttf)$/, type: 'asset/resource' },
+      {
+        test: /ort-wasm-simd-threaded\.asyncify\.wasm$/,
+        type: 'asset/resource',
+        generator: { emit: false },
+      },
     ],
   },
   plugins: [
@@ -105,7 +112,7 @@ export const createConfig = ({
       __API_ORIGIN__: JSON.stringify(apiOrigin),
       __NVIDIA_RELAY_BASE_URL__: JSON.stringify(nvidiaRelayBaseUrl),
       __HISTORY_BASE_URL__: JSON.stringify(
-        process.env.CHAT_HISTORY_BASE_URL?.trim().replace(/\/+$/, '') || ''
+        process.env.CHAT_HISTORY_BASE_URL?.trim().replace(/\/+$/, '') || DEFAULT_HISTORY_BASE_URL
       ),
       __UPDATE_PRIMARY_ORIGIN__: JSON.stringify(updateEndpoints.cloudflareOrigin),
       __UPDATE_SECONDARY_BASE__: JSON.stringify(updateEndpoints.pagesBase),

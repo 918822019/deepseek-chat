@@ -624,6 +624,102 @@ export async function handlePublishStoreRequest(sql, storage, request, secret) {
     return Response.json(outcome)
   }
 
+  if (pathname === '/__publish/admin-stats') {
+    const totals =
+      one(
+        `SELECT
+          count(*) AS total,
+          SUM(CASE WHEN expires_at IS NULL OR expires_at > ? THEN 1 ELSE 0 END) AS active,
+          SUM(CASE WHEN expires_at IS NOT NULL AND expires_at <= ? THEN 1 ELSE 0 END) AS expired,
+          SUM(CASE WHEN visibility = 'public' THEN 1 ELSE 0 END) AS public_count,
+          SUM(CASE WHEN visibility = 'passcode' THEN 1 ELSE 0 END) AS passcode_count,
+          COALESCE(SUM(views), 0) AS total_views,
+          COALESCE(SUM(size), 0) AS total_bytes
+         FROM publications`,
+        now,
+        now
+      ) || {}
+    const kindRows = sql
+      .exec('SELECT kind, count(*) AS total FROM publications WHERE kind != ? GROUP BY kind', '')
+      .toArray()
+    const byKind = { task: 0, chat: 0, notes: 0, book: 0 }
+    for (const row of kindRows) {
+      if (Object.hasOwn(byKind, row.kind)) {
+        byKind[row.kind] = Number(row.total ?? 0)
+      }
+    }
+    return Response.json({
+      ok: true,
+      stats: {
+        total: Number(totals.total ?? 0),
+        active: Number(totals.active ?? 0),
+        expired: Number(totals.expired ?? 0),
+        publicCount: Number(totals.public_count ?? 0),
+        passcodeCount: Number(totals.passcode_count ?? 0),
+        totalViews: Number(totals.total_views ?? 0),
+        totalBytes: Number(totals.total_bytes ?? 0),
+        byKind,
+      },
+    })
+  }
+
+  if (pathname === '/__publish/admin-list') {
+    const kind = typeof body.kind === 'string' && publishKinds.includes(body.kind) ? body.kind : ''
+    const q = typeof body.q === 'string' ? body.q.trim().toLowerCase() : ''
+    const limit = Math.min(100, Math.max(1, Number(body.limit) || 30))
+    const offset = Math.max(0, Number(body.offset) || 0)
+
+    const conditions = []
+    const params = []
+    if (kind) {
+      conditions.push('kind = ?')
+      params.push(kind)
+    }
+    if (q) {
+      const like = `%${q.replace(/[%_\\]/g, '\\$&')}%`
+      conditions.push(
+        "(LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(summary) LIKE ? ESCAPE '\\' OR LOWER(slug) LIKE ? ESCAPE '\\')"
+      )
+      params.push(like, like, like)
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+    const totalRow =
+      params.length > 0
+        ? one(`SELECT count(*) AS total FROM publications ${where}`, ...params)
+        : one('SELECT count(*) AS total FROM publications WHERE slug != ?', '')
+    const rows = sql
+      .exec(
+        `SELECT slug, owner_id, kind, title, summary, visibility, expires_at, created_at, updated_at, views, size, source_ref
+         FROM publications ${where} ORDER BY updated_at DESC LIMIT ? OFFSET ?`,
+        ...params,
+        limit,
+        offset
+      )
+      .toArray()
+    return Response.json({
+      ok: true,
+      total: Number(totalRow?.total ?? 0),
+      items: rows.map((row) => ({ ...rowToMeta(row), ownerId: row.owner_id })),
+    })
+  }
+
+  if (pathname === '/__publish/admin-delete') {
+    const slug = body.slug
+    if (!SLUG_RE.test(slug ?? '')) {
+      return Response.json({ ok: false, error: '记录不存在。' }, { status: 404 })
+    }
+    const deleted = storage.transactionSync(() => {
+      const current = one('SELECT slug FROM publications WHERE slug = ?', slug)
+      if (!current) return false
+      sql.exec('DELETE FROM publication_chunks WHERE slug = ?', slug)
+      sql.exec('DELETE FROM publications WHERE slug = ?', slug)
+      sql.exec('DELETE FROM publication_unlock_attempts WHERE bucket LIKE ?', `${slug}:%`)
+      return true
+    })
+    if (!deleted) return Response.json({ ok: false, error: '记录不存在。' }, { status: 404 })
+    return Response.json({ ok: true, deleted: true })
+  }
+
   return Response.json({ ok: false, error: '接口不存在。' }, { status: 404 })
 }
 
@@ -791,7 +887,7 @@ export async function handlePublishApi(
 
 export async function handlePublishView(
   request,
-  { storeStub, secret, publicPathPrefix }
+  { storeStub, secret, publicPathPrefix, onView }
 ) {
   const url = new URL(request.url)
   const secure = url.protocol === 'https:'
@@ -873,6 +969,7 @@ export async function handlePublishView(
   if (data.status === 'expired') return html(headOnly ? null : renderUnavailablePage('expired'), 410)
   if (data.status === 'locked') return html(headOnly ? null : renderPasscodePage(false), 200)
   if (headOnly) return html(null, 200)
+  onView?.()
   const lockAction = data.item.visibility === 'passcode' ? `${cookiePath}/lock` : undefined
   return html(renderPublishedPage(data.item, { lockAction }), 200)
 }

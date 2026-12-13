@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEventHandler } from 'react'
-import { clearOverlayStage, openBooksStage, openPublishStage, openZlibraryStage, useStageStore } from '../../app/stage.js'
+import { clearOverlayStage, openAdminStage, openBooksStage, openPublishStage, openZlibraryStage, useStageStore } from '../../app/stage.js'
+import { useAccountAuthStore } from '../../services/appAuth.js'
 import { useBookLibraryStore } from '../../services/books/index.js'
 import { openUpdateDialog, useAppUpdateStore } from '../../services/appUpdate.js'
 import { usePublishStore } from '../../services/remotePublish.js'
@@ -70,6 +71,7 @@ export const Sider = ({
   const noteCount = useNoteCount()
   const bookCount = useBookLibraryStore((s) => s.ready ? s.books.length : null)
   const publishCount = usePublishStore((s) => (s.loaded ? s.items.length : null))
+  const isAdmin = useAccountAuthStore((s) => s.isAdmin)
   const pluginCount = usePlugins((state) => state.configs.length)
   const [now, setNow] = useState(Date.now)
   const pinnedIds = usePinnedSessions((state) => state.ids)
@@ -128,6 +130,7 @@ export const Sider = ({
   const isImageActive = overlayStage === 'image'
   const isZlibraryActive = overlayStage === 'zlibrary'
   const isPublishActive = overlayStage === 'publish'
+  const isAdminActive = overlayStage === 'admin'
 
   return (
     <nav
@@ -332,6 +335,26 @@ export const Sider = ({
             </span>
             {publishCount !== null ? <span className={styles.navBadge}>{publishCount}</span> : null}
           </button>
+          {isAdmin ? (
+            <button
+              type="button"
+              className={styles.navItem}
+              aria-current={isAdminActive ? 'page' : undefined}
+              onClick={() => {
+                closeMobileSider()
+                if (onNewTask) {
+                  goToChat()
+                }
+                openAdminStage()
+              }}
+            >
+              <span className={styles.navLeft}>
+                <TaskIcon name="dashboard" size={15} />
+                <span>{t('adminNavLabel')}</span>
+              </span>
+              <span className={styles.navBadge}>Admin</span>
+            </button>
+          ) : null}
         </div>
 
         <div className={styles.listWrap}>

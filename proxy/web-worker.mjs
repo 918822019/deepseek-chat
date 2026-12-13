@@ -5,8 +5,9 @@ import {
   handleAccountAuth,
   isAccountAuthPath,
   resolveAccountSession,
-  verifyAccountSession,
 } from './app-auth.mjs'
+import { handleAdminApi, isAdminPath, recordAnalyticsEvent } from './admin.mjs'
+import { handleDailyReportsApi, isDailyReportsPath } from './daily-reports.mjs'
 import { handlePublishApi, handlePublishView } from './history/publish.mjs'
 import { handleUpdateWorker, isUpdateWorkerPath } from './update-worker.mjs'
 
@@ -24,10 +25,12 @@ function constantEqualKey(a, b) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
     if (isUpdateWorkerPath(url.pathname)) return handleUpdateWorker(request, env)
-    if (isAccountAuthPath(url.pathname)) return handleAccountAuth(request, env)
+    if (isAccountAuthPath(url.pathname)) return handleAccountAuth(request, env, ctx)
+    if (isAdminPath(url.pathname)) return handleAdminApi(request, env)
+    if (isDailyReportsPath(url.pathname)) return handleDailyReportsApi(request, env, ctx)
     if (url.pathname.startsWith(publishViewPrefix + '/')) {
       if (!env.APP_AUTH_STORE) {
         return new Response('Publish service unavailable.', {
@@ -41,6 +44,7 @@ export default {
           storeStub,
           secret: env.APP_AUTH_SECRET || '',
           publicPathPrefix: publishViewPrefix,
+          onView: () => recordAnalyticsEvent(env, ctx, { metric: 'publish_view' }),
         })
       } catch {
         return new Response('Publish service unavailable.', {
@@ -100,13 +104,17 @@ export default {
       }
       try {
         const storeStub = env.APP_AUTH_STORE.get(env.APP_AUTH_STORE.idFromName('publications'))
-        return await handlePublishApi(request, {
+        const res = await handlePublishApi(request, {
           storeStub,
           ownerId,
           publicBaseUrl: url.origin + publishViewPrefix,
           apiPathPrefix: publishApiPrefix,
           corsHeaders,
         })
+        if (request.method === 'POST' && res.status === 201) {
+          recordAnalyticsEvent(env, ctx, { metric: 'publish_create', accountId: ownerId })
+        }
+        return res
       } catch {
         return Response.json(
           { ok: false, error: '远程发布服务暂不可用。' },
@@ -151,7 +159,8 @@ export default {
           },
         })
       }
-      const hasAccountSession = accountAuth ? await verifyAccountSession(request, env) : false
+      const zlibAccountId = accountAuth ? await resolveAccountSession(request, env) : null
+      const hasAccountSession = Boolean(zlibAccountId)
       if (accountAuth && !hasAccountSession) {
         return withCors(
           Response.json(
@@ -161,14 +170,19 @@ export default {
         )
       }
       try {
-        return withCors(await handleZlibraryWorker(request, env, hasAccountSession))
+        const res = await handleZlibraryWorker(request, env, hasAccountSession)
+        if (res.status < 500) {
+          recordAnalyticsEvent(env, ctx, { metric: 'zlibrary_req', accountId: zlibAccountId ?? '' })
+        }
+        return withCors(res)
       } catch {
         return withCors(Response.json({ ok: false, error: '服务暂不可用。' }, {
           status: 503, headers: { 'Cache-Control': 'no-store' },
         }))
       }
     }
-    if (accountAuth && !(await verifyAccountSession(request, env))) {
+    const nvidiaAccountId = accountAuth ? await resolveAccountSession(request, env) : null
+    if (accountAuth && !nvidiaAccountId) {
       return Response.json(
         { ok: false, error: { code: 'app_session_required', message: '请先登录。' } },
         { status: 401, headers: { 'Cache-Control': 'no-store' } }
@@ -185,6 +199,13 @@ export default {
           headers: { 'Cache-Control': 'no-store' },
         }
       )
+    }
+    if (request.method === 'POST' && request.headers.get('Authorization')) {
+      if (url.pathname === prefix + '/v1/chat/completions') {
+        recordAnalyticsEvent(env, ctx, { metric: 'nvidia_chat', accountId: nvidiaAccountId ?? '' })
+      } else if (url.pathname === prefix + '/v1/document/parse') {
+        recordAnalyticsEvent(env, ctx, { metric: 'nvidia_parse', accountId: nvidiaAccountId ?? '' })
+      }
     }
     const headers = new Headers(request.headers)
     headers.set('Origin', url.origin)

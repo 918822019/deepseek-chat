@@ -42,6 +42,7 @@ import { TaskWorkbench } from '../components/tasks/TaskWorkbench.js'
 import { ZlibraryPanel } from '../components/zlibrary/ZlibraryPanel.js'
 import { PublishCenter } from '../components/publish/PublishCenter.js'
 import { PublishDialog } from '../components/publish/PublishDialog.js'
+import { AdminDashboard } from '../components/admin/AdminDashboard.js'
 import { clearPublishHistorySession } from '../services/remotePublish.js'
 import { goToChat, goToTasks, initTasks, useTaskStore } from '../services/tasks/store.js'
 import { getDesktopBridge } from '../services/desktopBridge.js'
@@ -51,7 +52,7 @@ import { ExamStageView } from '../components/chatInput/ExamResources.js'
 import { AppLoginGate } from '../components/auth/AppLoginGate.js'
 import { AccountLoginGate } from '../components/auth/AccountLoginGate.js'
 import authStyles from '../components/auth/AppLoginGate.module.css'
-import { getAccountAuthStatus, requestAccountAuth } from '../services/appAuth.js'
+import { getAccountAuthStatus, requestAccountAuth, useAccountAuthStore } from '../services/appAuth.js'
 import { checkAppAuthStatus } from '../services/zlibrary.js'
 import styles from './App.module.css'
 
@@ -114,6 +115,7 @@ export const App = () => {
   const [authGate, setAuthGate] = useState<AccessState>('checking')
   const [authCheck, retryAuth] = useState(0)
   const canUseApp = authGate === 'local' || authGate === 'signed-in'
+  const isAdmin = useAccountAuthStore((state) => state.isAdmin)
   const initBookLibrary = useBookLibraryStore((s) => s.initBookLibrary)
   const frameRef = useMobileViewport(isMobile && canUseApp)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -291,9 +293,18 @@ export const App = () => {
     }
   }, [canUseApp, desktop, initBookLibrary])
 
+  useEffect(() => {
+    if (overlayStage === 'admin' && !isAdmin) {
+      clearOverlayStage()
+    }
+  }, [overlayStage, isAdmin])
+
   const signOut = async () => {
     await requestAccountAuth('logout')
     clearPublishHistorySession()
+    if (useStageStore.getState().overlayStage === 'admin') {
+      clearOverlayStage()
+    }
     setSearchOpen(false)
     setAuthGate('signed-out')
   }
@@ -401,6 +412,8 @@ export const App = () => {
                 <ZlibraryPanel onBack={clearOverlayStage} />
               ) : overlayStage === 'publish' ? (
                 <PublishCenter onBack={clearOverlayStage} />
+              ) : overlayStage === 'admin' && isAdmin ? (
+                <AdminDashboard onBack={clearOverlayStage} />
               ) : taskOpen ? (
                 <TaskWorkbench />
               ) : !ready || (activeId !== null && !session) ? (

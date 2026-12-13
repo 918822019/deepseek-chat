@@ -13,7 +13,13 @@ import {
   emailDeliveryConfigured,
   sendLoginEmail,
 } from './app-auth-delivery.mjs'
+import { ensureUserProfile, handleDailyReportsStoreRequest } from './daily-reports.mjs'
 import { handlePublishStoreRequest } from './history/publish.mjs'
+import {
+  handleAdminAccountsStoreRequest,
+  handleAnalyticsStoreRequest,
+  recordAnalyticsEvent,
+} from './admin.mjs'
 
 const pathPrefix = '/api/app-auth/'
 const sessionCookie = '__Host-deepseek-account'
@@ -90,6 +96,35 @@ const cookieValue = (value, age) =>
 export const accountAuthEnabled = (env) => env.APP_ACCOUNT_AUTH === 'on'
 export const isAccountAuthPath = (path) => path.startsWith(pathPrefix)
 
+export function parseAdminEmails(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return []
+  const seen = new Set()
+  const out = []
+  for (const part of raw.split(/[\s,;]+/)) {
+    const email = part.trim().toLowerCase()
+    if (
+      email &&
+      email.length <= 254 &&
+      !/[\x00-\x1f\x7f]/.test(email) &&
+      /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) &&
+      !seen.has(email)
+    ) {
+      seen.add(email)
+      out.push(email)
+    }
+  }
+  return out
+}
+
+export async function resolveEnvAdminIds(env) {
+  const secret = env?.APP_AUTH_SECRET
+  if (typeof secret !== 'string' || secret.length < 32) return new Set()
+  const emails = parseAdminEmails(env?.APP_ADMIN_EMAILS)
+  if (!emails.length) return new Set()
+  const ids = await Promise.all(emails.map((email) => hmac(secret, `email:${email}`)))
+  return new Set(ids)
+}
+
 const store = (env) => env.APP_AUTH_STORE.get(env.APP_AUTH_STORE.idFromName('accounts'))
 
 function isConfigured(env) {
@@ -103,19 +138,25 @@ async function callStore(env, action, body) {
   })
 }
 
-export async function resolveAccountSession(request, env) {
+export async function resolveAccountSessionInfo(request, env) {
   const token = readSession(request)
   if (!token || !isConfigured(env)) return null
   try {
-    const result = await callStore(env, 'session', { token })
+    const envAdminIds = [...(await resolveEnvAdminIds(env))]
+    const result = await callStore(env, 'session', { token, envAdminIds })
     if (!result.ok) return null
     const data = await result.json()
-    return data.authenticated === true && typeof data.accountId === 'string' && data.accountId
-      ? data.accountId
-      : null
+    if (data.authenticated === true && typeof data.accountId === 'string' && data.accountId) {
+      return { accountId: data.accountId, isAdmin: Boolean(data.isAdmin) }
+    }
+    return null
   } catch {
     return null
   }
+}
+
+export async function resolveAccountSession(request, env) {
+  return (await resolveAccountSessionInfo(request, env))?.accountId ?? null
 }
 
 export async function verifyAccountSession(request, env) {
@@ -148,7 +189,7 @@ async function readBody(request) {
   }
 }
 
-export async function handleAccountAuth(request, env) {
+export async function handleAccountAuth(request, env, ctx) {
   const url = new URL(request.url)
   const origin = request.headers.get('Origin')
   if (request.method === 'OPTIONS' && origin === desktopOrigin) {
@@ -167,8 +208,13 @@ export async function handleAccountAuth(request, env) {
   if (action === 'status' && request.method === 'GET') {
     if (!accountAuthEnabled(env)) return withAuthCors(ok({ enabled: false }), request)
     if (!isConfigured(env)) return withAuthCors(unavailable(), request)
+    const session = await resolveAccountSessionInfo(request, env)
     return withAuthCors(
-      ok({ enabled: true, authenticated: await verifyAccountSession(request, env) }),
+      ok({
+        enabled: true,
+        authenticated: Boolean(session),
+        ...(session ? { isAdmin: session.isAdmin } : {}),
+      }),
       request
     )
   }
@@ -193,12 +239,24 @@ export async function handleAccountAuth(request, env) {
     }
     body.ip = request.headers.get('CF-Connecting-IP') || 'unknown'
     const result = await callStore(env, action, body)
+    if (action === 'email/send' && result.ok) {
+      recordAnalyticsEvent(env, ctx, { metric: 'email_sent' })
+    }
     if (action !== 'totp/verify' || !result.ok) return withAuthCors(result, request)
-    const { token, recoveryCodes } = await result.json()
+    const { token, recoveryCodes, isAdmin, accountId } = await result.json()
     if (!validToken(token)) return withAuthCors(unavailable(), request)
+    recordAnalyticsEvent(env, ctx, {
+      metrics: recoveryCodes ? ['login_register', 'login_success'] : ['login_success'],
+      accountId,
+    })
     return withAuthCors(
       json(
-        { ok: true, recoveryCodes, ...(origin === desktopOrigin ? { token } : {}) },
+        {
+          ok: true,
+          recoveryCodes,
+          isAdmin: Boolean(isAdmin),
+          ...(origin === desktopOrigin ? { token } : {}),
+        },
         200,
         { 'Set-Cookie': cookieValue(token, sessionLifetime) }
       ),
@@ -235,6 +293,13 @@ export class AppAuthStore {
       CREATE TABLE IF NOT EXISTS email_quota_pause (
         id INTEGER PRIMARY KEY CHECK (id = 1), resumes_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS admin_roles (
+        email_id TEXT PRIMARY KEY, granted_by TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS account_meta (
+        email_id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, last_login_at INTEGER NOT NULL,
+        login_count INTEGER NOT NULL DEFAULT 0
+      );
       CREATE INDEX IF NOT EXISTS app_auth_send_limit ON sends (bucket, sent_at);
       CREATE INDEX IF NOT EXISTS app_auth_send_expiry ON sends (sent_at);
       CREATE INDEX IF NOT EXISTS app_auth_challenge_expiry ON challenges (expires);
@@ -247,6 +312,20 @@ export class AppAuthStore {
     const action = new URL(request.url).pathname
     if (action.startsWith('/__publish/')) {
       return handlePublishStoreRequest(this.db, this.storage, request, this.env.APP_AUTH_SECRET || '')
+    }
+    if (action.startsWith('/__reports/')) {
+      return handleDailyReportsStoreRequest(
+        this.db,
+        this.storage,
+        request,
+        this.env.APP_AUTH_SECRET || ''
+      )
+    }
+    if (action.startsWith('/__admin/')) {
+      return handleAdminAccountsStoreRequest(this.db, this.storage, request, this.env)
+    }
+    if (action.startsWith('/__analytics/')) {
+      return handleAnalyticsStoreRequest(this.db, this.storage, request)
     }
     const body = await request.json()
     switch (action) {
@@ -264,9 +343,12 @@ export class AppAuthStore {
           await sha256(body.token),
           nowSeconds()
         )
+        const envAdminIds = Array.isArray(body.envAdminIds) ? body.envAdminIds : []
+        const isAdmin = row ? this.isAccountAdmin(row.email_id, envAdminIds) : false
         return ok({
           authenticated: Boolean(row),
           accountId: row?.email_id ?? null,
+          isAdmin,
         })
       }
       case '/logout':
@@ -279,6 +361,11 @@ export class AppAuthStore {
 
   row(query, ...bindings) {
     return this.db.exec(query, ...bindings).toArray()[0]
+  }
+
+  isAccountAdmin(emailId, envAdminIds = []) {
+    if (envAdminIds.includes(emailId)) return true
+    return Boolean(this.row('SELECT 1 AS ok FROM admin_roles WHERE email_id = ?', emailId))
   }
 
   reserveEmailSend(target, ip, now) {
@@ -497,6 +584,8 @@ export class AppAuthStore {
       )
     )
 
+    const envAdminIds = [...(await resolveEnvAdminIds(this.env))]
+
     return this.storage.transactionSync(() => {
       const error = this.challengeError(challenge, current.stage)
       if (error) return error
@@ -515,14 +604,31 @@ export class AppAuthStore {
           emailId
         )
       }
+      const now = nowSeconds()
       this.db.exec('DELETE FROM challenges WHERE id = ?', challenge)
       this.db.exec(
         'INSERT INTO account_sessions (id, email_id, expires) VALUES (?, ?, ?)',
         tokenId,
         emailId,
-        nowSeconds() + sessionLifetime
+        now + sessionLifetime
       )
-      return ok({ token, recoveryCodes: isSetup ? recoveryCodes : undefined })
+      this.db.exec(
+        `INSERT INTO account_meta (email_id, created_at, last_login_at, login_count)
+         VALUES (?, ?, ?, 1)
+         ON CONFLICT(email_id) DO UPDATE SET
+           last_login_at = excluded.last_login_at,
+           login_count = account_meta.login_count + 1`,
+        emailId,
+        now,
+        now
+      )
+      const isAdmin = this.isAccountAdmin(emailId, envAdminIds)
+      return ok({
+        token,
+        recoveryCodes: isSetup ? recoveryCodes : undefined,
+        isAdmin,
+        accountId: emailId,
+      })
     })
   }
 
@@ -539,5 +645,6 @@ export class AppAuthStore {
     for (const hash of recoveryHashes) {
       this.db.exec('INSERT INTO recovery_codes (email_id, code_hash) VALUES (?, ?)', emailId, hash)
     }
+    ensureUserProfile(this.db, emailId)
   }
 }

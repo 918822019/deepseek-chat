@@ -14,7 +14,8 @@ import { newChat, useChatStore } from '../../services/chat/store.js'
 import { IconButton } from '../base/IconButton.js'
 import { openSettings } from '../settings/settingsDialogState.js'
 import { openNotebook } from '../notebook/notebookState.js'
-import { clearOverlayStage, openBooksStage, openPublishStage, openZlibraryStage, useStageStore } from '../../app/stage.js'
+import { clearOverlayStage, openAdminStage, openBooksStage, openPublishStage, openZlibraryStage, useStageStore } from '../../app/stage.js'
+import { useAccountAuthStore } from '../../services/appAuth.js'
 import { useBookLibraryStore } from '../../services/books/index.js'
 import { BookIcon } from '../books/BookIcon.js'
 import styles from './Sider.module.css'
@@ -34,6 +35,7 @@ export const CollapsedSider = ({
   const overlay = useStageStore((s) => s.overlayStage)
   const count = useBookLibraryStore((s) => s.ready ? s.books.length : null)
   const newConversation = useChatStore((s) => s.activeId === null)
+  const isAdmin = useAccountAuthStore((s) => s.isAdmin)
   return (
     <nav className={styles.collapsed} aria-label={t('mainNavigation')}>
       <div className={styles.collapsedGroup}>
@@ -143,6 +145,21 @@ export const CollapsedSider = ({
             openPublishStage()
           }}
         />
+        {isAdmin ? (
+          <IconButton
+            size="m"
+            tone="primary"
+            icon={<TaskIcon name="dashboard" size={16} />}
+            tooltip={t('adminNavLabel')}
+            aria-current={overlay === 'admin' ? 'page' : undefined}
+            onClick={() => {
+              if (onNewTask) {
+                goToChat()
+              }
+              openAdminStage()
+            }}
+          />
+        ) : null}
       </div>
       <IconButton
         size="m"

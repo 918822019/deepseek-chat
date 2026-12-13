@@ -1,6 +1,9 @@
-import { validReport, type DailyReport } from '../../proxy/history/report-page.mjs'
 import { create } from 'zustand'
-import { CloudHistoryError } from './cloudHistory.js'
+import type { DailyReport } from '../../proxy/history/report-page.mjs'
+import { getAccountSessionHeaders } from './appAuth.js'
+import { getDesktopBridge } from './desktopBridge.js'
+
+const DEFAULT_CF_ORIGIN = 'https://deepseek-chat.cipherchat1.dpdns.org'
 
 export const reportEndpoint = __HISTORY_BASE_URL__ ? __HISTORY_BASE_URL__ + '/reports' : ''
 export const isRecipientId = (value: string) => /^[0-9a-f]{32}$/.test(value)
@@ -16,83 +19,174 @@ export function setReportAccount(account: ReportAccount | null) {
     signOutTimer = setTimeout(() => setReportAccount(null), account.maxAge * 1000)
   }
 }
-export type InboxPage = {
-  reports: Array<{ id: string; author: string; day: string; published: number }>
+
+export type ReportErrorCode = 'auth' | 'unavailable' | 'too-large' | 'rate-limit' | 'failed'
+
+export class ReportServiceError extends Error {
+  constructor(
+    readonly code: ReportErrorCode,
+    message?: string
+  ) {
+    super(message || code)
+    this.name = 'ReportServiceError'
+  }
+}
+
+export type ReportProfile = {
+  shareId: string
+  displayName: string
+}
+
+export type AutoSyncRecipient = {
+  shareId: string
+  displayName: string
+  createdAt: number
+}
+
+export type ReportMeState = {
+  profile: ReportProfile
+  autoSyncRecipients: AutoSyncRecipient[]
+}
+
+export type SearchedReportUser = {
+  shareId: string
+  displayName: string
+  isSelf: boolean
+  autoSyncEnabled: boolean
+}
+
+export type ReceivedReportSummary = {
+  seq: number
+  id: string
+  day: string
+  authorShareId: string
+  authorName: string
+  kind: 'direct' | 'sync'
+  sharedAt: number
+}
+
+export type ReceivedInboxPage = {
+  reports: ReceivedReportSummary[]
   next: number | null
 }
 
-export async function signInToReports(token: string, signal: AbortSignal): Promise<ReportAccount> {
-  const response = await request('/account/session', token, signal)
-  const session = await response.json()
-  if (
-    typeof session.id !== 'string' ||
-    !isRecipientId(session.id) ||
-    typeof session.token !== 'string' ||
-    !/^r1\.[a-f0-9]{32}\.\d{10}\.[a-f0-9]{64}$/.test(session.token) ||
-    !Number.isInteger(session.maxAge) ||
-    session.maxAge <= 0 ||
-    session.maxAge > 8 * 60 * 60
-  ) {
-    throw new CloudHistoryError('reportLookupFailed')
-  }
-  return session
+export type ReceivedReportDetail = {
+  report: DailyReport
+  authorShareId: string
+  authorName: string
+  kind: 'direct' | 'sync'
+  sharedAt: number
 }
 
-export async function publishReport(report: DailyReport, token: string, signal: AbortSignal) {
-  await request('/shared', token, signal, { report })
-}
+const dailyReportsBase = () =>
+  getDesktopBridge() ? `${DEFAULT_CF_ORIGIN}/api/reports` : '/api/reports'
 
-export async function reportGrants(
-  token: string,
+async function requestDailyReportApi<T>(
+  subPath: string,
   signal: AbortSignal,
-  action: 'list' | 'add' | 'remove' = 'list',
-  reader?: string
-): Promise<string[]> {
-  return (await request('/grants', token, signal, { action, reader })).json()
-}
-
-export async function reportInbox(
-  token: string,
-  signal: AbortSignal,
-  before?: number
-): Promise<InboxPage> {
-  return (await request('/inbox', token, signal, { before })).json()
-}
-
-export async function readSharedReport(id: string, token: string, signal: AbortSignal) {
-  const response = await request('/inbox/' + id, token, signal)
-  const report: unknown = await response.json()
-  if (!validReport(report)) {
-    throw new CloudHistoryError('reportOperationFailed')
+  body?: object
+): Promise<T> {
+  const headers = getAccountSessionHeaders(
+    body !== undefined ? { 'Content-Type': 'application/json' } : {}
+  )
+  let response: Response
+  try {
+    response = await fetch(`${dailyReportsBase()}${subPath}`, {
+      method: body !== undefined ? 'POST' : 'GET',
+      cache: 'no-store',
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error
+    }
+    throw new ReportServiceError('unavailable')
   }
-  return report
-}
 
-async function request(path: string, token: string, signal: AbortSignal, body?: object) {
-  if (!reportEndpoint) {
-    throw new CloudHistoryError('reportUnconfigured')
+  const contentType = response.headers.get('Content-Type') ?? ''
+  if (contentType.includes('text/html')) {
+    throw new ReportServiceError('unavailable')
   }
-  const response = await fetch(reportEndpoint + path, {
-    method: 'POST',
-    credentials: 'omit',
-    redirect: 'error',
-    cache: 'no-store',
-    referrerPolicy: 'no-referrer',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-    signal,
-  })
+  const payload = (await response.json().catch(() => null)) as
+    | ({ ok?: boolean; error?: string } & Record<string, unknown>)
+    | null
+  const serverMessage = typeof payload?.error === 'string' ? payload.error : undefined
+
   if (response.status === 401) {
-    throw new CloudHistoryError('cloudHistoryInvalidKey')
-  }
-  if (response.status === 404 && path.startsWith('/inbox/')) {
-    throw new CloudHistoryError('reportAccessUnavailable')
+    throw new ReportServiceError('auth', serverMessage)
   }
   if (response.status === 413) {
-    throw new CloudHistoryError('reportTooLarge')
+    throw new ReportServiceError('too-large', serverMessage)
   }
-  if (!response.ok) {
-    throw new CloudHistoryError('reportOperationFailed')
+  if (response.status === 429) {
+    throw new ReportServiceError('rate-limit', serverMessage)
   }
-  return response
+  if (response.status === 503 || (response.status === 404 && !subPath.startsWith('/inbox/'))) {
+    throw new ReportServiceError('unavailable', serverMessage)
+  }
+  if (!response.ok || !payload || payload.ok === false) {
+    throw new ReportServiceError('failed', serverMessage)
+  }
+  return payload as T
+}
+
+export function getDailyReportMe(signal: AbortSignal): Promise<ReportMeState> {
+  return requestDailyReportApi<ReportMeState>('/me', signal)
+}
+
+export async function updateDailyReportProfile(
+  displayName: string,
+  signal: AbortSignal
+): Promise<ReportProfile> {
+  const res = await requestDailyReportApi<{ profile: ReportProfile }>('/profile', signal, {
+    displayName,
+  })
+  return res.profile
+}
+
+export async function searchReportUser(
+  query: string,
+  signal: AbortSignal
+): Promise<{ found: false } | { found: true; user: SearchedReportUser }> {
+  return requestDailyReportApi<{ found: false } | { found: true; user: SearchedReportUser }>(
+    '/search',
+    signal,
+    { query }
+  )
+}
+
+export async function shareDailyReport(
+  payload: {
+    report: DailyReport
+    recipientShareId?: string
+    enableAutoSync?: boolean
+    syncToAll?: boolean
+  },
+  signal: AbortSignal
+): Promise<{ snapshotId: string; deliveredCount: number; autoSyncRecipients: AutoSyncRecipient[] }> {
+  return requestDailyReportApi('/share', signal, payload)
+}
+
+export async function updateAutoSyncRecipient(
+  action: 'add' | 'remove',
+  shareId: string,
+  signal: AbortSignal
+): Promise<AutoSyncRecipient[]> {
+  const res = await requestDailyReportApi<{ autoSyncRecipients: AutoSyncRecipient[] }>(
+    '/auto-sync',
+    signal,
+    { action, shareId }
+  )
+  return res.autoSyncRecipients
+}
+
+export function fetchReportInbox(signal: AbortSignal, before?: number): Promise<ReceivedInboxPage> {
+  const suffix = before !== undefined ? `/inbox?before=${encodeURIComponent(String(before))}` : '/inbox'
+  return requestDailyReportApi<ReceivedInboxPage>(suffix, signal)
+}
+
+export function fetchReceivedReport(id: string, signal: AbortSignal): Promise<ReceivedReportDetail> {
+  return requestDailyReportApi<ReceivedReportDetail>(`/inbox/${encodeURIComponent(id)}`, signal)
 }

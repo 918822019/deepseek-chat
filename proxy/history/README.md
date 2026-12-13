@@ -12,7 +12,7 @@
 
 ## 正式服务
 
-客户端的 `CHAT_HISTORY_BASE_URL` 为 `https://deepseek-history.cipherchat1.dpdns.org/deepseek-history/v1`。GitHub Pages 的构建读取同名 Actions 变量。Windows 本机版与 Cloudflare 网页版也可以在构建时设置该地址。
+客户端默认内置的 `CHAT_HISTORY_BASE_URL` 为 `https://deepseek-history.cipherchat1.dpdns.org/deepseek-history/v1`。需要覆盖默认地址时，可通过构建环境变量或 GitHub Actions 变量 `CHAT_HISTORY_BASE_URL` 指定。
 
 默认的 [Wrangler 配置](wrangler.toml) 使用独立 Worker、专属域名和 SQLite Durable Objects。聊天和任务按用户分别存储，日报按快照分别存储。上传分块写入，整份上传完成且版本仍匹配才会替换旧版。在读的下载可以读完原版本。服务端校验签名、收件人和条件写入，数据不放在公开的静态站点。
 

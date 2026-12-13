@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { StudyTrack } from '../services/chat/study.js'
 
-export type OverlayStage = 'none' | 'notes' | 'drill' | 'image' | 'zlibrary' | 'books' | 'publish'
+export type OverlayStage = 'none' | 'notes' | 'drill' | 'image' | 'zlibrary' | 'books' | 'publish' | 'admin'
 export type DrillTab = 'practice' | 'papers' | 'tools'
 
 type StageState = {
@@ -40,5 +40,7 @@ export const openBooksStage = (bookId?: string) =>
   useStageStore.setState({ overlayStage: 'books', bookId: bookId ?? null })
 
 export const openPublishStage = () => useStageStore.setState({ overlayStage: 'publish' })
+
+export const openAdminStage = () => useStageStore.setState({ overlayStage: 'admin' })
 
 export const clearOverlayStage = () => useStageStore.setState({ overlayStage: 'none', bookId: null })

@@ -1,15 +1,35 @@
+import { create } from 'zustand'
 import { getDesktopBridge } from './desktopBridge.js'
 
 type AuthResult = {
   ok: boolean
   enabled?: boolean
   authenticated?: boolean
+  isAdmin?: boolean
   token?: string
   challenge?: string
   setupKey?: string
   recoveryCodes?: string[]
   error?: string
   errorCode?: string
+}
+
+export type AccountAuthState = {
+  enabled: boolean
+  authenticated: boolean
+  isAdmin: boolean
+}
+
+export const useAccountAuthStore = create<AccountAuthState>(() => ({
+  enabled: false,
+  authenticated: false,
+  isAdmin: false,
+}))
+
+export function setAccountAdmin(isAdmin: boolean): void {
+  useAccountAuthStore.setState((state) => ({
+    isAdmin: state.authenticated && isAdmin,
+  }))
 }
 
 const endpoint = '/api/app-auth/'
@@ -74,6 +94,7 @@ export async function getAccountAuthStatus(): Promise<'legacy' | 'signed-in' | '
     response.status === 404 ||
     (response.ok && response.headers.get('Content-Type')?.includes('text/html'))
   ) {
+    useAccountAuthStore.setState({ enabled: false, authenticated: false, isAdmin: false })
     return 'legacy'
   }
   const result = (await response.json()) as AuthResult
@@ -81,6 +102,7 @@ export async function getAccountAuthStatus(): Promise<'legacy' | 'signed-in' | '
     throw new Error(result?.error || 'Login service unavailable')
   }
   if (!result.enabled) {
+    useAccountAuthStore.setState({ enabled: false, authenticated: false, isAdmin: false })
     return 'legacy'
   }
   if (getDesktopBridge() && token !== getStoredAccountSession()) {
@@ -89,7 +111,13 @@ export async function getAccountAuthStatus(): Promise<'legacy' | 'signed-in' | '
   if (!result.authenticated && getDesktopBridge()) {
     setStoredAccountSession('')
   }
-  return result.authenticated ? 'signed-in' : 'signed-out'
+  const authenticated = Boolean(result.authenticated)
+  useAccountAuthStore.setState({
+    enabled: true,
+    authenticated,
+    isAdmin: authenticated && Boolean(result.isAdmin),
+  })
+  return authenticated ? 'signed-in' : 'signed-out'
 }
 
 type AuthAction = 'email/send' | 'email/verify' | 'totp/verify' | 'totp/recover' | 'logout'
@@ -105,10 +133,18 @@ export async function requestAccountAuth(action: AuthAction, body: Record<string
   if (!response.ok || !result?.ok) {
     throw new AccountAuthError(result?.error || `HTTP ${response.status}`, result?.errorCode)
   }
-  if (action === 'totp/verify' && getDesktopBridge() && result.token) {
-    setStoredAccountSession(result.token)
+  if (action === 'totp/verify') {
+    if (getDesktopBridge() && result.token) {
+      setStoredAccountSession(result.token)
+    }
+    useAccountAuthStore.setState({
+      enabled: true,
+      authenticated: true,
+      isAdmin: Boolean(result.isAdmin),
+    })
   } else if (action === 'logout') {
     setStoredAccountSession('')
+    useAccountAuthStore.setState({ enabled: true, authenticated: false, isAdmin: false })
   }
   return result
 }

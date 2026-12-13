@@ -22,6 +22,8 @@ const paths = {
   check: 'm5 12 4 4 10-10',
   stop: 'M7 7h10v10H7z',
   dot: 'M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
+  shield: 'M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3Z',
+  dashboard: 'M4 19h16 M7 16v-5 M12 16V7 M17 16v-8',
 } as const
 
 export const TaskIcon = ({ name, size = 18 }: { name: keyof typeof paths; size?: number }) => (
