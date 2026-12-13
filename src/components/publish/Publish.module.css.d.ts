@@ -56,4 +56,4 @@ declare const styles: {
   readonly authCard: string
 }
 
-export default styles
+export = styles;
