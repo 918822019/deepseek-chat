@@ -1,5 +1,6 @@
 import { getAccountSessionHeaders } from './appAuth.js'
 import { getDesktopBridge, isMacDesktop } from './desktopBridge.js'
+import { loggedFetch } from './logReporter.js'
 import { savePlugin, usePlugins } from './plugins.js'
 import type { ZlibraryPaginationRaw } from './zlibraryPagination.js'
 
@@ -158,7 +159,7 @@ async function postJson<T>(
   body: Record<string, unknown>,
   options?: { cfUrlOverride?: string; signal?: AbortSignal }
 ): Promise<T> {
-  const response = await fetch(resolveZlibraryUrl(url, options?.cfUrlOverride), {
+  const response = await loggedFetch('zlibrary', resolveZlibraryUrl(url, options?.cfUrlOverride), {
     method: 'POST',
     signal: options?.signal,
     credentials: 'same-origin',
@@ -178,7 +179,7 @@ export async function checkZlibraryStatus(): Promise<{
   error?: string
 }> {
   try {
-    const response = await fetch(resolveZlibraryUrl('/api/zlibrary/status'), {
+    const response = await loggedFetch('zlibrary', resolveZlibraryUrl('/api/zlibrary/status'), {
       credentials: 'same-origin',
       headers: authHeaders(),
     })
@@ -198,7 +199,7 @@ export async function checkAppAuthStatus(): Promise<{
     return { ok: false, authRequired: false, authenticated: true }
   }
   try {
-    const response = await fetch(resolveZlibraryUrl('/api/zlibrary/auth/status'), {
+    const response = await loggedFetch('zlibrary', resolveZlibraryUrl('/api/zlibrary/auth/status'), {
       credentials: 'same-origin',
       headers: authHeaders(),
     })
@@ -224,7 +225,7 @@ export async function checkAppAuthStatus(): Promise<{
 }
 
 export async function loginAppAccess(accessKey: string): Promise<void> {
-  const response = await fetch(resolveZlibraryUrl('/api/zlibrary/auth/login'), {
+  const response = await loggedFetch('zlibrary', resolveZlibraryUrl('/api/zlibrary/auth/login'), {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
@@ -371,7 +372,7 @@ export async function fetchZlibraryBook(
   book: ZlibraryBook,
   signal?: AbortSignal
 ): Promise<File> {
-  const response = await fetch(resolveZlibraryUrl('/api/zlibrary/download', creds.cfUrl), {
+  const response = await loggedFetch('zlibrary', resolveZlibraryUrl('/api/zlibrary/download', creds.cfUrl), {
     method: 'POST',
     signal,
     credentials: 'same-origin',

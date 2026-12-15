@@ -7,6 +7,7 @@ import { useBookLibraryStore } from '../../services/books/index.js'
 import { addDraftFiles, getDraft, setDraftText } from '../../services/chat/drafts.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { getDesktopBridge } from '../../services/desktopBridge.js'
+import { getRecentLogId } from '../../services/logReporter.js'
 import { useSettings } from '../../services/settings.js'
 import { goToChat } from '../../services/tasks/store.js'
 import {
@@ -131,7 +132,9 @@ export function ZlibraryPanel({ onBack }: { onBack?: () => void }) {
     if (message.includes('CF account token not found') || message.includes('Invalid cf_token')) {
       return t('zlibCfTokenInvalid')
     }
-    return message
+    // 网络失败 / 5xx 刚被上报过时，附上日志 ID，方便反馈后在后台定位
+    const logId = getRecentLogId(15_000)
+    return logId ? `（${t('logIdLabel', { id: logId })}）` : message
   }
 
   const updateCred = (patch: Partial<ZlibraryCredentials>) => {

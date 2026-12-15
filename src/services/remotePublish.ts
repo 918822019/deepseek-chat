@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { getAccountSessionHeaders } from './appAuth.js'
 import { getDesktopBridge } from './desktopBridge.js'
+import { loggedFetch } from './logReporter.js'
 import { isRecipientId, setReportAccount, useReportAccount } from './reportSharing.js'
 
 export type PublishKind = 'task' | 'chat' | 'notes' | 'book'
@@ -467,7 +468,7 @@ export async function signInHistoryPublish(personalKey: string, signal?: AbortSi
   const timed = createTimedAbort(signal, REQUEST_TIMEOUT_MS)
   let response: Response
   try {
-    response = await fetch(`${base}/reports/account/session`, {
+    response = await loggedFetch('publish', `${base}/reports/account/session`, {
       method: 'POST',
       credentials: 'omit',
       redirect: 'error',
@@ -576,7 +577,7 @@ async function publishFetchOnce(
 
   let response: Response
   try {
-    response = await fetch(url, {
+    response = await loggedFetch('publish', url, {
       method: options.method,
       credentials,
       redirect: 'error',

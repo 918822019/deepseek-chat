@@ -61,6 +61,9 @@ export function createUpdateManifest({
   const version = String(pkg.version || '0.0.0').trim()
   const minNativeVersion = String(pkg.minNativeVersion || version).trim()
   const tag = `v${version}`
+  // 仅前端热更新时原生安装包不变：安装包沿用 packageVersion 对应的发布，避免下载链接指向不存在的文件
+  const packageVersion = String(pkg.packageVersion || version).trim()
+  const packageTag = `v${packageVersion}`
   const { cloudflareOrigin, pagesBase, githubRepo } = resolveUpdateEndpoints(env)
 
   const notesZh = (
@@ -78,24 +81,24 @@ export function createUpdateManifest({
 
   const defaults = {
     windows: {
-      defaultFile: `Desktop-Workspace-${version}-x64-setup.exe`,
-      candidates: [`windows/Desktop-Workspace-${version}-x64-setup.exe`],
+      defaultFile: `Desktop-Workspace-${packageVersion}-x64-setup.exe`,
+      candidates: [`windows/Desktop-Workspace-${packageVersion}-x64-setup.exe`],
     },
     android: {
-      defaultFile: `DeepSeek-Chat-${version}-debug.apk`,
+      defaultFile: `DeepSeek-Chat-${packageVersion}-debug.apk`,
       candidates: [
-        `android/DeepSeek-Chat-${version}.apk`,
-        `android/DeepSeek-Chat-${version}-release.apk`,
-        `android/DeepSeek-Chat-${version}-debug.apk`,
+        `android/DeepSeek-Chat-${packageVersion}.apk`,
+        `android/DeepSeek-Chat-${packageVersion}-release.apk`,
+        `android/DeepSeek-Chat-${packageVersion}-debug.apk`,
       ],
     },
     macos: {
-      defaultFile: `Desktop-Workspace-${version}-macos-arm64.dmg`,
-      candidates: [`macos/Desktop-Workspace-${version}-macos-arm64.dmg`],
+      defaultFile: `Desktop-Workspace-${packageVersion}-macos-arm64.dmg`,
+      candidates: [`macos/Desktop-Workspace-${packageVersion}-macos-arm64.dmg`],
     },
     web: {
-      defaultFile: `DeepSeek-Chat-${version}-web.zip`,
-      candidates: [`DeepSeek-Chat-${version}-web.zip`],
+      defaultFile: `DeepSeek-Chat-${packageVersion}-web.zip`,
+      candidates: [`DeepSeek-Chat-${packageVersion}-web.zip`],
     },
   }
 
@@ -112,7 +115,7 @@ export function createUpdateManifest({
       file,
       sha256: found ? found.sha256 : '',
       size: found ? found.size : 0,
-      urls: makeAssetUrls({ cloudflareOrigin, githubRepo, tag, file }),
+      urls: makeAssetUrls({ cloudflareOrigin, githubRepo, tag: packageTag, file }),
     }
   }
 

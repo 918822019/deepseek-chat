@@ -253,3 +253,58 @@ export function deleteAdminPublication(slug: string, signal?: AbortSignal): Prom
     signal,
   })
 }
+
+export type AdminLogLevel = 'error' | 'warn'
+
+export type AdminLogItem = {
+  id: number
+  /** 最近几次上报的日志编号（L-XXXXXXXX） */
+  logIds: string[]
+  level: AdminLogLevel
+  source: string
+  message: string
+  stack: string
+  context: Record<string, string | number | boolean>
+  page: string
+  platform: 'web' | 'windows' | 'mac' | 'android' | 'server'
+  version: string
+  count: number
+  firstSeen: number
+  lastSeen: number
+  userShareId: string
+  userName: string
+}
+
+export type AdminLogsPage = {
+  total: number
+  stats: { error24h: number; warn24h: number }
+  items: AdminLogItem[]
+}
+
+export function fetchAdminLogs(
+  params: { level?: AdminLogLevel | ''; platform?: string; q?: string; limit?: number; offset?: number },
+  signal?: AbortSignal
+): Promise<AdminLogsPage> {
+  const query = new URLSearchParams()
+  if (params.level) {
+    query.set('level', params.level)
+  }
+  if (params.platform) {
+    query.set('platform', params.platform)
+  }
+  if (params.q) {
+    query.set('q', params.q)
+  }
+  if (params.limit) {
+    query.set('limit', String(params.limit))
+  }
+  if (params.offset) {
+    query.set('offset', String(params.offset))
+  }
+  const qs = query.toString()
+  return requestAdmin<AdminLogsPage>(`/logs${qs ? `?${qs}` : ''}`, { signal })
+}
+
+export function clearAdminLogs(signal?: AbortSignal): Promise<{ ok: true }> {
+  return requestAdmin('/logs', { method: 'DELETE', signal })
+}

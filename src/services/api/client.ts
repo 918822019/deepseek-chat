@@ -1,6 +1,8 @@
 import { translate, type TranslationMessage } from '../../i18n/index.js'
 import { readMessageEvent } from './parseEvent.js'
 import { useSettings } from '../settings.js'
+import { logError, logWarn } from '../logReporter.js'
+import { redactUrl } from '../../../proxy/log-redact.mjs'
 import { nativeReasoningParams, type ReasoningEffort } from './modelCapabilities.js'
 import { streamOpenAI, type OpenAIProvider } from './openai.js'
 import { resolveProvider } from './providers.js'
@@ -88,6 +90,12 @@ export const request = async (url: string, init: RequestInit): Promise<Response>
       throw error
     }
     invalidateNvidiaRoute(url)
+    logError('api.request', error, {
+      phase: 'network',
+      provider,
+      method: init.method ?? 'GET',
+      url: redactUrl(url),
+    })
     if (
       url.startsWith(NVIDIA_BASE_URL + '/') &&
       nvidiaRequest(url, init.method) &&
@@ -102,6 +110,17 @@ export const request = async (url: string, init: RequestInit): Promise<Response>
     init.signal?.throwIfAborted()
     if (response.status >= 500) {
       invalidateNvidiaRoute(url)
+    }
+    // 401/402/429 等由用户处理（密钥、余额、限流），不算缺陷；其余失败才上报
+    if (response.status >= 500 || [400, 404, 422].includes(response.status)) {
+      const report = response.status >= 500 ? logError : logWarn
+      report('api.request', error, {
+        phase: 'http',
+        status: response.status,
+        provider,
+        method: init.method ?? 'GET',
+        url: redactUrl(url),
+      })
     }
     if (provider === 'nvidia' && url.endsWith('/chat/completions')) {
       const issue = nvidiaChatIssue(response.status, error.message)

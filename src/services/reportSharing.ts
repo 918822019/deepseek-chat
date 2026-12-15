@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { DailyReport } from '../../proxy/history/report-page.mjs'
 import { getAccountSessionHeaders } from './appAuth.js'
 import { getDesktopBridge } from './desktopBridge.js'
+import { loggedFetch } from './logReporter.js'
 
 const DEFAULT_CF_ORIGIN = 'https://deepseek-chat.cipherchat1.dpdns.org'
 
@@ -91,7 +92,7 @@ async function requestDailyReportApi<T>(
   )
   let response: Response
   try {
-    response = await fetch(`${dailyReportsBase()}${subPath}`, {
+    response = await loggedFetch('reports', `${dailyReportsBase()}${subPath}`, {
       method: body !== undefined ? 'POST' : 'GET',
       cache: 'no-store',
       headers,

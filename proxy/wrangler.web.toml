@@ -16,7 +16,7 @@ custom_domain = true
 [assets]
 binding = "ASSETS"
 directory = "../dist"
-run_worker_first = ["/update.json", "/ota-bundle.zip", "/api/update/*", "/proxy/nvidia/*", "/api/zlibrary/*", "/api/app-auth/*", "/api/admin", "/api/admin/*", "/api/reports", "/api/reports/*", "/api/publish", "/api/publish/*", "/p/*"]
+run_worker_first = ["/update.json", "/ota-bundle.zip", "/api/update/*", "/proxy/nvidia/*", "/api/zlibrary/*", "/api/app-auth/*", "/api/admin", "/api/admin/*", "/api/logs", "/api/reports", "/api/reports/*", "/api/publish", "/api/publish/*", "/p/*"]
 
 [[durable_objects.bindings]]
 name = "APP_AUTH_STORE"

@@ -20,6 +20,7 @@ import {
   handleAnalyticsStoreRequest,
   recordAnalyticsEvent,
 } from './admin.mjs'
+import { handleClientLogsStoreRequest } from './client-logs.mjs'
 
 const pathPrefix = '/api/app-auth/'
 const sessionCookie = '__Host-deepseek-account'
@@ -326,6 +327,9 @@ export class AppAuthStore {
     }
     if (action.startsWith('/__analytics/')) {
       return handleAnalyticsStoreRequest(this.db, this.storage, request)
+    }
+    if (action.startsWith('/__logs/')) {
+      return handleClientLogsStoreRequest(this.db, this.storage, request)
     }
     const body = await request.json()
     switch (action) {

@@ -17,6 +17,12 @@ import {
   importHistory,
 } from '../../services/chat/backup.js'
 import { saveHistoryArchive } from '../../services/chat/history/saveArchive.js'
+import {
+  getLastLog,
+  isLogReportingEnabled,
+  setLogReportingEnabled,
+} from '../../services/logReporter.js'
+import { copyText } from '../../utils/clipboard.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { supportsDesktopProxy } from '../../services/desktopProxy.js'
@@ -148,6 +154,7 @@ const SettingsContent = ({ onSignOut }: { onSignOut?: () => Promise<void> }) => 
               <ThemeSetting />
               <FontSetting />
               <ThinkingSetting />
+              <LogReportSetting />
               <LocaleSetting />
               <TtsVoiceSetting />
               <LocationSetting />
@@ -397,6 +404,43 @@ const ThinkingSetting = () => {
           checked={enabled}
           onChange={(event) => setCollapseThinking(event.target.checked)}
         />
+      }
+    />
+  )
+}
+
+const LogReportSetting = () => {
+  const t = useTranslate()
+  const [enabled, setEnabled] = useState(isLogReportingEnabled)
+  const [lastId] = useState(() => getLastLog()?.id ?? '')
+  return (
+    <SettingCell
+      label={t('settingsLogReport')}
+      description={t('settingsLogReportDesc')}
+      status={null}
+      action={
+        <>
+          {lastId ? (
+            <Button
+              size="s"
+              variant="outlined"
+              onClick={() =>
+                void copyText(lastId).then((ok) => ok && showToast({ key: 'logIdCopied' }))
+              }
+            >
+              {t('logIdLabel', { id: lastId })}
+            </Button>
+          ) : null}
+          <input
+            type="checkbox"
+            aria-label={t('settingsLogReport')}
+            checked={enabled}
+            onChange={(event) => {
+              setLogReportingEnabled(event.target.checked)
+              setEnabled(event.target.checked)
+            }}
+          />
+        </>
       }
     />
   )

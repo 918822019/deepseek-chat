@@ -25,9 +25,10 @@ import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import { openMobileSider } from '../sider/mobileSiderState.js'
 import { TaskIcon } from '../tasks/TaskIcon.js'
+import { AdminLogsPanel } from './AdminLogsPanel.js'
 import styles from './AdminDashboard.module.css'
 
-type AdminTab = 'overview' | 'users' | 'publications'
+type AdminTab = 'overview' | 'users' | 'publications' | 'logs'
 type ChartMetricKey =
   | 'dau'
   | 'nvidiaChat'
@@ -136,6 +137,9 @@ export function AdminDashboard({ onBack }: { onBack?: () => void }) {
   const [confirmForceLogout, setConfirmForceLogout] = useState<AdminUserItem | null>(null)
   const [confirmDeletePub, setConfirmDeletePub] = useState<AdminPublicationItem | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
+
+  const [logsRefresh, setLogsRefresh] = useState(0)
+  const [logsLoading, setLogsLoading] = useState(false)
 
   const mountedRef = useRef(true)
   const controllersRef = useRef<Set<AbortController>>(new Set())
@@ -269,6 +273,8 @@ export function AdminDashboard({ onBack }: { onBack?: () => void }) {
       void loadUsers(usersQuery, usersOffset)
     } else if (tab === 'publications') {
       void loadPublications(pubKind, pubQuery, pubOffset)
+    } else if (tab === 'logs') {
+      setLogsRefresh((value) => value + 1)
     }
   }
 
@@ -434,7 +440,10 @@ export function AdminDashboard({ onBack }: { onBack?: () => void }) {
   }
 
   const isRefreshing =
-    overviewLoading || (tab === 'users' && usersLoading) || (tab === 'publications' && pubsLoading)
+    overviewLoading ||
+    (tab === 'users' && usersLoading) ||
+    (tab === 'publications' && pubsLoading) ||
+    (tab === 'logs' && logsLoading)
 
   return (
     <section className={styles.stage} aria-label={t('adminDashboardTitle')}>
@@ -510,6 +519,15 @@ export function AdminDashboard({ onBack }: { onBack?: () => void }) {
           >
             {t('adminTabPublications')}
             {overview ? <span className={clsx(styles.badge, styles.badgeMuted)}>{overview.publications.total}</span> : null}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'logs'}
+            className={clsx(styles.tabBtn, tab === 'logs' && styles.tabBtnActive)}
+            onClick={() => setTab('logs')}
+          >
+            {t('adminTabLogs')}
           </button>
         </div>
         {overview ? (
@@ -714,6 +732,8 @@ export function AdminDashboard({ onBack }: { onBack?: () => void }) {
               </>
             )}
           </>
+        ) : tab === 'logs' ? (
+          <AdminLogsPanel refreshToken={logsRefresh} onLoadingChange={setLogsLoading} />
         ) : (
           <>
             <form

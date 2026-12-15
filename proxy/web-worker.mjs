@@ -7,6 +7,7 @@ import {
   resolveAccountSession,
 } from './app-auth.mjs'
 import { handleAdminApi, isAdminPath, recordAnalyticsEvent } from './admin.mjs'
+import { handleClientLogsApi, isClientLogsPath, recordServerLog } from './client-logs.mjs'
 import { handleDailyReportsApi, isDailyReportsPath } from './daily-reports.mjs'
 import { handlePublishApi, handlePublishView } from './history/publish.mjs'
 import { handleUpdateWorker, isUpdateWorkerPath } from './update-worker.mjs'
@@ -30,6 +31,10 @@ export default {
     if (isUpdateWorkerPath(url.pathname)) return handleUpdateWorker(request, env)
     if (isAccountAuthPath(url.pathname)) return handleAccountAuth(request, env, ctx)
     if (isAdminPath(url.pathname)) return handleAdminApi(request, env)
+    if (isClientLogsPath(url.pathname)) {
+      const accountId = accountAuthEnabled(env) ? await resolveAccountSession(request, env) : null
+      return handleClientLogsApi(request, env, { accountId: accountId ?? '' })
+    }
     if (isDailyReportsPath(url.pathname)) return handleDailyReportsApi(request, env, ctx)
     if (url.pathname.startsWith(publishViewPrefix + '/')) {
       if (!env.APP_AUTH_STORE) {
@@ -173,9 +178,21 @@ export default {
         const res = await handleZlibraryWorker(request, env, hasAccountSession)
         if (res.status < 500) {
           recordAnalyticsEvent(env, ctx, { metric: 'zlibrary_req', accountId: zlibAccountId ?? '' })
+        } else {
+          recordServerLog(env, ctx, {
+            source: 'worker.zlibrary',
+            message: `Z-Library upstream responded ${res.status}`,
+            context: { status: res.status, path: url.pathname },
+          })
         }
         return withCors(res)
-      } catch {
+      } catch (error) {
+        recordServerLog(env, ctx, {
+          source: 'worker.zlibrary',
+          message: 'Z-Library handler threw',
+          error,
+          context: { path: url.pathname },
+        })
         return withCors(Response.json({ ok: false, error: '服务暂不可用。' }, {
           status: 503, headers: { 'Cache-Control': 'no-store' },
         }))

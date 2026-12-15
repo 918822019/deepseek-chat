@@ -448,3 +448,107 @@ test('enforces admin authorization, collects overview telemetry, manages roles/s
   assert.equal(delRes.status, 200)
   assert.equal((await rawFetch(`/p/${createdPub.slug}`)).status, 404)
 })
+
+
+test('ingests redacted client logs, merges duplicates, rate-limits, and exposes them only to admins', async (t) => {
+  const { rawFetch, signIn } = setupAdminWorker(t)
+  const entry = (overrides = {}) => ({
+    level: 'error',
+    source: 'zlibrary.fetch',
+    message: 'Load failed',
+    platform: 'mac',
+    version: '0.7.9',
+    ...overrides,
+  })
+
+  // Anonymous users may report (login failures need diagnosing), foreign origins may not
+  assert.equal(
+    (await rawFetch('/api/logs', { body: { entries: [entry()] }, site: 'https://evil.test' })).status,
+    403
+  )
+  assert.equal((await rawFetch('/api/logs', { body: { entries: [] } })).status, 400)
+  assert.equal((await rawFetch('/api/logs', { body: { entries: [{ level: 'info', message: 'x' }] } })).status, 400)
+
+  const secret = await rawFetch('/api/logs', {
+    body: {
+      entries: [
+        entry({
+          message:
+            'POST https://x.test/api/zlibrary/login?token=abc123 failed password=hunter2 for me@example.test Bearer abc.def.ghi',
+          stack: 'at C:\\Users\\alice\\app\\main.js:1',
+          context: { status: 502, cf_token: 'zzz', note: 'see /Users/bob/file' },
+          page: 'https://x.test/library?email=me@example.test',
+        }),
+      ],
+    },
+  })
+  assert.equal(secret.status, 202)
+
+  // Duplicates merge into one row and bump the counter
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await rawFetch('/api/logs', { body: { entries: [entry()] } })).status, 202)
+  }
+  assert.equal(
+    (await rawFetch('/api/logs', { body: { entries: [entry({ level: 'warn', source: 'api.nvidia', message: 'timeout 3000ms' })] } })).status,
+    202
+  )
+
+  // Non-admins cannot read or clear
+  assert.equal((await rawFetch('/api/admin/logs')).status, 401)
+  const regular = await signIn('user@example.test')
+  assert.equal((await rawFetch('/api/admin/logs', { cookie: regular.cookie })).status, 403)
+  assert.equal((await rawFetch('/api/admin/logs', { cookie: regular.cookie, method: 'DELETE' })).status, 403)
+
+  const admin = await signIn('admin@example.test', true)
+  const adminOpts = { token: admin.token, site: desktopOrigin }
+  const listed = await (await rawFetch('/api/admin/logs', adminOpts)).json()
+  assert.equal(listed.ok, true)
+  assert.equal(listed.total, 3)
+  assert.equal(listed.stats.error24h, 3)
+  assert.equal(listed.stats.warn24h, 1)
+
+  const redacted = listed.items.find((item) => item.message.includes('POST'))
+  const serialized = JSON.stringify(redacted)
+  for (const leaked of ['abc123', 'hunter2', 'me@example.test', 'abc.def.ghi', 'alice', 'bob', 'zzz']) {
+    assert.ok(!serialized.includes(leaked), `leaked ${leaked}`)
+  }
+  assert.ok(redacted.message.includes('https://x.test/api/zlibrary/login'))
+  assert.equal(redacted.context.status, 502)
+  assert.equal(redacted.page, 'https://x.test/library')
+
+  const merged = listed.items.find((item) => item.message === 'Load failed')
+  assert.equal(merged.count, 2)
+
+  const warnOnly = await (await rawFetch('/api/admin/logs?level=warn', adminOpts)).json()
+  assert.equal(warnOnly.total, 1)
+  const searched = await (await rawFetch('/api/admin/logs?q=nvidia', adminOpts)).json()
+  assert.equal(searched.total, 1)
+
+  // Every report has a log ID the user can quote; merged rows stay findable by any of them
+  const withId = await rawFetch('/api/logs', {
+    body: { entries: [entry({ message: 'Load failed', id: 'L-7K2P9XQF' })] },
+  })
+  assert.deepEqual((await withId.json()).ids, ['L-7K2P9XQF'])
+  const byId = await (await rawFetch('/api/admin/logs?q=l-7k2p9xqf', adminOpts)).json()
+  assert.equal(byId.total, 1)
+  assert.equal(byId.items[0].message, 'Load failed')
+  assert.equal(byId.items[0].count, 3)
+  assert.ok(byId.items[0].logIds.includes('L-7K2P9XQF'))
+  const badId = await (
+    await rawFetch('/api/logs', { body: { entries: [entry({ message: 'bad id', id: 'nope' })] } })
+  ).json()
+  assert.match(badId.ids[0], /^L-[2-9A-HJ-NP-Z]{8}$/)
+
+  // Per-IP rate limit: 60 accepted entries per minute
+  const flood = Array.from({ length: 20 }, (_, i) => entry({ message: `flood ${String.fromCharCode(97 + i)}` }))
+  let throttled = 0
+  for (let i = 0; i < 5; i++) {
+    const res = await rawFetch('/api/logs', { body: { entries: flood } })
+    if (res.status === 429) throttled++
+  }
+  assert.ok(throttled >= 1)
+
+  const cleared = await rawFetch('/api/admin/logs', { ...adminOpts, method: 'DELETE' })
+  assert.equal(cleared.status, 200)
+  assert.equal((await (await rawFetch('/api/admin/logs', adminOpts)).json()).total, 0)
+})

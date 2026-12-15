@@ -693,6 +693,7 @@ export async function handleAdminApi(request, env) {
   const publishStub = env.APP_AUTH_STORE.get(env.APP_AUTH_STORE.idFromName('publications'))
   const reportsStub = env.APP_AUTH_STORE.get(env.APP_AUTH_STORE.idFromName('daily-reports'))
   const analyticsStub = env.APP_AUTH_STORE.get(env.APP_AUTH_STORE.idFromName('analytics'))
+  const logsStub = env.APP_AUTH_STORE.get(env.APP_AUTH_STORE.idFromName('logs'))
   const subPath = url.pathname.slice(ADMIN_API_PREFIX.length)
   const envAdminIds = [...(await resolveEnvAdminIds(env))]
 
@@ -878,6 +879,47 @@ export async function handleAdminApi(request, env) {
         return jsonReply({ ok: false, error: '发布记录不存在。' }, 404, corsHeaders)
       }
       const res = await callDo(publishStub, 'publish.internal', '/__publish/admin-delete', { slug })
+      return jsonReply(res.data, res.status, corsHeaders)
+    }
+
+    if (request.method === 'GET' && subPath === '/logs') {
+      const res = await callDo(logsStub, 'logs.internal', '/__logs/list', {
+        level: url.searchParams.get('level') ?? '',
+        platform: url.searchParams.get('platform') ?? '',
+        q: url.searchParams.get('q') ?? '',
+        limit: Number(url.searchParams.get('limit')) || 30,
+        offset: Number(url.searchParams.get('offset')) || 0,
+      })
+      if (!res.data.ok) return jsonReply(res.data, res.status, corsHeaders)
+      const items = res.data.items ?? []
+      const accountIds = [
+        ...new Set(items.map((item) => item.accountId).filter((id) => /^[a-f0-9]{64}$/.test(id))),
+      ]
+      let profiles = {}
+      if (accountIds.length > 0) {
+        const batchRes = await callDo(accountsStub, 'app-auth.internal', '/__reports/profile/batch', {
+          emailIds: accountIds,
+        })
+        profiles = batchRes.data.profiles ?? {}
+      }
+      return jsonReply(
+        {
+          ok: true,
+          total: res.data.total,
+          stats: res.data.stats,
+          items: items.map(({ accountId, ...item }) => ({
+            ...item,
+            userShareId: profiles[accountId]?.shareId ?? '',
+            userName: profiles[accountId]?.displayName ?? '',
+          })),
+        },
+        200,
+        corsHeaders
+      )
+    }
+
+    if (request.method === 'DELETE' && subPath === '/logs') {
+      const res = await callDo(logsStub, 'logs.internal', '/__logs/clear', {})
       return jsonReply(res.data, res.status, corsHeaders)
     }
 

@@ -60,3 +60,15 @@ wrangler secret put APP_ADMIN_EMAILS --config proxy/wrangler.web.toml
 - **发布内容管理**：浏览与检索全站用户发布的内容，支持管理员直接撤回违规或过期分享链接。
 
 本地流程测试可运行 `node --test proxy/app-auth.test.mjs`（Node.js 24）。测试使用模拟邮件发送。
+
+
+## 错误日志上报
+
+客户端把错误与警告上报到 `POST /api/logs`，管理员在「后台数据面板 → 错误日志」查看、筛选、清空。
+
+- **范围**：未捕获异常、未处理的 Promise 拒绝、Z-Library / 发布 / 日报分享 / 模型接口的网络失败与 5xx，以及 Worker 自身的 Z-Library 异常。只上报 `error` 与 `warn`。
+- **脱敏**：客户端上报前、Worker 入库前各执行一次（`proxy/log-redact.mjs`）——去掉 URL 查询串、Bearer/密钥/密码/Cookie、邮箱和本机用户名，上下文只保留浅层原始值。
+- **关联用户**：仅在已登录时记录账号（后台显示为用户名或分享 ID），未登录的上报也会收下。
+- **限流与保留**：每个 IP 每分钟最多 60 条；相同来源与错误合并并累计次数；保留 14 天、最多 3000 条。
+- **关闭**：「设置 → 通用 → 错误日志上报」，关闭后不排队也不发送。
+- **部署**：`wrangler.web.toml` 的 `run_worker_first` 已加入 `/api/logs`；日志存放在 `APP_AUTH_STORE` 的 `logs` 实例，无需新增绑定或迁移。
